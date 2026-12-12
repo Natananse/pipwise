@@ -22,7 +22,7 @@ export default function Top() {
     <ReferenceCard>
       <Label bold size={19}>Reflect on your practice</Label>
       <Label muted size={13}>{wallet.history.length ? 'Review your closed practice trades, costs and results in your portfolio.' : 'Practice with virtual funds and moving simulated prices. Closed positions will appear in your portfolio.'}</Label>
-      <AppButton label={wallet.history.length ? 'Review portfolio' : 'Open practice'} icon={wallet.history.length ? 'pie-chart-outline' : 'swap-horizontal-outline'} onPress={() => router.push(wallet.history.length ? '/portfolio' : '/(tabs)/practice')} />
+      <AppButton label={wallet.history.length ? 'Review portfolio' : 'Open practice'} icon={wallet.history.length ? 'pie-chart-outline' : 'swap-horizontal-outline'} onPress={() => router.push(wallet.history.length ? { pathname: '/portfolio', params: { view: 'history' } } : '/(tabs)/practice')} />
     </ReferenceCard>
     <Label muted size={11}>Your lesson progress and virtual trades are stored on this device. Simulated results do not predict real trading outcomes.</Label>
   </ReferenceScreen>;

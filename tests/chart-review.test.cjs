@@ -9,7 +9,7 @@ function load(file, imports = {}) {
     { module, exports: module.exports, TextEncoder, require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; } }, { filename: file });
   return module.exports;
 }
-const types = load('src/lib/marketTypes.ts');
+const types = load('src/lib/marketTypes.ts', { './market': load('src/lib/market.ts') });
 const review = load('src/lib/chartReview.ts', { './marketTypes': types });
 const now = Date.UTC(2026, 10, 5, 12);
 const minute = 60000;

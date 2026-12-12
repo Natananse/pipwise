@@ -57,7 +57,7 @@ function fixture(presentation = 'trade', externalOverrides = {}) {
     '@expo/vector-icons': { Ionicons: 'Icon' }, react,
     'react-native': { Pressable: 'Pressable', View: 'View' },
     'expo-router': { useIsFocused: () => true },
-    '../lib/market': { marketData: { candles() { throw new Error('External chart must not request data'); } } },
+    '../lib/market': { ...load('src/lib/market.ts'), marketData: { candles() { throw new Error('External chart must not request data'); } } },
     '../lib/theme': { useTheme: () => ({ colors }) },
     '../lib/tradeTheme': tokens,
     '../lib/useReducedMotion': { useReducedMotion: () => false },

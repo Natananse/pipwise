@@ -13,6 +13,7 @@ const rcKey = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_RC_IOS_KEY : proce
 
 type Ctx = {
   ready: boolean; initializationError: string; retryInitialization: () => void; session: AuthSession | null; plan: Plan; authConfigured: boolean; onboardingPreviewActive: boolean;
+  canContinueOffline: boolean; continueOffline: () => void;
   disclaimerAccepted: boolean; onboarded: boolean; demo: boolean; startDemo: () => Promise<void>; leaveDemo: () => Promise<void>; signOut: () => Promise<void>; resetOnboarding: () => Promise<void>;
   acceptDisclaimer: () => Promise<void>; finishOnboarding: () => Promise<void>; refreshPlan: () => Promise<void>; preparePurchases: () => Promise<void>;
   passwordRecovery: boolean; beginPasswordRecovery: () => void; clearPasswordRecovery: () => void;
@@ -26,15 +27,19 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [demo, setDemo] = useState(false);
   const [accountDataVersion, setAccountDataVersion] = useState(0);
   const [ready, setReady] = useState(false);
-  const [initializationError, setInitializationError] = useState('');
+  const [localError, setLocalError] = useState('');
+  const [authError, setAuthError] = useState('');
+  const initializationError = localError || authError;
   const [initializationAttempt, setInitializationAttempt] = useState(0);
   const retryInitialization = () => {
     setReady(false);
-    setInitializationError('');
+    setLocalError('');
+    setAuthError('');
     setInitializationAttempt(value => value + 1);
   };
   const [session, setSession] = useState<AuthSession | null>(null);
   const sessionRevision = useRef(0);
+  const pauseRefresh = useRef(true);
   const [accountPlan, setAccountPlan] = useState<{ accountId?: string; plan: Plan }>({ plan: 'free' });
   const plan = session && accountPlan.accountId === session.user.id ? accountPlan.plan : 'free';
   const billingQueue = useRef<Promise<void>>(Promise.resolve());
@@ -42,6 +47,15 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const billingAccount = useRef<string | undefined>(undefined);
   const [accountDetailsError, setAccountDetailsError] = useState('');
   const currentAccount = useRef<string | undefined>(undefined);
+  const canContinueOffline = ready && !localError && !!authError && !session;
+  const continueOffline = () => {
+    if (!canContinueOffline || currentAccount.current) return;
+    // This one-launch fallback must not replace the saved sign-in or grant
+    // account privileges. The next launch will retry normal restoration.
+    sessionRevision.current++;
+    setDemo(true);
+    setAuthError('');
+  };
   const deletionCleanup = useRef<{ accountId?: string; promise: Promise<void>; pending: boolean } | null>(null);
   const retryAccountDetails = useCallback(async () => {
     if (!session) return;
@@ -105,6 +119,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true;
     let authChanged = false;
+    pauseRefresh.current = true;
     if (rcKey) {
       try { Purchases.configure({ apiKey: rcKey }); }
       catch {}
@@ -113,9 +128,12 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       authChanged = true;
       if (!active) return;
       sessionRevision.current++;
+      pauseRefresh.current = false;
       if (currentAccount.current !== nextSession?.user.id) setAccountPlan({ plan: 'free' });
       currentAccount.current = nextSession?.user.id;
       setSession(nextSession);
+      setAuthError('');
+      setDemo(false);
       if (!nextSession) setPasswordRecovery(false);
     });
     void (async () => {
@@ -125,27 +143,32 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           'Loading your saved setup took too long. Please try again.',
         ),
         authConfigured ? withStartupTimeout(
-          getAuthSession(),
+          getAuthSession({ restoring: true, timeout: 10000 }),
           'Restoring your sign-in session took too long. Check your connection and try again.',
         ) : Promise.resolve(null),
       ]);
       if (!active) return;
-      const errors: string[] = [];
       if (localResult.status === 'fulfilled') {
         const saved = Object.fromEntries(localResult.value);
-        setDemo(saved.demo === '1');
+        if (!authChanged) {
+          const restoreDemo = saved.demo === '1' && !(authResult.status === 'fulfilled' && authResult.value);
+          setDemo(restoreDemo);
+          pauseRefresh.current = restoreDemo || authResult.status === 'rejected';
+        }
         setD(saved.disclaimer === '1');
         setO(saved.onboarded === '1');
       } else {
-        errors.push(localResult.reason instanceof StartupTimeoutError ? localResult.reason.message : 'Could not load your saved setup.');
+        setLocalError(localResult.reason instanceof StartupTimeoutError ? localResult.reason.message : 'Could not load your saved setup.');
       }
       if (authResult.status === 'fulfilled') {
-        if (!authChanged) setSession(authResult.value);
+        if (!authChanged) {
+          currentAccount.current = authResult.value?.user.id;
+          setSession(authResult.value);
+        }
       } else if (!authChanged) {
-        errors.push(authResult.reason instanceof StartupTimeoutError || authResult.reason instanceof SecureStorageUnavailableError
+        setAuthError(authResult.reason instanceof StartupTimeoutError || authResult.reason instanceof SecureStorageUnavailableError
           ? authResult.reason.message : 'Could not restore your sign-in session.');
       }
-      setInitializationError(errors.join(' '));
       // A rejected read must show a recoverable error, never an endless splash.
       setReady(true);
     })();
@@ -156,10 +179,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (!authConfigured) return;
     let active = true;
     const refreshWhenActive = (state: string | null | undefined) => {
-      if (state !== 'active') return;
-      const revision = sessionRevision.current;
-      void withStartupTimeout(getAuthSession(), 'Session refresh took too long.')
-        .then(nextSession => { if (active && revision === sessionRevision.current) setSession(nextSession); }).catch(() => undefined);
+      // A previous account must never silently reappear in a demo session.
+      if (state !== 'active' || pauseRefresh.current) return;
+      const revision = ++sessionRevision.current;
+      void withStartupTimeout(getAuthSession({ restoring: true, timeout: 10000 }), 'Session refresh took too long.')
+        .then(nextSession => {
+          if (!active || revision !== sessionRevision.current) return;
+          currentAccount.current = nextSession?.user.id;
+          setSession(nextSession);
+          if (!nextSession) setPasswordRecovery(false);
+        }).catch(() => undefined);
     };
     // The initial restore already runs above. Refresh after returning from the
     // background; each protected request obtains a fresh Neon bearer token.
@@ -207,7 +236,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     return () => { active = false; };
   }, [retryAccountDetails]);
 
-  const startDemo = async () => { await withStartupTimeout(AsyncStorage.setItem('demo', '1'), 'Saving took too long. Please try again.'); setDemo(true); };
+  const startDemo = async () => {
+    await withStartupTimeout(AsyncStorage.setItem('demo', '1'), 'Saving took too long. Please try again.');
+    if (currentAccount.current) return;
+    pauseRefresh.current = true;
+    sessionRevision.current++;
+    setDemo(true);
+  };
   const leaveDemo = async () => { await withStartupTimeout(AsyncStorage.removeItem('demo'), 'Saving took too long. Please try again.'); setDemo(false); };
   const signOut = async () => {
     await accountSignOut();
@@ -255,5 +290,5 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setOnboardingPreviewActive(false);
   };
 
-  return <SessionCtx.Provider value={{ demo, startDemo, leaveDemo, signOut, resetOnboarding, ready, initializationError, retryInitialization, session, plan, authConfigured, onboardingPreviewActive, disclaimerAccepted, onboarded, acceptDisclaimer, finishOnboarding, refreshPlan, preparePurchases, passwordRecovery, beginPasswordRecovery, clearPasswordRecovery, accountDetailsError, retryAccountDetails, finishAccountDeletion, accountDataVersion }}>{children}</SessionCtx.Provider>;
+  return <SessionCtx.Provider value={{ demo, startDemo, leaveDemo, signOut, resetOnboarding, ready, initializationError, retryInitialization, canContinueOffline, continueOffline, session, plan, authConfigured, onboardingPreviewActive, disclaimerAccepted, onboarded, acceptDisclaimer, finishOnboarding, refreshPlan, preparePurchases, passwordRecovery, beginPasswordRecovery, clearPasswordRecovery, accountDetailsError, retryAccountDetails, finishAccountDeletion, accountDataVersion }}>{children}</SessionCtx.Provider>;
 }

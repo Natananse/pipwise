@@ -47,7 +47,7 @@ function fixture({ read = () => Promise.resolve(null), workspaceRead = () => Pro
   const globals = { Date: Clock, setTimeout: (cb, ms) => { const id = ++sequence; timeouts.set(id, { cb, ms }); return id; }, clearTimeout: id => timeouts.delete(id),
     setInterval: (cb, ms) => { const id = ++sequence; intervals.set(id, { cb, ms }); return id; }, clearInterval: id => intervals.delete(id) };
   const market = load('src/lib/market.ts', {}, globals);
-  const types = load('src/lib/marketTypes.ts', {}, globals);
+  const types = load('src/lib/marketTypes.ts', { './market': market }, globals);
   const engine = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': types }, globals);
   const storage = { getItem: key => key === 'pipwise-moving-demo-v1' ? read(key) : workspaceRead(key),
     async setItem(key, saved) { await write(key, saved); writes.push({ key, value: JSON.parse(saved) }); } };

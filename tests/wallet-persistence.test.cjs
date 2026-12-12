@@ -22,6 +22,7 @@ test('current and original fixed-price wallets restore with their fees and resul
     assert.equal(isSavedWallet(copy(closed)), true);
     if (!options) {
       delete closed.history[0].exit; // The original simulator did not persist exit prices.
+      delete closed.history[0].exitFee;
       assert.equal(isSavedWallet(copy(closed)), true);
     }
   }
@@ -34,7 +35,7 @@ test('malformed saved positions cannot reach chart, P&L or close-order calculati
     { id: '' }, { symbol: 'UNKNOWN' }, { direction: 'hold' }, { quantity: 0 }, { quantity: -1 },
     { quantity: null }, { entry: null }, { entry: -1 }, { fee: null }, { fee: -1 },
     { opened: 'invalid' }, { stopLoss: 0 }, { takeProfit: -1 }, { pricingSource: 'provider' },
-    { closed: '2026-11-05T07:00:00Z' }, { pnl: 0 }, { exit: 1 },
+    { closed: '2026-11-05T07:00:00Z' }, { pnl: 0 }, { exit: 1 }, { exitFee: 0.1 },
   ]) {
     const wallet = copy(opened);
     Object.assign(wallet.positions[0], patch);
@@ -51,7 +52,7 @@ test('malformed saved positions cannot reach chart, P&L or close-order calculati
 test('closed results require usable dates and net P&L and reject duplicate trade identities', () => {
   const opened = simulator.openOrder(simulator.initialWallet, market.assets[0], 'sell', 100);
   const closed = simulator.closePosition(opened, opened.positions[0].id);
-  for (const patch of [{ closed: undefined }, { closed: 'invalid' }, { pnl: undefined }, { pnl: null }, { exit: 0 }]) {
+  for (const patch of [{ closed: undefined }, { closed: 'invalid' }, { pnl: undefined }, { pnl: null }, { exit: 0 }, { exitFee: -1 }, { exitFee: null }, { exitFee: Infinity }]) {
     const wallet = copy(closed);
     Object.assign(wallet.history[0], patch);
     assert.equal(isSavedWallet(wallet), false);

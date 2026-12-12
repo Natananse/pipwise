@@ -70,3 +70,84 @@ test('USD/JPY available-funds validation includes fees with base-dollar quantiti
   closeTo(opened.cash, 0);
   closeTo(sim.summary(opened).reserved, quantity);
 });
+
+const { portfolioAnalytics } = load('src/lib/analytics.ts', { './simulator': sim });
+const { estimateOrderRisk } = load('src/lib/orderRisk.ts', { './market': market, './simulator': sim });
+const moving = { pricingSource: 'moving-demo-v1' };
+
+test('all seven markets reconcile both directions at lower, unchanged and higher prices', () => {
+  for (const asset of market.assets) {
+    const baseUSD = asset.symbol === 'USD/JPY';
+    const units = baseUSD ? 1500 : 1500 / asset.price;
+    for (const side of ['buy', 'sell']) {
+      const opened = sim.openOrder(sim.initialWallet, asset, side, units, undefined, undefined, moving);
+      const p = opened.positions[0];
+      closeTo(p.fee, 0.3);
+      closeTo(opened.cash, 8499.7);
+      for (const change of [-0.02, 0, 0.02]) {
+        const exit = asset.price * (1 + change);
+        const gross = (side === 'buy' ? 1 : -1) * (baseUSD ? 1500 * change / (1 + change) : 1500 * change);
+        const exitFee = baseUSD ? 0.3 : 0.3 * (1 + change);
+        const account = sim.summary(opened, { [asset.symbol]: exit });
+        closeTo(account.balance, 9999.7);
+        closeTo(account.available, 8499.7);
+        closeTo(account.equity, 9999.7 + gross);
+        const closed = sim.closePosition(opened, p.id, exit);
+        closeTo(closed.history[0].exitFee, exitFee);
+        closeTo(closed.history[0].pnl, gross - 0.3 - exitFee);
+        closeTo(closed.cash, account.equity - exitFee);
+        closeTo(closed.cash, 10000 + sim.summary(closed).realized);
+        assert.throws(() => sim.closePosition(closed, p.id, exit), /already closed/);
+        if (gross < 0) {
+          const risk = estimateOrderRisk(asset, side, units, exit, 10000);
+          closeTo(risk.amount, -closed.history[0].pnl);
+          closeTo(risk.percent, -closed.history[0].pnl / 100);
+        }
+      }
+    }
+  }
+});
+
+test('overlapping positions reconcile cash, equity and closed analytics across serializations', () => {
+  let wallet = sim.initialWallet;
+  const roundTrip = value => JSON.parse(JSON.stringify(value));
+  const marks = {};
+  for (const asset of market.assets) {
+    wallet = roundTrip(sim.openOrder(wallet, asset, 'sell', 500 / market.usdNotional(asset, 1), undefined, undefined, moving));
+    marks[asset.symbol] = asset.price * (wallet.positions.length % 2 ? 1.1 : 0.9);
+  }
+  while (wallet.positions.length) {
+    const before = portfolioAnalytics(wallet, marks);
+    closeTo(before.equity, before.curve.at(-1) - before.openFees + before.unrealized);
+    closeTo(before.available + before.reserved, before.balance);
+    const position = wallet.positions.at(-1);
+    wallet = roundTrip(sim.closePosition(wallet, position.id, marks[position.symbol]));
+    const after = portfolioAnalytics(wallet, marks);
+    closeTo(after.equity, before.equity - wallet.history[0].exitFee);
+  }
+  const final = portfolioAnalytics(wallet, marks);
+  closeTo(final.curve.at(-1), wallet.cash);
+  closeTo(final.winRate, 3 / 7 * 100);
+  closeTo(final.equity, 10000 + final.grossProfit - final.grossLoss);
+  assert.equal(final.openFees, 0);
+});
+
+test('the closed curve respects actual trade sequence even at identical timestamps', () => {
+  const history = [0, -202, 100].map(pnl => ({ pnl, closed: '2026-10-31T10:00:00Z' }));
+  const stats = portfolioAnalytics({ ...sim.initialWallet, history });
+  assert.deepEqual(Array.from(stats.curve), [10000, 10100, 9898, 9898]);
+  closeTo(stats.maxDrawdown, 2);
+  closeTo(stats.profitFactor, 100 / 202);
+  assert.equal(stats.breakeven, 1);
+});
+
+test('malformed inputs cannot silently trade as sells, overflow the wallet, or show zero risk', () => {
+  assert.throws(() => sim.openOrder(sim.initialWallet, eur, 'hold', 1));
+  assert.throws(() => sim.openOrder(sim.initialWallet, eur, 'buy', Number.MIN_VALUE));
+  assert.throws(() => sim.openOrder({ ...sim.initialWallet, cash: NaN }, eur, 'buy', 1));
+  assert.ok('reason' in estimateOrderRisk(yen, 'buy', 1, Number.MIN_VALUE, 10000));
+  assert.ok('reason' in estimateOrderRisk(eur, 'buy', 1, 1, Number.MIN_VALUE));
+  assert.equal(market.money(-0.0025), '−$0.0025');
+  assert.equal(market.money(0.000001), '$0.000001');
+  assert.equal(market.money(10000), '$10,000.00');
+});

@@ -16,7 +16,7 @@ function load(file, imports = {}) {
 const realMarket = load('src/lib/market.ts');
 const providerCharts = load('src/lib/providerCharts.ts');
 const navigation = load('src/lib/navigation.ts');
-const marketTypes = load('src/lib/marketTypes.ts');
+const marketTypes = load('src/lib/marketTypes.ts', { './market': realMarket });
 const { createDemoMarket } = load('src/lib/demoMarket.ts', { './market': realMarket, './marketTypes': marketTypes });
 
 /** Small React hook renderer executes the actual route and its screen components. */

@@ -65,7 +65,7 @@ export default function DeleteAccount() {
   };
   const login = () => run(async () => {
     if (password.length < 8) throw new Error('Enter your account password.');
-    await withStartupTimeout(signIn(address(), password), 'Sign-in took too long. Please try again.');
+    await withStartupTimeout(signIn(address(), password), 'Sign-in took too long. Please try again.', 21000);
     setPassword(''); setCode(''); setVerification(false); setRecovery(false); setReauthentication(false);
   });
   const google = () => run(async () => {
@@ -74,16 +74,18 @@ export default function DeleteAccount() {
     await signInWithGoogle(callback);
   });
   const requestRecovery = () => run(async () => {
-    await withStartupTimeout(requestPasswordReset(address()), 'The recovery request took too long. Please try again.');
+    await withStartupTimeout(requestPasswordReset(address(), { reusePendingCode: true }), 'The recovery request took too long. Please try again.');
     setRecovery(true); setVerification(false); setPassword(''); setCode('');
-    setMessage('If the account can use password recovery, a code will be sent to its email address. Enter the code and a new password below.');
+    setMessage('If the account can use password recovery, check its email for the latest code. Enter the code and a new password below.');
   });
   const recover = () => run(async () => {
     if (!code.trim()) throw new Error('Enter the recovery code from your email.');
     if (password.length < 8) throw new Error('Choose a new password of at least 8 characters.');
     await withStartupTimeout(resetPassword(code.trim(), password, address()), 'Password reset took too long. Please try again.');
-    await withStartupTimeout(signIn(address(), password), 'Sign-in took too long. Please try again.');
-    setPassword(''); setCode(''); setRecovery(false); setReauthentication(false);
+    setCode(''); setRecovery(false);
+    setMessage('Your password was updated. If sign-in fails, try signing in with your new password.');
+    await withStartupTimeout(signIn(address(), password), 'Sign-in took too long. Please try again.', 21000);
+    setPassword(''); setReauthentication(false); setMessage('');
   });
   const confirmEmail = () => run(async () => {
     if (!code.trim()) throw new Error('Enter the verification code from your email.');

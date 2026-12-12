@@ -4,7 +4,7 @@
 
 The display-only widget uses an Expo DOM component isolated on native platforms through the SDK’s existing `@expo/dom-webview`. The native Expo-modules bridge stays disabled, no account data is passed into the widget, and no prices are extracted for caching, forecasts or order execution. The component unmounts when its route loses focus or the app enters the background.
 
-**Practice · simulated** opens the separate fixed-price virtual-order room. **Trade → Open custom analysis tools**, or **Analyse → Market outlooks & news**, opens the custom raw-feed workspace described below.
+**Practice · simulated** returns to the moving demo market with virtual funds. **Trade → Open custom analysis tools**, or **Analyse → Market outlooks & news**, opens the custom raw-feed workspace described below.
 
 References: [TradingView widgets for apps](https://www.tradingview.com/widget-docs/getting-started/), [widget data availability](https://www.tradingview.com/widget-docs/faq/data/), [TradingView terms](https://www.tradingview.com/policies/), [Expo DOM components](https://docs.expo.dev/guides/dom-components/).
 
@@ -16,7 +16,11 @@ The custom workspace covers EUR/USD, GBP/USD, USD/JPY, BTC/USD, XAU/USD, WTI/USD
 
 Inside the custom analysis workspace, **Provider data** is the default. With no backend URL on Android, it shows **Not connected**. With a backend but no enabled provider configuration, the API returns `503 NOT_CONFIGURED`. There is no automatic sample fallback.
 
-Practice orders and portfolio calculations retain their existing fixed simulated prices. Research quotes do not revalue old practice positions or change order execution.
+Practice orders, open positions and the latest candle close use the same simulated quote. Older fixed-price positions keep their original valuation rules. Research quotes never enter the practice wallet.
+
+The simulator and fixed samples each build one price history per instrument. The six UTC timeframes use the first open, highest high, lowest low and final close across their underlying bars. The simulator keeps up to 120 candles per timeframe. It generates older history only where the smaller bars no longer cover it. On restart it reconciles overlapping bars in earlier saves and keeps the executable quote and random sequence. When a pause spans several periods, the previous close carries forward until the next tick.
+
+All sample timeframes share a fixed observation time. Sample percentage change uses the previous UTC daily close. The moving simulator reports change from its starting quote.
 
 ## Architecture
 
@@ -68,9 +72,16 @@ The separate device cache `pipwise.market.v1` stores at most 128 entries, valida
 
 ## Outlook methodology
 
-The engine requires at least 60 completed candles and calculates SMA-seeded EMA20/50, Wilder RSI14, MACD12/26/9 and Wilder ATR14. It rejects malformed, duplicate, unordered and future bars. Trend and momentum alignment determines a descriptive bullish, bearish or mixed state. The prior 20 bars, excluding the latest analysed bar, define conditional breakout levels. ATR describes volatility; it is not a price target.
+The engine requires at least 60 completed candles. It rejects malformed, overlapping, unordered and future bars. The server checks the provider interval when supplied. A newer cached observation takes precedence over an older response.
 
-For intraday series, timestamps are UTC bar opens and unfinished bars are excluded. Provider daily dates are chart-date anchors rather than exact exchange-session open/close instants. Daily analysis conservatively excludes the latest daily bar until session-boundary metadata is available. Daily dates shown by the UI must not be interpreted as an exact execution timestamp.
+- [EMA20 and EMA50](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-overlays/moving-averages-simple-and-exponential) start with the arithmetic mean of the first 20 or 50 closes.
+- [RSI14](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/relative-strength-index-rsi) uses Wilder smoothing over price changes. The app displays 50 for a completely flat series.
+- [MACD](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/macd-histogram) subtracts the 26-period EMA from the 12-period EMA. The signal line uses a nine-period EMA of those differences. The histogram subtracts the signal from MACD.
+- [ATR14](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/average-true-range-atr) starts with the mean of the first 14 true ranges. The first range uses high minus low, and later ranges account for gaps from the previous close. Wilder smoothing begins with bar 15.
+
+Trend and momentum alignment determines a descriptive bullish, bearish or mixed state. The prior 20 bars, excluding the latest analysed bar, define conditional breakout levels. ATR describes volatility independently of direction.
+
+For intraday series, timestamps are UTC bar opens. Analysis excludes any candle still forming when the snapshot was received, even after the device clock passes the scheduled close. Provider daily dates are chart-date anchors rather than exact exchange-session open/close instants. Daily analysis conservatively excludes the latest daily bar until session-boundary metadata is available. Daily dates shown by the UI must not be interpreted as an exact execution timestamp.
 
 Real series become unsuitable for a current outlook after `max(3 × timeframe, 30 minutes)` from the completed period. Market closures can therefore suppress an outlook; they do not fabricate fresh data. Only explicit sample mode bypasses that freshness check.
 

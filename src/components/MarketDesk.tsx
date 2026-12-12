@@ -42,9 +42,9 @@ export function MarketDesk() {
   const quote = useMarketResource('quote', symbol, timeframe, !sample);
   const candles = useMarketResource('candles', symbol, timeframe, !sample);
   const news = useMarketResource('news', symbol, timeframe, !sample);
-  const fixture = useMemo(() => sampleMarket(asset, timeframe), [asset, timeframe]);
-  const shownQuote = sample ? fixture.quote : quote.data;
-  const series = sample ? fixture.series : candles.data;
+  const fixture = useMemo(() => sample ? sampleMarket(asset, timeframe) : null, [asset, sample, timeframe]);
+  const shownQuote = fixture?.quote ?? quote.data;
+  const series = fixture?.series ?? candles.data;
   const evaluationNow = Math.max(now, quote.lastCheckedAt ?? 0, candles.lastCheckedAt ?? 0, news.lastCheckedAt ?? 0);
   const analysis = useMemo(() => series ? analyzeMarket(series, { now: evaluationNow, sample, news: sample ? null : news.data }) : null, [news.data, evaluationNow, sample, series]);
   const articles = sample ? [] : (news.data?.articles ?? []).filter(article => article.publishedAt <= evaluationNow && evaluationNow - article.publishedAt <= 72 * 3600000);
@@ -89,11 +89,11 @@ export function MarketDesk() {
           <View style={{ gap: 5, marginVertical: 6 }}>
             <Label bold size={36} color={c.ink} style={{ fontVariant: ['tabular-nums'], letterSpacing: -1 }}>{shownQuote ? formatPrice(asset, shownQuote.price) : '—'}</Label>
             <Label size={11} color={c.sub}>{symbol === 'USD/JPY' ? 'JPY per USD' : symbol === 'SPX/USD' ? 'Index points' : 'Quoted in USD'}</Label>
-            {shownQuote?.changePercent !== null && shownQuote?.changePercent !== undefined && <Label bold size={14} color={shownQuote.changePercent >= 0 ? c.mint : c.coral}>{shownQuote.changePercent >= 0 ? '+' : ''}{shownQuote.changePercent.toFixed(2)}% · {sample ? 'sample comparison' : 'provider change'}</Label>}
+            {shownQuote?.changePercent !== null && shownQuote?.changePercent !== undefined && <Label bold size={14} color={shownQuote.changePercent >= 0 ? c.mint : c.coral}>{shownQuote.changePercent >= 0 ? '+' : ''}{shownQuote.changePercent.toFixed(2)}% · {sample ? 'since the previous UTC close' : 'provider change'}</Label>}
           </View>
           {shownQuote && <View style={{ gap: 5 }}><Label size={11} color={c.sub}>{shownQuote.source} · {sample ? 'synthetic' : shownQuote.kind}</Label><Label size={10} color={c.sub}>Price as of {utc(shownQuote.asOf)}</Label>{!sample && <Label size={10} color={c.sub}>Market {shownQuote.marketOpen === null ? 'hours unknown' : shownQuote.marketOpen ? 'open' : 'closed'}{quote.fromCache ? ' · cached' : ''}</Label>}</View>}
           {!sample && <FeedStatus label="Price" resource={quote} />}
-          <View style={s.rule} /><Label size={11} color={c.sub}>Research prices are separate from fixed practice quotes and virtual orders.</Label>
+          <View style={s.rule} /><Label size={11} color={c.sub}>Virtual orders use the moving practice market. The prices here are for research only.</Label>
         </View>
 
         <View style={[s.card, { flex: wide ? 0.64 : undefined, padding: 12 }]}>
@@ -140,7 +140,7 @@ export function MarketDesk() {
 
 function MarketTile({ asset, selected, sample, saved, onSelect, onStar }: { asset: Asset; selected: boolean; sample: boolean; saved: boolean; onSelect: () => void; onStar: () => void }) {
   const quote = useMarketResource('quote', asset.symbol, '1h', !sample);
-  const fixture = useMemo(() => sampleMarket(asset, '1h').quote, [asset]);
+  const fixture = useMemo(() => sample ? sampleMarket(asset, '1h').quote : null, [asset, sample]);
   const data = sample ? fixture : quote.data;
   return <View style={[s.tile, { borderColor: selected ? '#538B70' : c.line, backgroundColor: selected ? '#1C3026' : c.card }]}>
     <Row><MarketBadge asset={asset} size={25} /><Action label={`${saved ? 'Remove' : 'Add'} ${asset.symbol} ${saved ? 'from' : 'to'} watchlist`} icon={saved ? 'star' : 'star-outline'} selected={saved} onPress={onStar} /></Row>

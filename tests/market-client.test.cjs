@@ -379,3 +379,36 @@ test('reopening the market route reuses pending work and one persisted cache que
   assert.equal(h.intervals.size, 0);
   assert.equal(h.listeners.size, 0);
 });
+
+test('an older provider response cannot roll back a more recent quote or a forming candle', async () => {
+  for (const [kind, original, older] of [
+    ['quote', quote(), quote({ price: 1.5, asOf: start - 5000 })],
+    ['candles', candles(), candles({ receivedAt: start - 1000 })],
+  ]) {
+    const h = harness();
+    h.respond(async () => ok(original));
+    await h.client.refresh(kind, 'EUR/USD');
+    h.respond(async () => ok(older));
+    await h.client.refresh(kind, 'EUR/USD', '1h', true);
+    const snapshot = h.client.getSnapshot(kind, 'EUR/USD');
+    assert.equal(snapshot.state, 'stale');
+    assert.equal(snapshot.data, original);
+    assert.match(snapshot.error, /older snapshot/);
+  }
+});
+
+test('the device rejects empty, overlapping or misdated candle snapshots before caching them', async () => {
+  const [first, last] = candles().candles;
+  for (const invalid of [
+    candles({ candles: [] }),
+    candles({ candles: [{ ...first, time: last.time - 60000 }, last] }),
+    candles({ asOf: first.time }),
+    candles({ receivedAt: first.time }),
+  ]) {
+    const h = harness();
+    h.respond(async () => ok(invalid));
+    await h.client.refresh('candles', 'EUR/USD');
+    assert.equal(h.client.getSnapshot('candles', 'EUR/USD').state, 'error');
+    assert.equal(h.writes.length, 0);
+  }
+});

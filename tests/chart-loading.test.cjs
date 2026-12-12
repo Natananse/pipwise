@@ -41,7 +41,7 @@ function fixture(initial = {}) {
   const imports = {
     react, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native': { View: 'View', Pressable: 'Pressable' },
     'expo-router': { useIsFocused: () => true },
-    '../lib/market': { marketData: { candles(asset, timeframe) { return new Promise((resolve, reject) => requests.push({ symbol: asset.symbol, timeframe, resolve, reject })); } } },
+    '../lib/market': { marketTimeframes: ['1m', '5m', '15m', '1h', '4h', '1D'], marketData: { candles(asset, timeframe) { return new Promise((resolve, reject) => requests.push({ symbol: asset.symbol, timeframe, resolve, reject })); } } },
     '../lib/theme': { useTheme: () => ({ colors }) },
     '../lib/tradeTheme': { tradeColors: {}, tradeRadii: {}, tradeSpace: {} },
     '../lib/useReducedMotion': { useReducedMotion: () => false },
@@ -122,4 +122,23 @@ test('changing the internally fetched asset hides its prior candles immediately 
   tree = h.render();
   assert.equal(walk(tree, node => node.type === 'InteractiveChartPlot').length, 1);
   assert.equal(h.gestureCalls.at(-1).enabled, true);
+});
+
+test('compact and full chart controls offer all six timeframes and pass each selection through', () => {
+  const frames = ['1m', '5m', '15m', '1h', '4h', '1D'];
+  const selected = [];
+  const h = fixture({ external: external({ onTimeframeChange: frame => selected.push(frame) }) });
+  const buttons = walk(h.render(), node => node.type === 'AppButton' && frames.includes(node.props.label));
+  assert.deepEqual(buttons.map(node => node.props.label), frames);
+  for (const button of buttons) button.props.onPress();
+  const compact = walk(h.render({ referenceUI: false, compactControls: true }), node => node.type === 'SegmentedControl')[0];
+  assert.deepEqual([...compact.props.options], frames);
+  for (const frame of frames) compact.props.onChange(frame);
+  assert.deepEqual(selected, [...frames, ...frames].filter(frame => frame !== '1h'));
+});
+
+test('fixed study charts omit the switcher when only one source timeframe exists', () => {
+  const h = fixture({ external: external({ onTimeframeChange: undefined }), referenceUI: false });
+  assert.equal(walk(h.render(), node => node.type === 'SegmentedControl').length, 0);
+  assert.equal(walk(h.render({ referenceUI: true }), node => node.props.accessibilityLabel === 'Change chart timeframe').length, 0);
 });

@@ -22,7 +22,10 @@ export type MarketAnalysis = {
 function ema(values: number[], period: number): (number | null)[] {
   const output: (number | null)[] = Array(values.length).fill(null);
   if (values.length < period) return output;
-  let current = values.slice(0, period).reduce((sum, value) => sum + value / period, 0);
+  // An incremental mean keeps a constant price exactly constant (including
+  // for small FX quotes) and avoids manufacturing a tiny MACD on flat bars.
+  let current = values[0];
+  for (let i = 1; i < period; i++) current += (values[i] - current) / (i + 1);
   output[period - 1] = current;
   const alpha = 2 / (period + 1);
   for (let i = period; i < values.length; i++) {
@@ -51,12 +54,14 @@ function rsi(values: number[], period: number): number {
 }
 
 function atr(candles: Candle[], period: number): number {
-  let current = 0;
+  // No previous close exists for the first bar. Its own range belongs in
+  // Wilder's initial mean, with smoothing starting on bar period + 1.
+  let current = (candles[0].high - candles[0].low) / period;
   for (let i = 1; i < candles.length; i++) {
     const bar = candles[i];
     const previousClose = candles[i - 1].close;
     const range = Math.max(bar.high - bar.low, Math.abs(bar.high - previousClose), Math.abs(bar.low - previousClose));
-    if (i <= period) current += range / period;
+    if (i < period) current += range / period;
     else current = current * ((period - 1) / period) + range / period;
   }
   return current;
@@ -126,7 +131,7 @@ export function analyzeMarket(series: MarketCandleSeries, options: { now?: numbe
   let previousTime = -Infinity;
   for (let index = 0; index < series.candles.length; index++) {
     const candle = series.candles[index];
-    if (!candle || !timestamp(candle.time) || candle.time > now || candle.time <= previousTime
+    if (!candle || !timestamp(candle.time) || candle.time > series.receivedAt || candle.time - previousTime < interval
       || ![candle.open, candle.high, candle.low, candle.close].every(value => typeof value === 'number' && Number.isFinite(value) && value > 0)
       || candle.low > Math.min(candle.open, candle.close) || candle.high < Math.max(candle.open, candle.close) || candle.low > candle.high) return result;
     previousTime = candle.time;
@@ -136,7 +141,9 @@ export function analyzeMarket(series: MarketCandleSeries, options: { now?: numbe
     // until the response contract includes its actual session close time.
     // lastClosedAt remains a UTC period-end convention for older daily bars.
     const latestDaily = series.timeframe === '1D' && index === series.candles.length - 1;
-    if (!latestDaily && candle.time + interval <= now) closed.push(candle);
+    // A cached bar captured mid-period never becomes a final close just
+    // because the device clock advances. Wait for the next market snapshot.
+    if (!latestDaily && candle.time + interval <= series.receivedAt) closed.push(candle);
   }
   metadata.candlesUsed = closed.length;
   metadata.lastClosedAt = closed.length ? closed[closed.length - 1].time + interval : null;

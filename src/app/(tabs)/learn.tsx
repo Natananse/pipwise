@@ -3,7 +3,7 @@ import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { AppButton, Icon, Label, Row, Sheet } from '../../components/design';
 import { ReferenceScreen, referenceColors as c } from '../../components/reference';
-import { Lesson, lessonChapters, lessons } from '../../lib/lessons';
+import { Lesson, lessonChapters, lessons, startQuiz } from '../../lib/lessons';
 import { fonts } from '../../lib/theme';
 import { responsiveLayout } from '../../lib/responsiveLayout';
 import { useWorkspace } from '../../lib/workspace';
@@ -11,7 +11,7 @@ import { useWorkspace } from '../../lib/workspace';
 const ordinals = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
 export default function Learn() {
-  const { completed, bookmarks, toggle, loaded } = useWorkspace();
+  const { completed, bookmarks, toggle, loaded, update } = useWorkspace();
   const { width, height } = useWindowDimensions();
   const compact = responsiveLayout({ width, height }).compactHeight;
   const tileSize = compact ? 72 : 86;
@@ -20,7 +20,8 @@ export default function Learn() {
   const nextIndex = lessons.findIndex(item => !completedSet.has(item.id));
   const nextLesson = lessons[Math.max(0, nextIndex)];
   const [chapterId, setChapterId] = useState<string | null>(null);
-  const [lesson, setLesson] = useState<Lesson | null>(null);
+  const [quiz, setQuiz] = useState<ReturnType<typeof startQuiz> | null>(null);
+  const lesson = quiz?.lesson;
   const [answer, setAnswer] = useState<number | null>(null);
   const [chaptersVisible, setChaptersVisible] = useState(false);
   const [libraryVisible, setLibraryVisible] = useState(false);
@@ -32,25 +33,25 @@ export default function Learn() {
   const chapterLessons = lessons.filter(item => item.chapterId === chapter.id);
   const chapterCompleted = chapterLessons.filter(item => completedSet.has(item.id)).length;
   const unlocked = (item: Lesson) => completedSet.has(item.id) || lessons.indexOf(item) === nextIndex || nextIndex < 0;
-  const openLesson = (item: Lesson) => {
-    if (!loaded || !unlocked(item)) return;
-    setLesson(item);
+  const beginLesson = (item: Lesson) => {
+    setChapterId(item.chapterId);
+    setQuiz(startQuiz(item));
     setAnswer(null);
     setLibraryVisible(false);
   };
-  const finishLesson = () => {
-    if (!lesson || (answer !== lesson.correct && !completedSet.has(lesson.id))) return;
-    if (!completedSet.has(lesson.id)) toggle('completed', lesson.id);
-    const finishedIds = new Set(completedSet);
-    finishedIds.add(lesson.id);
-    const following = lessons.find(item => !finishedIds.has(item.id));
-    if (following) {
-      setChapterId(following.chapterId);
-      setLesson(following);
-      setAnswer(null);
-    } else setLesson(null);
+  const openLesson = (item: Lesson) => {
+    if (loaded && unlocked(item)) beginLesson(item);
   };
-  const filteredLessons = lessons.filter(item => (!savedOnly || bookmarks.includes(item.id)) && `${item.title} ${item.category}`.toLowerCase().includes(search.toLowerCase()));
+  const finishLesson = () => {
+    if (!loaded || !lesson || answer !== lesson.correct) return;
+    if (!completedSet.has(lesson.id)) update({ completed: [...completed, lesson.id] });
+    const following = lessons.find(item => item.id !== lesson.id && !completedSet.has(item.id));
+    if (following) beginLesson(following);
+    else setQuiz(null);
+  };
+  const query = search.trim().toLowerCase();
+  const filteredLessons = libraryVisible ? lessons.filter(item => (!savedOnly || bookmarks.includes(item.id))
+    && `${item.title} ${item.category} ${item.content[0]}`.toLowerCase().includes(query)) : [];
 
   return <ReferenceScreen contentStyle={{ padding: 0, gap: 0 }}>
     <View style={{ width: '100%', maxWidth: 680, alignSelf: 'center' }}>
@@ -58,7 +59,7 @@ export default function Learn() {
         <Label size={compact ? 24 : width < 360 ? 25 : 29} bold color="#3D1728" style={{ fontFamily: fonts.extraBold, textAlign: 'center', lineHeight: compact ? 32 : width < 360 ? 35 : 40, letterSpacing: -0.7 }}>THE {lessons.length}-LESSON{'\n'}TRADING CHALLENGE</Label>
         <Label size={16} color="#5B6573" style={{ textAlign: 'center' }}>Trade with confidence</Label>
         <View style={{ width: '100%', maxWidth: 320, gap: 8, marginTop: 2 }}>
-          <Row><Label size={10} color={c.muted}>{completedCount} of {lessons.length} complete</Label><Pressable accessibilityRole="button" onPress={() => setLibraryVisible(true)} style={{ minHeight: 32, justifyContent: 'center' }}><Label size={10} bold color={c.blue}>Lesson library</Label></Pressable></Row>
+          <Row style={{ flexWrap: 'wrap' }}><Label size={12} color={c.muted}>{completedCount} of {lessons.length} complete</Label><Pressable accessibilityRole="button" onPress={() => setLibraryVisible(true)} style={{ minHeight: 44, justifyContent: 'center' }}><Label size={13} bold color={c.blue}>Lesson library</Label></Pressable></Row>
           <View accessibilityRole="progressbar" accessibilityLabel="Trading challenge completion" accessibilityValue={{ min: 0, max: lessons.length, now: completedCount }} style={{ height: 5, borderRadius: 5, backgroundColor: '#E9ECF2', overflow: 'hidden' }}><View style={{ width: `${completedCount / lessons.length * 100}%`, height: 5, backgroundColor: '#31C6A0' }} /></View>
         </View>
       </View>
@@ -116,17 +117,21 @@ export default function Learn() {
       {filteredLessons.map(item => <Pressable key={item.id} disabled={!loaded || !unlocked(item)} accessibilityRole="button" accessibilityState={{ disabled: !loaded || !unlocked(item) }} onPress={() => openLesson(item)} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: c.line, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: unlocked(item) ? 1 : 0.45 }}><Icon name={completedSet.has(item.id) ? 'checkmark-circle-outline' : unlocked(item) ? item.icon : 'lock-closed-outline'} color={c.blue} /><View style={{ flex: 1 }}><Label bold color={c.ink}>{item.title}</Label><Label size={10} color={c.muted}>{item.category} · {completedSet.has(item.id) ? 'Completed' : unlocked(item) ? 'Ready to start' : 'Complete earlier lessons to unlock'}</Label></View></Pressable>)}
     </Sheet>
 
-    <Sheet visible={!!lesson} title="Your learning moment" onClose={() => setLesson(null)}>
-      {lesson && <>
+    <Sheet visible={!!lesson} scrollKey={lesson?.id} title="Your learning moment" onClose={() => setQuiz(null)}>
+      {quiz && lesson && <>
         <Row><Label size={11} color={c.muted}>LESSON {lessons.indexOf(lesson) + 1} / {lessons.length}</Label><Pressable accessibilityRole="button" accessibilityLabel={`${bookmarks.includes(lesson.id) ? 'Unsave' : 'Save'} lesson`} onPress={() => toggle('bookmarks', lesson.id)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name={bookmarks.includes(lesson.id) ? 'bookmark' : 'bookmark-outline'} color={c.blue} /></Pressable></Row>
         <Label size={26} bold color={c.ink}>{lesson.title}</Label>
         <Label size={11} color={c.muted}>{lesson.category} · {lesson.minutes} minute learning moment</Label>
-        {lesson.content.map((paragraph, index) => <Label key={index} size={15} color={index === lesson.content.length - 1 ? '#5D6E7E' : c.ink}>{paragraph}</Label>)}
+        {lesson.content.map((paragraph, index) => index === lesson.content.length - 1
+          ? <View key={index} style={{ gap: 4 }}><Label bold color={c.ink}>Try it</Label><Label size={15} color="#5D6E7E">{paragraph}</Label></View>
+          : <Label key={index} size={15} color={c.ink}>{paragraph}</Label>)}
         <View style={{ height: 1, backgroundColor: c.line }} />
         <Label bold size={17} color={c.ink}>Quick check</Label><Label color={c.ink}>{lesson.question}</Label>
-        {lesson.answers.map((option, index) => <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: answer === index }} onPress={() => setAnswer(index)} style={({ pressed }) => ({ minHeight: 56, borderRadius: 16, borderWidth: 1.5, borderColor: answer === index ? c.blue : c.line, backgroundColor: answer === index ? '#EAF3FF' : '#FFFFFF', padding: 14, opacity: pressed ? 0.7 : 1 })}><Label size={13} bold={answer === index} color={c.ink}>{option}</Label></Pressable>)}
-        {answer !== null && <View accessibilityRole="alert"><Label size={13} color={answer === lesson.correct ? '#17915A' : '#C5424B'}>{answer === lesson.correct ? 'That’s right. One more idea in your toolkit.' : 'Not quite. Read the explanation and give it another try.'}</Label></View>}
-        <AppButton label={completedCount === lessons.length ? 'Finish review' : completedSet.has(lesson.id) ? 'Review complete · Continue learning' : lessons.indexOf(lesson) === lessons.length - 1 ? 'Finish the challenge' : 'Complete & continue'} icon="arrow-forward" disabled={!completedSet.has(lesson.id) && answer !== lesson.correct} onPress={finishLesson} />
+        <View accessibilityRole="radiogroup" accessibilityLabel={lesson.question} style={{ gap: 10 }}>
+          {quiz.order.map(index => <Pressable key={index} accessibilityRole="radio" accessibilityState={{ checked: answer === index }} onPress={() => setAnswer(index)} style={({ pressed }) => ({ minHeight: 56, justifyContent: 'center', borderRadius: 16, borderWidth: 1.5, borderColor: answer === index ? c.blue : c.line, backgroundColor: answer === index ? '#EAF3FF' : '#FFFFFF', padding: 14, opacity: pressed ? 0.7 : 1 })}><Label size={14} bold={answer === index} color={c.ink}>{lesson.answers[index]}</Label></Pressable>)}
+        </View>
+        {answer !== null && <View accessibilityRole="alert"><Label size={14} color={answer === lesson.correct ? '#116440' : '#A72D35'}>{answer === lesson.correct ? 'Correct.' : 'Review the explanation and try again.'}</Label></View>}
+        <AppButton label={completedCount === lessons.length ? 'Finish review' : completedSet.has(lesson.id) ? 'Continue learning' : completedCount + 1 === lessons.length ? 'Finish the challenge' : 'Complete & continue'} icon="arrow-forward" disabled={!loaded || answer !== lesson.correct} onPress={finishLesson} />
       </>}
     </Sheet>
   </ReferenceScreen>;

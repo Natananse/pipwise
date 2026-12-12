@@ -1,10 +1,5 @@
-import type { Candle } from './market';
-
-export const marketTimeframes = ['1m', '5m', '15m', '1h', '4h', '1D'] as const;
-export type MarketTimeframe = typeof marketTimeframes[number];
-export const timeframeMilliseconds: Record<MarketTimeframe, number> = {
-  '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000, '4h': 14400000, '1D': 86400000,
-};
+import type { Candle, MarketTimeframe } from './market';
+export { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from './market';
 
 export type MarketQuote = {
   symbol: string;

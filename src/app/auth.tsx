@@ -70,14 +70,23 @@ export default function Auth() {
     }
   };
 
+  const enterRecoveryCode = () => {
+    setPassword("");
+    setShow(false);
+    setConfirmationPending(false);
+    setConfirmationCode("");
+    setReset(false);
+    setMessage("");
+    router.push({ pathname: '/reset-password', params: { email: email.trim() } });
+  };
   const submit = () =>
     run(async () => {
       if (signUp && confirmationPending && !reset) throw new Error('Your account has already been created. Confirm your email below, or use Resend confirmation email.');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error("Enter a valid email address.");
       if (!reset && password.length < 8) throw new Error("Use a password of at least 8 characters.");
       if (reset) {
-        await withStartupTimeout(requestPasswordReset(email.trim()), "The request took too long. Check your connection and try again.");
-        router.push({ pathname: '/reset-password', params: { email: email.trim() } });
+        await withStartupTimeout(requestPasswordReset(email.trim(), { reusePendingCode: true }), "The request took too long. Check your connection and try again.");
+        enterRecoveryCode();
       } else if (signUp) {
         const displayName = normalizeProfileName(name);
         const details = normalizeRegistrationDetails({ countryCode, phoneNumber });
@@ -102,7 +111,7 @@ export default function Auth() {
           setMessage("Check your email for a confirmation code, then sign in.");
         }
       } else {
-        await withStartupTimeout(signIn(email.trim(), password), "Sign-in took too long. Check your connection and try again.");
+        await withStartupTimeout(signIn(email.trim(), password), "Sign-in took too long. Check your connection and try again.", 21000);
       }
     });
 
@@ -125,8 +134,10 @@ export default function Auth() {
   const verifyConfirmation = () => run(async () => {
     if (!confirmationCode.trim()) throw new Error('Enter the confirmation code from your email.');
     await withStartupTimeout(verifyEmail(email.trim(), confirmationCode.trim()), 'Confirmation took too long. Check your connection and try again.');
-    await withStartupTimeout(signIn(email.trim(), password), 'Sign-in took too long. Check your connection and try again.');
-    setConfirmationPending(false); setConfirmationCode('');
+    // Verification already consumed the code. A connection failure during
+    // sign-in should leave an editable login form, never a second OTP prompt.
+    switchMode(false);
+    await withStartupTimeout(signIn(email.trim(), password), 'Email confirmed. Sign-in took too long. Check your connection and try again.', 21000);
   });
   const resendConfirmation = () => run(async () => {
     await withStartupTimeout(resendVerification(email.trim()), 'The request took too long. Check your connection and try again.');
@@ -243,6 +254,7 @@ export default function Auth() {
           {!!message && <View accessibilityRole="alert" style={[styles.message, { backgroundColor: messageTone === "error" ? "#FFF1EE" : "#F0F5E8", flexDirection: rowDirection }]}><Icon name={messageTone === "error" ? "alert-circle-outline" : "information-circle-outline"} size={17} color={messageTone === "error" ? "#A33F32" : "#4B6334"} /><Label size={11} color={messageTone === "error" ? "#A33F32" : "#4B6334"} style={{ ...textDirection, flex: 1 }}>{message}</Label></View>}
 
           <Pressable accessibilityRole="button" accessibilityLabel={t(reset ? "Reset password" : signUp ? "Create account" : "Sign in")} accessibilityState={{ disabled: busy || (signUp && confirmationPending && !reset), busy }} disabled={busy || (signUp && confirmationPending && !reset)} onPress={submit} style={({ pressed }) => [styles.primary, { flexDirection: rowDirection, opacity: busy || (signUp && confirmationPending && !reset) ? 0.6 : pressed ? 0.75 : 1 }]}><Label bold size={14} color={ink}>{t(reset ? "Reset password" : signUp ? confirmationPending ? "Account created" : "Create account" : "Sign in")}</Label>{busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={ink} />}</Pressable>
+          {reset && <Pressable accessibilityRole="button" accessibilityLabel="I have a recovery code" disabled={busy} onPress={enterRecoveryCode} style={styles.google}><Label bold size={12} color={ink}>I have a recovery code</Label></Pressable>}
           {!reset && googleAuthEnabled && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={google} style={({ pressed }) => [styles.google, { flexDirection: rowDirection, opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}><Icon name="logo-google" size={17} color={ink} /><Label bold size={12} color={ink} style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Google")}</Label></Pressable>}
           {!reset && appleAuthEnabled && Platform.OS !== 'android' && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Apple")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={apple} style={({ pressed }) => [styles.google, styles.apple, { flexDirection: rowDirection, opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}><Icon name="logo-apple" size={18} color="#FFFFFF" /><Label bold size={12} color="#FFFFFF" style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Apple")}</Label></Pressable>}
         </View>

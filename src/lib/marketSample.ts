@@ -1,17 +1,14 @@
-import { type Asset, generateCandles } from './market';
-import { type MarketCandleSeries, type MarketQuote, type MarketTimeframe, timeframeMilliseconds } from './marketTypes';
+import { type Asset, sampleAsOf, syntheticHistory } from './market';
+import type { MarketCandleSeries, MarketQuote, MarketTimeframe } from './marketTypes';
 
 /** Fixed synthetic fixtures, deliberately separate from provider data and its cache. */
 export function sampleMarket(asset: Asset, timeframe: MarketTimeframe): { quote: MarketQuote; series: MarketCandleSeries } {
-  const candles = generateCandles(asset, timeframe);
-  const scale = asset.price / candles[candles.length - 1].close;
-  const normalized = candles.map(candle => ({ ...candle,
-    open: candle.open * scale, high: candle.high * scale, low: candle.low * scale, close: candle.close * scale,
-  }));
-  const asOf = normalized[normalized.length - 1].time + timeframeMilliseconds[timeframe];
+  const history = syntheticHistory(asset);
+  const days = history['1D'];
+  const previousClose = days[days.length - 2].close;
+  const shared = { symbol: asset.symbol, source: 'PipWise synthetic sample', asOf: sampleAsOf, receivedAt: sampleAsOf };
   return {
-    quote: { symbol: asset.symbol, price: asset.price, changePercent: asset.change,
-      source: 'PipWise synthetic sample', kind: 'reference', marketOpen: null, asOf, receivedAt: asOf },
-    series: { symbol: asset.symbol, timeframe, candles: normalized, source: 'PipWise synthetic sample', asOf, receivedAt: asOf },
+    quote: { ...shared, price: asset.price, changePercent: (asset.price / previousClose - 1) * 100, kind: 'reference', marketOpen: null },
+    series: { ...shared, timeframe, candles: history[timeframe] },
   };
 }

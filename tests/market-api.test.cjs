@@ -136,12 +136,29 @@ test('candles are UTC milliseconds, positive valid OHLC, sorted/deduplicated wit
   assert.equal(body.data.asOf, body.data.candles[1].time);
   for (const invalid of [
     { ...candles(), values: [] },
+    { ...candles(), meta: { interval: '1min' } },
+    { values: [candles().values[0], { ...candles().values[1], datetime: '2026-11-05 04:59:00' }] },
     { values: [{ datetime: '2026-11-05 05:00:00', open: '2', high: '1', low: '.5', close: '1' }] },
     { values: [{ datetime: '2026-11-05 05:00:00', open: '0', high: '1', low: '.5', close: '.8' }] },
     { values: [{ datetime: '2026-02-30 05:00:00', open: '1', high: '2', low: '.5', close: '1' }] },
   ]) {
     const broken = createMarketApi({ env: configured, fetch: async () => response(invalid), now: () => initialTime });
     assert.equal((await call(broken, 'candles')).result.status, 502);
+  }
+});
+
+test('all six chart timeframes request the corresponding provider interval and preserve its UTC bar open', async () => {
+  const intervals = { '1m': '1min', '5m': '5min', '15m': '15min', '1h': '1h', '4h': '4h', '1D': '1day' };
+  let requested;
+  const api = createMarketApi({ env: configured, now: () => initialTime, fetch: async url => response({
+    meta: { interval: requested = url.searchParams.get('interval') },
+    values: [{ ...candles().values[0], datetime: '2026-11-05 00:00:00' }],
+  }) });
+  for (const timeframe of Object.keys(intervals)) {
+    const { body } = await call(api, 'candles', 'EUR/USD', timeframe);
+    assert.equal(requested, intervals[timeframe]);
+    assert.equal(body.data.timeframe, timeframe);
+    assert.equal(body.data.candles[0].time, Date.UTC(2026, 10, 5));
   }
 });
 
@@ -182,7 +199,7 @@ test('the conservative daily price budget stops at800 and resets on the next UTC
   const frames = ['1m', '5m', '15m', '1h', '4h', '1D'];
   const resources = all.flatMap(symbol => [['quote', symbol], ...frames.map(frame => ['candles', symbol, frame])]);
   let clock = initialTime, calls = 0;
-  const api = createMarketApi({ env: configured, now: () => clock, fetch: async url => { calls++; return response(url.pathname === '/quote' ? quote() : candles()); } });
+  const api = createMarketApi({ env: configured, now: () => clock, fetch: async url => { calls++; return response(url.pathname === '/quote' ? quote() : { values: [candles().values[0]] }); } });
   for (let index = 0; index < 800; index++) {
     assert.equal((await call(api, ...resources[index % resources.length])).result.status, 200, `request ${index}`);
     clock += 20000;

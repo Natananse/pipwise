@@ -84,6 +84,7 @@ function useWorkspaceState() {
   };
   const latest = useRef(data);
   const enqueue = useRef(createPersistenceQueue());
+  const savingTrade = useRef(false);
   useEffect(() => {
     let active = true;
     withStartupTimeout(
@@ -112,6 +113,31 @@ function useWorkspaceState() {
     })
       .then(() => setStorageError(''))
       .catch(() => setStorageError('Could not save locally. Keep the app open to retain this session.'));
+  };
+  // Orders must be durable before the UI confirms a fill. Keep the last
+  // committed wallet visible if either write fails, so a retry is safe.
+  const commitWallet = async (wallet: Wallet) => {
+    if (!loaded || initializationError || !demoReady) throw new Error('Restoring your practice account. Please try again in a moment.');
+    if (savingTrade.current) throw new Error('A trade is still saving. Please wait.');
+    savingTrade.current = true;
+    try {
+      const committed = await enqueue.current(async () => {
+        await persistDemoMarket();
+        await AsyncStorage.setItem('pipswise.workspace.v1', JSON.stringify({ ...latest.current, wallet }));
+        // Preferences may have changed while storage was writing.
+        latest.current = { ...latest.current, wallet };
+        setData(latest.current);
+        return true;
+      });
+      if (!committed) throw new Error('Workspace reset in progress.');
+      setStorageError('');
+    } catch {
+      const message = 'Could not save this trade. Your positions are unchanged. Check device storage and try again.';
+      setStorageError(message);
+      throw new Error(message);
+    } finally {
+      savingTrade.current = false;
+    }
   };
   const persistSetupPatch = async (patch: Partial<Data>) => {
     let expired = false;
@@ -154,17 +180,19 @@ function useWorkspaceState() {
       if (!latest.current.predictionAnswers[id]) update({ predictionAnswers: { ...latest.current.predictionAnswers, [id]: answer } });
     },
     t: (s: string) => translate(data.language, s),
-    trade: (a: Asset, d: Direction, q: number, sl?: number, tp?: number) => {
+    trade: async (a: Asset, d: Direction, q: number, sl?: number, tp?: number) => {
       if (!demoReady) throw new Error('Restoring demo prices. Please try again in a moment.');
       const asset = demoMarket.getAsset(a.symbol);
       const wallet = openOrder(latest.current.wallet, asset, d, q, sl, tp, { pricingSource: 'moving-demo-v1' });
-      update({ wallet });
+      await commitWallet(wallet);
       return wallet.positions[0];
     },
-    close: (id: string) => {
+    close: async (id: string) => {
       const position = latest.current.wallet.positions.find(p => p.id === id);
       if (position?.pricingSource === 'moving-demo-v1' && !demoReady) throw new Error('Restoring demo prices. Please try again in a moment.');
-      update({ wallet: closePosition(latest.current.wallet, id, position?.pricingSource === 'moving-demo-v1' ? demoMarket.getQuote(position.symbol).price : undefined) });
+      const wallet = closePosition(latest.current.wallet, id, position?.pricingSource === 'moving-demo-v1' ? demoMarket.getQuote(position.symbol).price : undefined);
+      await commitWallet(wallet);
+      return wallet.history[0];
     },
   };
 }

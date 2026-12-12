@@ -8,11 +8,11 @@ import { TradingChart } from '../components/TradingChart';
 import { ScreenSystemBars } from '../components/ScreenSystemBars';
 import { getCoachStatus, reviewChartPhoto, type CoachStatus } from '../lib/chartCoachClient';
 import { buildChartCoachHandoff } from '../lib/chartCoachHandoff';
-import { parseReviewCandles, reviewCandles, reviewStrategies, validateReviewInput, type FileReview, type ReviewStrategy } from '../lib/chartReview';
+import { parseReviewCandles, reviewCandles, reviewStrategies, studyCandles, validateReviewInput, type FileReview, type ReviewStrategy } from '../lib/chartReview';
 import { pickChartUpload, type ChartUpload } from '../lib/chartUploads';
 import { demoMarket } from '../lib/demoMarket';
 import { assets, type Candle } from '../lib/market';
-import { marketTimeframes, type MarketTimeframe } from '../lib/marketTypes';
+import { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from '../lib/marketTypes';
 import { useSession } from '../lib/session';
 import { ThemeSurface } from '../lib/theme';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
@@ -86,8 +86,11 @@ function CoachScreen() {
     } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'The file could not be opened.'); }
     finally { if (mounted.current) setPicking(false); }
   };
-  const sample = () => {
-    const data = demoMarket.getSeries(symbol, timeframe).candles;
+  const sample = (market: string, frame: MarketTimeframe) => {
+    const series = demoMarket.getSeries(market, frame);
+    // Freeze only completed candles. A paused partial bar cannot become a
+    // final close while the user edits the notes or prepares a prompt.
+    const data = series.candles.filter(bar => bar.time + timeframeMilliseconds[frame] <= series.receivedAt);
     setText(JSON.stringify(data)); setUpload(null); setExample(true); setPaste(false); setConsent(false);
   };
   const prepareHandoff = () => {
@@ -156,14 +159,14 @@ function CoachScreen() {
         <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>Your chart study</Label></Row>
         <Label muted size={12}>CSV/JSON studies run on your device without a subscription. Photos are previewed on this device. For ChatGPT, you attach the image yourself.</Label>
         <AppButton label={picking ? 'Opening files…' : 'Choose chart photo or candle file'} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
-        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => { setUpload(null); setText(''); setExample(false); setPaste(true); }} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={sample} /></Row>
+        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => { setUpload(null); setText(''); setExample(false); setPaste(true); }} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={() => sample(symbol, timeframe)} /></Row>
         {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => { setUpload(null); setText(''); setConsent(false); }} /></Row>}
         {image && <Image source={{ uri: upload!.uri }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
         {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={setText} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
         {example && <Label bold size={12} color="#836200">Simulated example selected. These candles are generated practice data.</Label>}
         <Label bold size={12}>Market shown in your file</Label>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>{assets.map(asset => <Chip key={asset.symbol} label={asset.symbol} selected={symbol === asset.symbol} onPress={() => { setSymbol(asset.symbol); if (example) { setText(''); setExample(false); } }} />)}</ScrollView>
-        <Label bold size={12}>Candle timeframe</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { setTimeframe(value); if (example) { setText(''); setExample(false); } }} />)}</Row>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>{assets.map(asset => <Chip key={asset.symbol} label={asset.symbol} selected={symbol === asset.symbol} onPress={() => { setSymbol(asset.symbol); if (example) sample(asset.symbol, timeframe); }} />)}</ScrollView>
+        <Label bold size={12}>Candle timeframe</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { setTimeframe(value); if (example) sample(symbol, value); }} />)}</Row>
         <Label bold size={12}>Study method</Label><Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>{reviewStrategies.map(value => <Chip key={value} label={value} selected={strategy === value} onPress={() => setStrategy(value)} />)}</Row>
         <Label muted size={11}>{strategy === 'MSNR' ? 'MSNR-inspired: support/resistance and confirmed swing points.' : `${strategy}-inspired: structure, range liquidity sweeps and three-bar price gaps.`} These are basic educational rules, not an official or validated strategy system.</Label>
         <AppInput label="Fundamental notes (optional)" value={context} onChangeText={setContext} multiline maxLength={2000} placeholder="Add an event, date and source you want to consider." />
@@ -194,7 +197,7 @@ function CoachScreen() {
         <AppButton label="Open ChatGPT" icon="open-outline" variant="ghost" onPress={() => { void openChatGPT(); }} />
       </GlassCard>
       {report && <>
-        <GlassCard><Badge>FILE STUDY · RULES BASED</Badge><Label size={22} bold>{report.title}</Label><Label muted size={11}>{report.source} · {report.candlesUsed} completed candles · through {new Date(report.lastClosedAt).toLocaleString()}</Label><TradingChart asset={assets.find(asset => asset.symbol === symbol)!} plotHeight={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 260, 140) : undefined} external={{ candles: candles.filter(candle => candle.time < report.lastClosedAt), timeframe, sample: example, loading: false, error: '', onTimeframeChange: value => setTimeframe(value as MarketTimeframe), onRetry: () => {} }} />{report.observations.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
+        <GlassCard><Badge>FILE STUDY · RULES BASED</Badge><Label size={22} bold>{report.title}</Label><Label muted size={11}>{report.source} · {report.candlesUsed} completed candles · through {new Date(report.lastClosedAt).toLocaleString()}</Label><TradingChart asset={assets.find(asset => asset.symbol === symbol)!} plotHeight={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 260, 140) : undefined} external={{ candles: studyCandles(candles, timeframe, report), timeframe, sample: example, loading: false, error: '', onRetry: () => {} }} />{report.observations.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
         <GlassCard><Label size={20} bold>Levels to study</Label>{report.levels.map((level, i) => <Row key={`${level.label}-${i}`}><Label size={12} muted style={{ flex: 1 }}>{level.label}</Label><Label bold>{format(level.price)}</Label></Row>)}</GlassCard>
         <GlassCard><Label size={20} bold>Conditional scenarios</Label>{report.scenarios.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
         <GlassCard><Label bold>What this review cannot tell you</Label>{report.limitations.map(value => <Label key={value} muted size={12}>{value}</Label>)}</GlassCard>

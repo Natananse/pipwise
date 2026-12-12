@@ -1,5 +1,5 @@
 import { assets } from './market';
-import { marketTimeframes, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketResource, type MarketTimeframe } from './marketTypes';
+import { marketTimeframes, timeframeMilliseconds, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketResource, type MarketTimeframe } from './marketTypes';
 
 export type MarketResourceKind = 'quote' | 'candles' | 'news';
 export type MarketDataByKind = { quote: MarketQuote; candles: MarketCandleSeries; news: MarketNews };
@@ -36,10 +36,12 @@ function validData(kind: MarketResourceKind, symbol: string, timeframe: MarketTi
   if (kind === 'quote') return finite(value.price) && value.price > 0 && (value.changePercent === null || finite(value.changePercent))
     && timestamp(value.asOf, now) && ['live', 'delayed', 'reference'].includes(String(value.kind)) && (value.marketOpen === null || typeof value.marketOpen === 'boolean');
   if (kind === 'candles') {
-    if (value.timeframe !== timeframe || !timestamp(value.asOf, now) || !Array.isArray(value.candles) || value.candles.length > 1000) return false;
-    let previous = 0;
+    if (value.timeframe !== timeframe || !timestamp(value.asOf, now) || value.asOf > value.receivedAt
+      || !Array.isArray(value.candles) || !value.candles.length || value.candles.length > 1000) return false;
+    const asOf = value.asOf;
+    let previous = -Infinity;
     return value.candles.every(candle => {
-      if (!record(candle) || !timestamp(candle.time, now) || candle.time <= previous
+      if (!record(candle) || !timestamp(candle.time, now) || candle.time > asOf || candle.time - previous < timeframeMilliseconds[timeframe]
         || !['open', 'high', 'low', 'close'].every(key => finite(candle[key]) && candle[key] > 0)
         || Number(candle.low) > Math.min(Number(candle.open), Number(candle.close))
         || Number(candle.high) < Math.max(Number(candle.open), Number(candle.close))) return false;
@@ -178,6 +180,12 @@ export function createMarketClient({ storage, fetch: request, baseUrl, now = Dat
         const received = now();
         if (!record(payload) || !record(payload.cache) || typeof payload.cache.hit !== 'boolean' || !finite(payload.cache.expiresAt)
           || !validData(kind, symbol, timeframe, payload.data, received)) throw new Error('Invalid market data');
+        const previous = entry.snapshot.data;
+        if (previous && 'asOf' in previous && 'asOf' in payload.data
+          && (payload.data.asOf < previous.asOf || (payload.data.asOf === previous.asOf && payload.data.receivedAt < previous.receivedAt))) {
+          message = 'The feed returned an older snapshot. Showing the last saved data.';
+          throw new Error('Outdated market data');
+        }
         entry.expiresAt = Math.min(payload.cache.expiresAt, received + ttl[kind]);
         publish(entry, { data: payload.data, state: entry.expiresAt > received ? 'ready' : 'stale', error: null, fromCache: payload.cache.hit, lastCheckedAt: received });
         void saveCache();

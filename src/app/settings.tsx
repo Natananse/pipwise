@@ -15,7 +15,7 @@ import { retryOrientation, useOrientationStatus } from '../components/Orientatio
 
 export default function Settings() {
   const { language, update, preferences } = useWorkspace();
-  const { signOut, resetOnboarding, session, demo, finishAccountDeletion } = useSession();
+  const { signOut, leaveDemo, resetOnboarding, session, demo, finishAccountDeletion } = useSession();
   const display = useUiPreferences();
   const orientation = useOrientationStatus();
   const [dialog, setDialog] = useState<'logout' | 'delete' | null>(null);
@@ -111,11 +111,14 @@ export default function Settings() {
       <AppButton label="Privacy policy" variant="secondary" icon="document-text-outline" onPress={() => router.push('/privacy-policy')} />
       <AppButton label="Account deletion website" variant="secondary" icon="globe-outline" onPress={() => router.push('/delete-account')} />
       <AppButton label="Trading disclaimer" variant="secondary" icon="information-circle-outline" onPress={() => router.push('/disclaimer')} />
-      <AppButton label="Sign out" variant="ghost" icon="log-out-outline" onPress={() => setDialog('logout')} />
+      <AppButton label={session ? 'Sign out' : 'Leave demo mode'} variant="ghost" icon="log-out-outline" onPress={() => setDialog('logout')} />
       {!!session && <AppButton label="Delete account" variant="danger" icon="trash-outline" onPress={openDeletion} disabled={busy || deleting} />}
       {!!error && <View accessibilityRole="alert"><Label color={c.red}>{error}</Label></View>}
     </ReferenceCard>
-    <ConfirmationDialog visible={dialog === 'logout'} title="Leave your workspace?" detail="Your local virtual trades, learning progress and preferences remain on this device." onClose={() => setDialog(null)} onConfirm={() => { setDialog(null); void signOut().catch(() => setError('Could not sign out. Please try again.')); }} />
+    <ConfirmationDialog visible={dialog === 'logout'} title="Leave your workspace?" detail="Your local virtual trades, learning progress and preferences remain on this device." onClose={() => setDialog(null)} onConfirm={() => {
+      setDialog(null);
+      void (session ? signOut() : leaveDemo()).catch(() => setError(session ? 'Could not sign out. Please try again.' : 'Could not leave demo mode. Please try again.'));
+    }} />
     <Sheet visible={dialog === 'delete'} title="Permanently delete your account?" onClose={() => { if (!deleting && !deletedOnServer) setDialog(null); }}>
       <Label>All your account data will be permanently deleted, including your profile, feedback and saved review usage. Your local trades, lessons and preferences on this device will also be deleted. This cannot be undone.</Label>
       <Label muted>Local practice data on other devices and files you shared elsewhere must be removed there. If you have a Google Play subscription, cancel its renewal in Google Play separately.</Label>

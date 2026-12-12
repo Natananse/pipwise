@@ -15,6 +15,8 @@ function isSavedPosition(value: unknown, closed: boolean): value is Position {
     || (value.direction !== 'buy' && value.direction !== 'sell')
     || !positive(value.quantity) || !positive(value.entry)
     || typeof value.fee !== 'number' || !Number.isFinite(value.fee) || value.fee < 0
+    || (value.exitFee !== undefined && (!closed || typeof value.exitFee !== 'number'
+      || !Number.isFinite(value.exitFee) || value.exitFee < 0))
     || !timestamp(value.opened)
     || (value.pricingSource !== undefined && value.pricingSource !== 'moving-demo-v1')
     || (value.stopLoss !== undefined && !positive(value.stopLoss))
@@ -24,7 +26,9 @@ function isSavedPosition(value: unknown, closed: boolean): value is Position {
     if (!timestamp(value.closed) || typeof value.pnl !== 'number' || !Number.isFinite(value.pnl)) return false;
   } else if (value.closed !== undefined || value.pnl !== undefined || value.exit !== undefined) return false;
   const asset = assets.find(asset => asset.symbol === value.symbol)!;
-  return Number.isFinite(usdNotional({ ...asset, price: value.entry }, value.quantity));
+  // A finite dollar collateral alone does not rule out an overflowing FX gain.
+  return positive(usdNotional({ ...asset, price: value.entry }, value.quantity))
+    && Number.isFinite(value.quantity * Math.max(value.entry, asset.price * 1.5));
 }
 
 export function isSavedWallet(value: unknown): value is Wallet {

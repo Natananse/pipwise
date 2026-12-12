@@ -175,12 +175,12 @@ function ProfileWorkspace() {
           <ScrollView ref={carousel} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event => { const next = Math.max(0, Math.min(1, Math.round(event.nativeEvent.contentOffset.x / Math.max(1, event.nativeEvent.layoutMeasurement.width)))); selectedPage.current = next; setPage(next); }}>
             <View style={[styles.statPage, { width: cardWidth }]}>
               <StatCell icon="trending-up-outline" value={demoQuotesReady ? `${Math.abs(gain) < 0.005 ? '0' : gain.toFixed(2)}%` : '…'} caption="Total return" onPress={() => router.push('/portfolio')} />
-              <StatCell icon="wallet-outline" value={demoQuotesReady ? money(stats.equity).replace('.00', '') : '…'} caption="Portfolio" onPress={() => router.push('/portfolio')} divided />
+              <StatCell icon="wallet-outline" value={demoQuotesReady ? money(stats.equity).replace(/\.00$/, '') : '…'} caption="Portfolio" onPress={() => router.push('/portfolio')} divided />
               <StatCell icon="people-outline" caption="Friends" action="INVITE" onPress={() => router.push('/invite')} divided />
             </View>
             <View style={[styles.statPage, { width: cardWidth }]}>
               <StatCell icon="school-outline" value={`${complete}/${lessons.length}`} caption="Lessons" onPress={() => router.push('/learn')} />
-              <StatCell icon="checkmark-circle-outline" value={String(wins)} caption="Winning trades" onPress={() => router.push('/portfolio')} divided />
+              <StatCell icon="checkmark-circle-outline" value={String(wins)} caption="Winning trades" onPress={() => router.push({ pathname: '/portfolio', params: { view: 'winners' } })} divided />
               <StatCell icon="layers-outline" value={String(wallet.positions.length)} caption="Open trades" onPress={() => setTrades('Open')} divided />
             </View>
           </ScrollView>
@@ -229,7 +229,7 @@ function ProfileWorkspace() {
           {!positions.length ? <View style={{ minHeight: 94, justifyContent: 'center', alignItems: 'center', paddingTop: 18, gap: 3 }}>
             <Text style={{ fontFamily: fonts.medium, color: c.muted, fontSize: 12, textAlign: 'center' }}>No {trades.toLowerCase()} trades yet</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Open a new practice trade" onPress={() => router.push({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} style={({ pressed }) => ({ minHeight: 40, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.semibold, color: '#3478B5', textDecorationLine: 'underline', fontSize: 13 }}>open a new one</Text></Pressable>
-          </View> : <View style={{ paddingTop: 18, gap: 12 }}>{positions.slice(0, 5).map(position => <ProfileTrade key={position.id} position={position} closed={trades === 'Closed'} quote={position.pricingSource === 'moving-demo-v1' ? quotes[position.symbol] : undefined} quotesReady={demoQuotesReady} />)}<Pressable accessibilityRole="button" accessibilityLabel="View portfolio and performance" onPress={() => router.push('/portfolio')} style={({ pressed }) => ({ minHeight: 38, justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.blue }}>View full portfolio →</Text></Pressable></View>}
+          </View> : <View style={{ paddingTop: 18, gap: 12 }}>{positions.slice(0, 5).map(position => <ProfileTrade key={position.id} position={position} closed={trades === 'Closed'} quote={position.pricingSource === 'moving-demo-v1' ? quotes[position.symbol] : undefined} quotesReady={demoQuotesReady} />)}<Pressable accessibilityRole="button" accessibilityLabel="View portfolio and performance" onPress={() => openTradeList(trades === 'Closed')} style={({ pressed }) => ({ minHeight: 38, justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.blue }}>View full portfolio →</Text></Pressable></View>}
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, gap: 10 }}><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10, flex: 1 }}>Practice money · Simulated market quotes</Text><Pressable accessibilityRole="button" accessibilityLabel="Open profile settings" onPress={() => router.push('/settings')} style={({ pressed }) => ({ minHeight: 40, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, color: c.blue, fontSize: 11 }}>Settings</Text></Pressable></View>
       </View>
@@ -264,9 +264,13 @@ function StatCell({ icon, value, caption, action, onPress, divided = false }: {
   </Pressable>;
 }
 
+function openTradeList(closed: boolean) {
+  router.push(closed ? { pathname: '/portfolio', params: { view: 'history' } } : '/portfolio');
+}
+
 function ProfileTrade({ position, closed, quote, quotesReady }: { position: Position; closed: boolean; quote?: number; quotesReady: boolean }) {
   const result = closed ? position.pnl ?? 0 : pnl(position, quote);
-  return <Pressable accessibilityRole="button" accessibilityLabel={`View ${position.symbol} ${position.direction} trade`} onPress={() => router.push('/portfolio')} style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: 1, borderColor: '#EBEFF4', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}>
+  return <Pressable accessibilityRole="button" accessibilityLabel={`View ${position.symbol} ${position.direction} trade`} onPress={() => openTradeList(closed)} style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: 1, borderColor: '#EBEFF4', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}>
     <View style={{ width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: position.direction === 'buy' ? '#E5F7EC' : '#FDEBEC' }}><Icon name={position.direction === 'buy' ? 'arrow-up' : 'arrow-down'} color={position.direction === 'buy' ? c.green : c.red} size={16} /></View>
     <View style={{ flex: 1 }}><Text style={{ fontFamily: fonts.bold, color: c.ink, fontSize: 12 }}>{position.symbol}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10 }}>{position.direction.toUpperCase()} · {position.quantity} units</Text></View>
     <View style={{ alignItems: 'flex-end' }}><Text style={{ color: result < 0 ? c.red : c.green, fontFamily: fonts.bold, fontSize: 12 }}>{!closed && !quotesReady ? '…' : `${result > 0 ? '+' : result < 0 ? '−' : ''}${money(Math.abs(result))}`}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 9 }}>{closed ? 'NET RESULT' : 'OPEN P&L'}</Text></View>

@@ -12,7 +12,7 @@ function load(file, imports = {}, globals = {}) {
       require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; }, ...globals }, { filename: file });
   return module.exports;
 }
-const types = load('src/lib/marketTypes.ts');
+const types = load('src/lib/marketTypes.ts', { './market': load('src/lib/market.ts') });
 const review = load('src/lib/chartReview.ts', { './marketTypes': types });
 const quota = load('src/server/chartCoachQuota.ts');
 const loadApi = (globals = {}, database = () => { throw new Error('Unexpected database call'); }) => load('src/server/chartCoachApi.ts', {

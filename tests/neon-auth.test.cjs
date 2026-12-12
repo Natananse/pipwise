@@ -114,11 +114,88 @@ function harness({ platform = 'web', savedCookie, socialEnabled = false, secureS
     signupResult: next => { signUpResult = next; },
     setSecureStorageAvailable: value => { storageAvailable = value; },
     hooks: () => adapterOptions.fetchOptions,
-    session: next => { result = { data: next ? { user: next } : null, error: null }; },
+    session: next => { result = { data: next ? { user: next, session: { id: 'app-session' } } : null, error: null }; },
     failSession: error => { result = { data: null, error }; },
     failSignIn: error => { signInError = error; },
   };
 }
+
+test('native anonymous startup works offline and a saved credential still requires a verified server session', async () => {
+  for (const platform of ['android', 'ios']) {
+    const anonymous = harness({ platform });
+    anonymous.failSession({ message: 'Offline' });
+    assert.equal(await anonymous.api.getAuthSession({ restoring: true }), null);
+    assert.equal(anonymous.reads.length, 0);
+    const cookie = { name: '__Secure-neon-auth.session_token', value: 'good-cookie', expiresAt: Date.now() + 360000 };
+    const savedCookie = JSON.stringify({ url: authUrl, cookie });
+    const returning = harness({ platform, savedCookie });
+    returning.failSession({ message: 'Offline' });
+    await assert.rejects(returning.api.getAuthSession({ restoring: true }), /Offline/);
+    assert.equal(returning.storage.get(returning.storageKey), savedCookie);
+    returning.session(user);
+    assert.equal((await returning.api.getAuthSession({ restoring: true })).user.id, user.id);
+  }
+  const browser = harness();
+  assert.equal((await browser.api.getAuthSession({ restoring: true })).user.id, user.id);
+  assert.equal(browser.reads.length, 1);
+});
+
+test('login publishes only a verified session matching the submitted email', async () => {
+  const h = harness();
+  const changes = [];
+  h.api.subscribeAuth(value => changes.push(value));
+  await assert.rejects(h.api.signIn('other@example.test', 'test-password'), error => error.code === 'AUTH_SESSION_CHANGED');
+  h.session({ ...user, emailVerified: undefined });
+  assert.equal(await h.api.getAuthSession(), null);
+  h.client.getSession = async () => ({ data: { user }, error: null });
+  assert.equal(await h.api.getAuthSession(), null);
+  assert.deepEqual(changes, []);
+  h.client.getSession = async () => ({ data: { user, session: { id: 'ok' } }, error: null });
+  assert.equal((await h.api.signIn(` ${user.email.toUpperCase()} `, 'test-password')).user.id, user.id);
+  assert.equal(changes.length, 1);
+});
+
+test('sign-out invalidates stale native session refreshes and late cookie writes', async () => {
+  const h = harness({ platform: 'android' });
+  const changes = [];
+  h.api.subscribeAuth(value => changes.push(value));
+  let resolveRead;
+  h.client.getSession = () => new Promise(resolve => { resolveRead = resolve; });
+  const stale = h.api.refreshAuthSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const oldHooks = h.hooks();
+  await h.api.signOut();
+  await oldHooks.onSuccess({ response: { headers: new Headers({
+    'set-cookie': '__Secure-neon-auth.session_token=late; Max-Age=3600; Secure; HttpOnly',
+  }) } });
+  resolveRead({ data: { user, session: { id: 'old' } }, error: null });
+  await assert.rejects(stale, error => error.code === 'AUTH_SESSION_CHANGED');
+  assert.equal(h.storage.has(h.storageKey), false);
+  assert.deepEqual(changes, [null]);
+});
+
+test('password recovery retries failed deliveries, shares one code and has a separate cooldown from verification', async () => {
+  const h = harness();
+  const sends = [];
+  h.client.emailOtp.requestPasswordReset = async ({ email }, options) => {
+    sends.push(email);
+    assert.equal(options.timeout, 10000);
+    return { error: sends.length === 1 ? { message: 'Offline' } : null };
+  };
+  await h.api.resendVerification(user.email);
+  await assert.rejects(h.api.requestPasswordReset(user.email), /Offline/);
+  await Promise.all([h.api.requestPasswordReset(user.email), h.api.requestPasswordReset(user.email.toUpperCase())]);
+  await h.api.requestPasswordReset(user.email, { reusePendingCode: true });
+  assert.deepEqual(sends, [user.email, user.email]);
+  h.client.emailOtp.resetPassword = async () => ({ error: { message: 'Invalid code' } });
+  await assert.rejects(h.api.resetPassword('bad', 'test-password', user.email), /Invalid code/);
+  await assert.rejects(h.api.requestPasswordReset(user.email), error => error.code === 'RECOVERY_RATE_LIMITED');
+  h.client.emailOtp.resetPassword = async () => ({ error: null });
+  await h.api.resetPassword('good', 'test-password', user.email);
+  await h.api.requestPasswordReset(user.email);
+  assert.equal(sends.length, 3);
+  await assert.rejects(h.api.resendVerification(user.email), error => error.code === 'VERIFICATION_RATE_LIMITED');
+});
 
 test('missing native secure storage blocks module evaluation and SDK initialization, then remains retryable', async () => {
   const h = harness({ platform: 'android', secureStorageAvailable: false });
@@ -377,6 +454,22 @@ test('native verifier exchanges never fall back to a durable session cookie', as
   const request = { url: `${authUrl}/get-session?neon_auth_session_verifier=unsolicited`, headers: new Headers() };
   assert.throws(() => h.hooks().onRequest(request), /expired/);
   assert.equal(request.headers.get('Cookie'), null);
+});
+
+test('an unverified social callback rolls back the staged native credential', async () => {
+  const h = harness({ platform: 'android' });
+  const url = `${authUrl}/get-session?neon_auth_session_verifier=unverified`;
+  const changes = [];
+  h.api.subscribeAuth(value => changes.push(value));
+  h.client.getSession = async () => {
+    await h.hooks().onSuccess({ request: { url }, response: { headers: new Headers({
+      'set-cookie': '__Secure-neon-auth.session_token=unverified; Max-Age=3600; Secure; HttpOnly',
+    }) } });
+    return { data: { user: { ...user, emailVerified: false }, session: { id: 'invalid' } }, error: null };
+  };
+  await assert.rejects(h.api.completeNativeAuthCallback(url), /verified session/);
+  assert.equal(h.storage.has(h.storageKey), false);
+  assert.deepEqual(changes, []);
 });
 
 test('web Google and Apple use managed browser redirects without a native verifier exchange', async () => {

@@ -10,7 +10,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const market = load('src/lib/market.ts');
-const types = load('src/lib/marketTypes.ts');
+const types = load('src/lib/marketTypes.ts', { './market': market });
 const demo = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': types });
 const sim = load('src/lib/simulator.ts', { './market': market });
 const started = Date.UTC(2026, 10, 5, 12, 0, 10);
@@ -162,5 +162,102 @@ test('moving USD/JPY long and short close at the same quote with dollar collater
     closeTo(closed.cash, 10000 + gain - .04);
     closeTo(closed.history[0].pnl, gain - .04);
     for (const invalid of [0, NaN, Infinity, -1]) assert.throws(() => sim.closePosition(opened, position.id, invalid));
+  }
+});
+
+function assertSynchronized(asset, frames, asOf, mark) {
+  let smaller;
+  for (const timeframe of types.marketTimeframes) {
+    const bars = frames[timeframe];
+    const span = types.timeframeMilliseconds[timeframe];
+    assert.equal(bars.at(-1).time, Math.floor(asOf / span) * span);
+    assert.equal(bars.at(-1).close, mark);
+    for (const [i, bar] of bars.entries()) {
+      if (i) {
+        assert.equal(bar.time - bars[i - 1].time, span);
+        assert.equal(bar.open, bars[i - 1].close);
+      }
+      for (const key of ['open', 'high', 'low', 'close']) {
+        assert.equal(bar[key], Number(bar[key].toFixed(asset.precision)));
+      }
+      if (!smaller || bar.time + span <= smaller[0].time) continue;
+      const group = smaller.filter(child => child.time >= bar.time && child.time < bar.time + span);
+      assert.equal(bar.close, group.at(-1).close);
+      if (bar.time < smaller[0].time) {
+        assert.ok(group.every(child => bar.high >= child.high && bar.low <= child.low));
+      } else {
+        assert.equal(bar.open, group[0].open);
+        assert.equal(bar.high, Math.max(...group.map(child => child.high)));
+        assert.equal(bar.low, Math.min(...group.map(child => child.low)));
+      }
+    }
+    smaller = bars;
+  }
+}
+
+function checkMarket(feed) {
+  for (const asset of market.assets) {
+    const { asOf, price } = feed.getQuote(asset.symbol);
+    const frames = Object.fromEntries(types.marketTimeframes.map(frame => [frame, feed.getSeries(asset.symbol, frame).candles]));
+    assertSynchronized(asset, frames, asOf, price);
+  }
+}
+
+test('all six overlapping OHLC histories agree before ticks, at UTC rollover, after inactivity and on restart', () => {
+  const midnight = Date.UTC(2026, 10, 6);
+  const feed = demo.createDemoMarket({ now: () => midnight - 17 * 60000 - 1000 });
+  checkMarket(feed);
+  for (let t = midnight - 17 * 60000; t < midnight; t += 7000) feed.tick(t);
+  checkMarket(feed);
+  feed.tick(midnight);
+  checkMarket(feed);
+  const resumed = midnight + 9 * 86400000 + 27 * 60000;
+  feed.tick(resumed);
+  checkMarket(feed);
+  const next = demo.createDemoMarket({ now: () => resumed + 1000 });
+  assert.equal(next.restore(feed.serialize()), true);
+  checkMarket(next);
+  assert.equal(JSON.stringify(next.serialize()), JSON.stringify(feed.serialize()));
+});
+
+test('legacy mismatched saved histories are reconciled without changing executable prices or mutating the save', () => {
+  const feed = create();
+  feed.tick(started + 1000);
+  const saved = feed.serialize();
+  for (const state of Object.values(saved.states)) {
+    for (const frame of types.marketTimeframes.slice(1)) {
+      const bar = state.series[frame].candles.at(-2);
+      bar.high *= 1.05;
+      bar.low *= 0.95;
+    }
+  }
+  const original = JSON.stringify(saved);
+  const restored = demo.createDemoMarket({ now: () => started + 2000 });
+  assert.equal(restored.restore(saved), true);
+  assert.equal(JSON.stringify(saved), original);
+  assert.equal(JSON.stringify(restored.getSnapshot().quotes), JSON.stringify(feed.getSnapshot().quotes));
+  checkMarket(restored);
+  const invalid = restored.serialize();
+  invalid.states['EUR/USD'].series['5m'].candles.pop();
+  assert.equal(restored.restore(invalid), false);
+  checkMarket(restored);
+});
+
+test('fixed sample charts agree on market time, comparison price, latest quote and all overlapping OHLC', () => {
+  const { sampleMarket } = load('src/lib/marketSample.ts', { './market': market });
+  for (const asset of market.assets) {
+    const frames = {};
+    const day = sampleMarket(asset, '1D');
+    const previousClose = day.series.candles.at(-2).close;
+    for (const frame of types.marketTimeframes) {
+      const { quote, series } = sampleMarket(asset, frame);
+      assert.equal(quote.price, asset.price);
+      assert.equal(quote.asOf, day.quote.asOf);
+      assert.equal(series.asOf, quote.asOf);
+      assert.equal(quote.changePercent, (asset.price / previousClose - 1) * 100);
+      frames[frame] = series.candles;
+      assert.equal(JSON.stringify(market.generateCandles(asset, frame)), JSON.stringify(frames[frame]));
+    }
+    assertSynchronized(asset, frames, day.quote.asOf, asset.price);
   }
 });

@@ -8,6 +8,16 @@ export type Lesson = {
 };
 export type LessonChapter = { id: string; title: string; category: string; color: string; icon: ComponentProps<typeof Icon>['name']; lessonIds: string[] };
 
+/** Shuffle once per opening. Selection and grading always use the original answer index. */
+export function startQuiz(lesson: Lesson, random = Math.random) {
+  const order = lesson.answers.map((_, index) => index);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return { lesson, order };
+}
+
 /** Original lessons keep their IDs so saved completion and bookmarks remain valid. */
 export const lessons: Lesson[] = [
   {
@@ -20,15 +30,15 @@ export const lessons: Lesson[] = [
     "description": "Write down one learning goal that you can measure without relying on profit.",
     "content": [
       "Markets bring together people with different needs. A business may exchange currencies to pay a supplier, an investor may hold an asset for years, and a speculator may seek a shorter-term price change. Their different purposes help explain why buying and selling can happen at the same price.",
-      "Practice prompt: Write down one learning goal that you can measure without relying on profit."
+      "Write down one learning goal that you can measure without relying on profit."
     ],
-    "question": "Do all market participants have the same goal?",
+    "question": "A company buys euros solely to settle a supplier’s invoice. What explains this trade?",
     "answers": [
-      "No, their needs and time horizons differ",
-      "Yes, every participant speculates",
-      "Yes, everyone trades for one day"
+      "It expects the euro to rise",
+      "It owes a payment in euros",
+      "It expects the dollar to rise"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "realistic-expectations",
@@ -40,13 +50,13 @@ export const lessons: Lesson[] = [
     "description": "Measure whether you followed a clear plan as well as the result.",
     "content": [
       "Trading results are uncertain. Returns depend on price changes, position size, costs, and the decisions made along the way. A winning week is not evidence of a dependable income, and a simulator cannot reproduce every condition of a live market.",
-      "Practice prompt: Measure whether you followed a clear plan as well as the result."
+      "Measure whether you followed a clear plan as well as the result."
     ],
-    "question": "What does a profitable practice week establish?",
+    "question": "A practice account earned $80 last week. What can you conclude?",
     "answers": [
-      "That the same income is guaranteed next week",
-      "Only that the recorded practice results were positive",
-      "That risk can now be ignored"
+      "Next week’s expected income is $80",
+      "The account gained $80 that week",
+      "The strategy will earn $80 in live trading"
     ],
     "correct": 1
   },
@@ -59,16 +69,16 @@ export const lessons: Lesson[] = [
     "icon": "flag-outline",
     "description": "Make your first goal to explain an order before placing it.",
     "content": [
-      "A virtual account lets you learn the order flow and review decisions without depositing real money. Treat the virtual balance as a learning tool: record your reasoning, choose consistent position sizes, and review mistakes instead of repeatedly resetting an account to hide them.",
-      "Practice prompt: Make your first goal to explain an order before placing it."
+      "A virtual account lets you practice entering and closing orders without depositing money. Before each order, record your reasoning and chosen quantity. A history that includes mistakes gives you something concrete to review.",
+      "Make your first goal to explain an order before placing it."
     ],
-    "question": "What is the main purpose of a practice account?",
+    "question": "Which use of a virtual account helps you learn from mistakes?",
     "answers": [
-      "Proving that future profits are certain",
-      "Avoiding the need to understand orders",
-      "Learning and reviewing a process"
+      "Record the plan and compare it with the result",
+      "Reset the balance whenever an order loses",
+      "Judge the plan by the most profitable order"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "participants",
@@ -79,14 +89,14 @@ export const lessons: Lesson[] = [
     "icon": "flag-outline",
     "description": "Separate observable price behavior from stories about why it happened.",
     "content": [
-      "Banks, businesses, funds, and individuals can all participate in financial markets. Orders express different needs, and the identity of another participant is usually not visible from a price chart. A candle shows traded price information rather than a complete account of everyone’s motivation.",
-      "Practice prompt: Separate observable price behavior from stories about why it happened."
+      "Banks, businesses, funds and individuals can trade for different reasons. A candle summarizes the prices in its data source. It can show a rise from open to close, but it cannot tell you who placed an order or why.",
+      "Separate observable price behavior from stories about why it happened."
     ],
-    "question": "Can a candle identify every trader’s motivation?",
+    "question": "A candle closes above its open. What does the chart tell you?",
     "answers": [
-      "No, a chart does not reveal every participant’s purpose",
-      "Yes, the candle color identifies the buyer",
-      "Yes, every wick names an institution"
+      "The interval ended higher than it began",
+      "A bank bought the asset during that interval",
+      "The buyers expect the next candle to rise"
     ],
     "correct": 0
   },
@@ -99,16 +109,16 @@ export const lessons: Lesson[] = [
     "icon": "flag-outline",
     "description": "Describe a pair in one sentence before opening its chart.",
     "content": [
-      "A currency pair compares the value of one currency with another. In EUR/USD, EUR is the base currency and USD is the quote. A rate of 1.08 means one euro is worth 1.08 US dollars. Buying a pair expresses a view that its price will rise; selling expresses the opposite view.",
-      "Practice prompt: Describe a pair in one sentence before opening its chart."
+      "The first currency in EUR/USD is the base, the euro. The second is the quote, the US dollar. A rate of 1.08 means one euro is worth 1.08 US dollars. Buying the pair exchanges dollars for euros. Selling it exchanges euros for dollars.",
+      "Describe a pair in one sentence before opening its chart."
     ],
-    "question": "In EUR/USD, which currency is the base?",
+    "question": "At EUR/USD 1.08, what is one euro worth at that rate?",
     "answers": [
-      "US dollar",
-      "Euro",
-      "Both at once"
+      "0.93 US dollars",
+      "1.00 US dollar",
+      "1.08 US dollars"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "base-quote",
@@ -119,14 +129,14 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Use the pair order when explaining a price move.",
     "content": [
-      "The first currency in a forex pair is the base; the second is the quote. The displayed rate tells you how much of the quote currency corresponds to one unit of the base. If EUR/USD rises, one euro buys more dollars, although each currency can still move differently against other currencies.",
-      "Practice prompt: Use the pair order when explaining a price move."
+      "Read currency pairs from left to right. The base comes first and the quote comes second. The rate gives units of the quote currency per unit of the base. If EUR/USD rises, one euro buys more dollars at the new rate.",
+      "Use the pair order when explaining a price move."
     ],
-    "question": "What does a higher EUR/USD rate mean?",
+    "question": "Which currency is the base in USD/JPY?",
     "answers": [
-      "One dollar always buys more euros",
-      "Both currencies rise against every other currency",
-      "One euro buys more US dollars"
+      "The Japanese yen",
+      "It depends on trade direction",
+      "The US dollar"
     ],
     "correct": 2
   },
@@ -137,18 +147,18 @@ export const lessons: Lesson[] = [
     "chapterId": "market-basics",
     "minutes": 4,
     "icon": "globe-outline",
-    "description": "Distinguish a real two-sided quote from the simulator’s sample mark.",
+    "description": "Compare a two-sided market quote with the single simulated price in Trade.",
     "content": [
-      "A quoted market can show a bid and an ask. The bid is the price at which a buyer is willing to buy; the ask is the price at which a seller is willing to sell. They need not be equal. Pipwise currently uses a fixed sample quote rather than a live two-sided order book.",
-      "Practice prompt: Distinguish a real two-sided quote from the simulator’s sample mark."
+      "A buyer quotes a bid and a seller quotes an ask. A trader accepting a seller’s offer buys at the ask. A trader accepting a buyer’s offer sells at the bid. PipWise uses one moving simulated quote for both directions, with no bid–ask spread.",
+      "Compare a two-sided market quote with the single simulated price in Trade."
     ],
-    "question": "Which quote represents a seller’s offered price?",
+    "question": "A two-sided quote has a bid of 1.08 and an ask of 1.09. Which is the seller’s offer?",
     "answers": [
-      "The ask",
-      "The bid",
-      "The account balance"
+      "1.08",
+      "1.085",
+      "1.09"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "spreads",
@@ -159,14 +169,14 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Record the pricing assumptions used in any practice result.",
     "content": [
-      "The spread is the difference between ask and bid. It is one potential trading cost and may vary with liquidity, the instrument, or market conditions. An attractive chart move does not remove that cost. Compare results after all applicable costs rather than using the chart distance alone.",
-      "Practice prompt: Record the pricing assumptions used in any practice result."
+      "Subtract the bid from the ask to measure the spread. In a two-sided market, buying at the ask and selling immediately at the unchanged bid costs one spread per unit, before other fees. The spread can vary with liquidity and market conditions.",
+      "Record the pricing assumptions used in any practice result."
     ],
-    "question": "How is a spread calculated?",
+    "question": "The bid is $79.98 and the ask is $80.03. What is the spread?",
     "answers": [
-      "Balance minus equity",
-      "Ask minus bid",
-      "High minus last year’s low"
+      "$0.01",
+      "$0.05",
+      "$0.03"
     ],
     "correct": 1
   },
@@ -179,16 +189,16 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Check the instrument’s quote precision before describing a move.",
     "content": [
-      "A pip is a conventional forex price increment. For many non-JPY pairs it is 0.0001; for many JPY pairs it is 0.01. Some platforms display fractional pips. The money value of a move also depends on position size and the currencies involved, so pip count alone is not a profit figure.",
-      "Practice prompt: Check the instrument’s quote precision before describing a move."
+      "For EUR/USD, one pip is 0.0001. For USD/JPY, one pip is 0.01. The extra decimal on these charts shows tenths of a pip. Divide a price change by the pip size to count pips. A move’s dollar value also depends on quantity and any currency conversion.",
+      "Check the instrument’s quote precision before describing a move."
     ],
-    "question": "Does a pip count alone determine money profit?",
+    "question": "EUR/USD rises from 1.08200 to 1.08250. How many full pips is that?",
     "answers": [
-      "Yes, every pip always equals one dollar",
-      "Yes, every pair uses identical decimal places",
-      "No, position size and currency conversion also matter"
+      "5 pips",
+      "50 pips",
+      "0.5 pips"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "long-short",
@@ -199,16 +209,16 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Explain which price change would hurt your chosen practice direction.",
     "content": [
-      "A long position benefits from a higher exit price before costs; a short benefits from a lower exit price before costs. Neither direction guarantees a profit. Pipwise’s practice engine reserves the position’s full entry value for both directions and does not provide leveraged borrowing.",
-      "Practice prompt: Explain which price change would hurt your chosen practice direction."
+      "A long gains when the exit price exceeds the entry price. A short gains when the exit price is lower. Either trade can lose money after costs. PipWise reserves the full entry value in dollars for both directions.",
+      "Explain which price change would hurt your chosen practice direction."
     ],
-    "question": "Which price change benefits a short before costs?",
+    "question": "A short opens at $80. Which exit gives a profit before fees?",
     "answers": [
-      "A fall from its entry price",
-      "A rise from its entry price",
-      "No price change always creates a profit"
+      "$80.00",
+      "$80.50",
+      "$79.50"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "notional",
@@ -219,16 +229,16 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Estimate the reserved amount before confirming a virtual order.",
     "content": [
-      "Quote-currency notional is price multiplied by quantity. Pipwise displays its wallet in US dollars, so values need currency conversion where applicable. For USD/JPY, quantity is in base US-dollar units: its reserved dollar entry value equals the quantity, while yen-denominated price profit or loss is converted to dollars.",
-      "Practice prompt: Estimate the reserved amount before confirming a virtual order."
+      "Multiply the price by the quantity in units to get the trade’s value in the quote currency. For USD/JPY, 1,000 units at 150 represent 150,000 yen. The units are already dollars, so PipWise reserves $1,000 and converts yen gains or losses to dollars separately.",
+      "Estimate the reserved amount before confirming a virtual order."
     ],
-    "question": "How is quote-currency notional calculated?",
+    "question": "You trade 1,000 USD/JPY units at 150 yen per dollar. How much does PipWise reserve before fees?",
     "answers": [
-      "Quantity divided by account age",
-      "Entry price multiplied by quantity",
-      "Only the last decimal of the price"
+      "$150,000",
+      "$150",
+      "$1,000"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "contract-size",
@@ -239,16 +249,16 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Read a platform’s instrument specification before comparing quantities.",
     "content": [
-      "A quantity label is meaningful only with its unit. A unit of currency, a broker-defined forex lot, and an exchange futures contract can represent different exposures. Pipwise’s order sheet uses units; do not assume its number is a broker lot or an exchange contract size.",
-      "Practice prompt: Read a platform’s instrument specification before comparing quantities."
+      "In PipWise, the quantity field takes units. For currency pairs, each unit represents one unit of the base currency. Other platforms may use lots or contracts, each representing a specified number of units. Check the instrument details before comparing order sizes.",
+      "Read a platform’s instrument specification before comparing quantities."
     ],
-    "question": "What quantity unit does this simulator’s order sheet use?",
+    "question": "What does a quantity of 500 in a PipWise EUR/USD order represent?",
     "answers": [
-      "A universal lot shared by every broker",
-      "One futures contract by default",
-      "Units"
+      "500 euros",
+      "500 US dollars",
+      "500 standard forex lots"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "liquidity",
@@ -259,16 +269,16 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Identify which live-market frictions your practice environment omits.",
     "content": [
-      "Liquidity describes how readily an asset can be traded without a large change in price. It depends on available orders and conditions, not just a familiar symbol. Thin conditions can make spreads wider or execution less predictable. A fixed-quote simulator does not reproduce these changes.",
-      "Practice prompt: Identify which live-market frictions your practice environment omits."
+      "Liquidity describes how easily you can trade a quantity near the current price. With few orders available, a large order may fill in parts at different prices and spreads may widen. The moving PipWise demo does not model an order book or partial fills.",
+      "Identify which live-market frictions your practice environment omits."
     ],
-    "question": "What can happen when liquidity becomes thin?",
+    "question": "What can happen if there are few orders near the current price?",
     "answers": [
-      "Execution can become less predictable",
-      "All orders become free of cost",
-      "Every price move stops"
+      "A large order must fill at the last price",
+      "A large order may fill at several prices",
+      "The bid and ask must move closer together"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "volatility",
@@ -279,14 +289,14 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Write one observation about movement size and another about direction.",
     "content": [
-      "Volatility describes the extent of price variation. A volatile instrument can move sharply upward and downward; the term does not tell you which direction comes next. Distinguish the amount of movement from the trend when writing a market observation.",
-      "Practice prompt: Write one observation about movement size and another about direction."
+      "Volatility describes how much prices or returns vary. Even when the final price is close to the opening price, the market may have swung sharply in between. A volatility measure alone gives no forecast of direction.",
+      "Write one observation about movement size and another about direction."
     ],
-    "question": "Does higher volatility specify an upward direction?",
+    "question": "A price swings sharply and finishes near its opening level. What can that illustrate?",
     "answers": [
-      "Yes, it always means rising prices",
-      "No, it describes variation rather than direction",
-      "Yes, it always means a profit"
+      "Low variation because the net change is small",
+      "High variation with little net change",
+      "A steady rise throughout the interval"
     ],
     "correct": 1
   },
@@ -300,15 +310,15 @@ export const lessons: Lesson[] = [
     "description": "Check the market’s calendar before interpreting an apparent gap.",
     "content": [
       "Instruments have different trading schedules. Forex activity varies through regional sessions, equities have exchange calendars, and some crypto venues operate continuously. Holidays, maintenance, and daylight-saving changes can affect availability. Check the relevant venue rather than assuming every market follows your local clock.",
-      "Practice prompt: Check the market’s calendar before interpreting an apparent gap."
+      "Check the market’s calendar before interpreting an apparent gap."
     ],
-    "question": "What should determine the trading schedule you use?",
+    "question": "Which schedule should you check before treating a blank interval as missing data?",
     "answers": [
-      "Only the time on your phone",
-      "A schedule copied from any other asset",
-      "The instrument and its trading venue"
+      "The calendar for that market and venue",
+      "The business hours of your local bank",
+      "The schedule for another asset in your watchlist"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "candles",
@@ -319,14 +329,14 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Identify open, high, low, and close on one sample candle.",
     "content": [
-      "Each candlestick represents one time interval. Its body spans the opening and closing prices, while its wicks reach the interval’s high and low. A candle summarizes prices; it does not show every individual trade or guarantee what the next candle will do.",
-      "Practice prompt: Identify open, high, low, and close on one sample candle."
+      "Each candlestick summarizes one interval. The first and last prices form the open and close. The body spans those two prices. The high and low are the largest and smallest prices seen. Wicks show any part of that range outside the body. The current candle can still change.",
+      "Identify open, high, low, and close on one sample candle."
     ],
-    "question": "What do the wicks represent?",
+    "question": "A candle opens at 100, peaks at 106, falls to 98 and closes at 103. Which prices bound its body?",
     "answers": [
-      "The high and low",
-      "Trading fees",
-      "Guaranteed future targets"
+      "100 and 103",
+      "98 and 106",
+      "103 and 106"
     ],
     "correct": 0
   },
@@ -339,14 +349,14 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Compare two timeframes while keeping the symbol unchanged.",
     "content": [
-      "A timeframe controls how prices are grouped. A five-minute candle summarizes a different interval from a daily candle, so the same market can appear choppy on one chart and directional on another. State the timeframe whenever describing a pattern or trend.",
-      "Practice prompt: Compare two timeframes while keeping the symbol unchanged."
+      "To combine five complete one-minute candles into a five-minute candle, start at the five-minute boundary. Use the first open, the highest high, the lowest low and the last close. For the same source and update time, changing the interval changes the grouping but leaves the latest price unchanged.",
+      "Compare two timeframes while keeping the symbol unchanged."
     ],
-    "question": "Why can two charts of one asset look different?",
+    "question": "Five aligned one-minute candles have highs of 102, 105, 104, 101 and 103. What is the five-minute high?",
     "answers": [
-      "One timeframe must always be wrong",
-      "They may group prices into different time intervals",
-      "The asset has changed its identity"
+      "103",
+      "105",
+      "102"
     ],
     "correct": 1
   },
@@ -360,15 +370,15 @@ export const lessons: Lesson[] = [
     "description": "Use the same series to compare a line chart with candles.",
     "content": [
       "A line chart commonly connects a selected price such as each interval’s close. Candlesticks include open, high, low, and close. An area fill adds presentation rather than another forecast. Choose a chart form that exposes the information relevant to your observation.",
-      "Practice prompt: Use the same series to compare a line chart with candles."
+      "Use the same series to compare a line chart with candles."
     ],
-    "question": "What extra information do candles show beyond closing prices?",
+    "question": "A closing-price line connects two equal closes. What can a candle reveal that the line omits?",
     "answers": [
-      "The next guaranteed price",
-      "The identity of every trader",
-      "Open, high, and low"
+      "The exact time of every price change",
+      "A higher price reached during the interval",
+      "The order in which the high and low occurred"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "candle-body",
@@ -379,14 +389,14 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Describe a large body without predicting the next interval.",
     "content": [
-      "The candle body shows the distance between the opening and closing prices for an interval. A large body indicates a large net change during that interval; it is not proof that the move will continue. Body size is more meaningful when compared with nearby candles on the same timeframe.",
-      "Practice prompt: Describe a large body without predicting the next interval."
+      "The body size is the absolute difference between the open and close. A close above the open makes a rising candle. A lower close makes a falling one. Equal prices give a body of zero, even if the high and low are far apart.",
+      "Describe a large body without predicting the next interval."
     ],
-    "question": "What does a large candle body directly describe?",
+    "question": "A candle opens at 104, closes at 101 and ranges from 99 to 105. How tall is its body?",
     "answers": [
-      "A large open-to-close change in that interval",
-      "A guaranteed continuation",
-      "The spread charged on every order"
+      "3 points",
+      "6 points",
+      "2 points"
     ],
     "correct": 0
   },
@@ -399,14 +409,14 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Compare a wick with the previous and following intervals.",
     "content": [
-      "A wick marks prices beyond the candle’s body. A long upper wick means the high was substantially above the open and close range. It can prompt further observation, but it does not reveal all trading motives or establish a certain reversal.",
-      "Practice prompt: Compare a wick with the previous and following intervals."
+      "The upper wick runs from the higher of the open and close to the high. The lower wick runs from the low to the lower of the open and close. A long upper wick shows that the candle closed below its high, but it cannot establish that a reversal will follow.",
+      "Compare a wick with the previous and following intervals."
     ],
-    "question": "What can you directly infer from a long upper wick?",
+    "question": "A candle opens at 98, closes at 101 and reaches a high of 106. How long is the upper wick?",
     "answers": [
-      "A reversal is guaranteed",
-      "The interval traded above its body range",
-      "The market cannot rise again"
+      "8 points",
+      "5 points",
+      "3 points"
     ],
     "correct": 1
   },
@@ -419,16 +429,16 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Mark a gap as an observation rather than a guaranteed target.",
     "content": [
-      "A price gap appears when adjacent intervals do not cover a continuous range. Gaps may occur around closures, news, or thin trading, depending on the instrument. A chart gap is not a promise that price will return to fill it, and real orders may execute differently across a jump.",
-      "Practice prompt: Mark a gap as an observation rather than a guaranteed target."
+      "A full upward gap occurs when a candle’s low is above the prior candle’s high. The reverse is a full downward gap. An opening price may differ from the previous close even when the two ranges overlap. A return to a gap is never assured.",
+      "Mark a gap as an observation rather than a guaranteed target."
     ],
-    "question": "Must a price gap always be filled?",
+    "question": "The previous candle ranged from 97 to 100. Which next range leaves a full gap above it?",
     "answers": [
-      "Yes, always in the next interval",
-      "Yes, before any other trade can occur",
-      "No, a return into the gap is not guaranteed"
+      "101 to 104",
+      "100 to 103",
+      "99 to 105"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "swing-points",
@@ -439,16 +449,16 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Write a simple swing definition and apply it to several candles.",
     "content": [
-      "A swing high or low is a local turning area relative to neighboring prices. The exact definition depends on the rule you use. Set a consistent comparison window before labeling swings; otherwise you can unconsciously change the pattern to fit a preferred conclusion.",
-      "Practice prompt: Write a simple swing definition and apply it to several candles."
+      "A swing high or low is a local turning point. One rule requires a high above the highs of both adjacent candles. Under this rule you need the following candle to close before confirming the swing. Use the same rule throughout your comparison.",
+      "Write a simple swing definition and apply it to several candles."
     ],
-    "question": "What makes swing labeling more consistent?",
+    "question": "A swing high must exceed the highs immediately before and after it. Which three highs qualify the middle one?",
     "answers": [
-      "Using the same comparison rule",
-      "Changing the rule after every loss",
-      "Ignoring neighboring prices"
+      "101, 103, 105",
+      "105, 105, 103",
+      "101, 105, 103"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "trend",
@@ -459,16 +469,16 @@ export const lessons: Lesson[] = [
     "icon": "stats-chart-outline",
     "description": "Label a sequence and state what new price behavior would challenge it.",
     "content": [
-      "An uptrend is often described using higher highs and higher lows; a downtrend uses lower highs and lower lows. A range has repeated movement between areas without a clear directional sequence. These descriptions depend on timeframe and can change as new prices arrive.",
-      "Practice prompt: Label a sequence and state what new price behavior would challenge it."
+      "In an uptrend, successive swing highs and lows tend to rise. In a downtrend, both tend to fall. A range has repeated moves between similar areas. A short-term decline can still occur within a longer-term uptrend.",
+      "Label a sequence and state what new price behavior would challenge it."
     ],
-    "question": "Which sequence commonly describes an uptrend?",
+    "question": "Successive swing highs rise from 102 to 106 and lows rise from 96 to 99. What does that sequence suggest?",
     "answers": [
-      "Every candle having the same color",
-      "Higher highs and higher lows",
-      "A guarantee that the next price rises"
+      "A downtrend",
+      "A range with unchanged boundaries",
+      "An uptrend"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "support",
@@ -480,15 +490,15 @@ export const lessons: Lesson[] = [
     "description": "Mark a zone using more than one exact price point.",
     "content": [
       "Support refers to an area where price previously encountered buying interest or slowed a decline. It is a historical observation, not an invisible floor. Different traders may draw the area differently, and price can pass through it. Explain the evidence for the zone and what would invalidate your idea.",
-      "Practice prompt: Mark a zone using more than one exact price point."
+      "Mark a zone using more than one exact price point."
     ],
-    "question": "Can price move below a support area?",
+    "question": "A decline has stalled near $50 three times. What is a reasonable description?",
     "answers": [
-      "No, support is an absolute barrier",
-      "Only if the chart is broken",
-      "Yes, support can fail"
+      "A possible support zone near $50",
+      "A resistance zone at the recent highs",
+      "A minimum price the market must respect"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "resistance",
@@ -500,15 +510,15 @@ export const lessons: Lesson[] = [
     "description": "Compare a resistance zone with the surrounding trend.",
     "content": [
       "Resistance describes an area where price previously encountered selling interest or slowed an advance. A prior response does not require the same response later. Treat the area as context for observing price rather than a certain turning point.",
-      "Practice prompt: Compare a resistance zone with the surrounding trend."
+      "Compare a resistance zone with the surrounding trend."
     ],
-    "question": "What does a resistance area describe?",
+    "question": "Three rallies stalled between $82 and $83. Which observation fits the chart?",
     "answers": [
-      "A historical area of selling interest or stalled advances",
-      "A guaranteed future maximum",
-      "A limit on account deposits"
+      "Past support at the lows of the rallies",
+      "A fixed ceiling on the next rally",
+      "Past resistance around $82 to $83"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "moving-averages",
@@ -519,16 +529,16 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Compare a short and long window on the same historical series.",
     "content": [
-      "A moving average combines a rolling window of past prices into a smoother line. Changing the window changes its sensitivity. Because its inputs are historical, a moving average can lag a turning point and cannot establish a guaranteed future direction.",
-      "Practice prompt: Compare a short and long window on the same historical series."
+      "A simple moving average adds the closes in its window and divides by the number of closes. With each new close, the oldest one drops out. A longer window usually gives a smoother line that responds more slowly to recent changes.",
+      "Compare a short and long window on the same historical series."
     ],
-    "question": "What are moving averages calculated from?",
+    "question": "The last three closes are 99, 102 and 105. What is their three-period simple moving average?",
     "answers": [
-      "Guaranteed future prices",
-      "Historical prices",
-      "Your wallet balance"
+      "102",
+      "105",
+      "101"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "sma-ema",
@@ -539,14 +549,14 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Describe the trade-off between responsiveness and noise.",
     "content": [
-      "A simple moving average gives equal weight to prices in its window. An exponential moving average places more weight on recent observations. Greater responsiveness can also mean more reaction to short-term noise, so faster does not automatically mean better.",
-      "Practice prompt: Describe the trade-off between responsiveness and noise."
+      "A simple moving average weights each price in its window equally. PipWise starts an exponential moving average (EMA) with a simple average. Each update moves the previous EMA toward the new close by a fraction of 2 ÷ (period + 1). Recent prices carry more weight.",
+      "Describe the trade-off between responsiveness and noise."
     ],
-    "question": "Which average puts more weight on recent prices?",
+    "question": "A three-period EMA gives half the weight to the new close. If the prior EMA was 100 and the close is 104, what is the updated EMA?",
     "answers": [
-      "Every simple average by definition",
-      "Neither uses any recent prices",
-      "An exponential moving average"
+      "101",
+      "104",
+      "102"
     ],
     "correct": 2
   },
@@ -559,16 +569,16 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Record the lookback and surrounding trend alongside an RSI observation.",
     "content": [
-      "The Relative Strength Index summarizes recent gains relative to recent losses using a chosen lookback. Common threshold labels such as overbought and oversold describe the indicator’s scale, not a command to sell or buy. Strong trends can keep an oscillator elevated or depressed.",
-      "Practice prompt: Record the lookback and surrounding trend alongside an RSI observation."
+      "The Relative Strength Index (RSI) compares smoothed gains and losses from changes in closing prices. Divide the average gain by the sum of the average gain and the average loss magnitude, then multiply by 100. If both are zero, PipWise uses 50. A value above 70 can persist in a strong trend.",
+      "Record the lookback and surrounding trend alongside an RSI observation."
     ],
-    "question": "Does an overbought RSI reading guarantee an immediate fall?",
+    "question": "The smoothed average gain and average loss are both 2. What is the RSI?",
     "answers": [
-      "No, a strong trend can keep the reading elevated",
-      "Yes, the next candle must fall",
-      "Yes, losses become impossible"
+      "100 points",
+      "50 points",
+      "0 points"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "macd",
@@ -579,14 +589,14 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Compare a crossover in a trend with one in a range.",
     "content": [
-      "MACD compares moving averages and is often displayed with a signal line and histogram. These components transform historical price information. Crossovers can occur repeatedly in sideways conditions, so an isolated crossover should not replace a complete observation and risk plan.",
-      "Practice prompt: Compare a crossover in a trend with one in a range."
+      "For MACD (12, 26, 9), subtract the 26-period EMA of closes from the 12-period EMA. The signal line is a nine-period EMA of that difference. The histogram equals the MACD line minus the signal line. A crossover can reverse quickly when prices move sideways.",
+      "Compare a crossover in a trend with one in a range."
     ],
-    "question": "Why can MACD produce repeated crossovers in a range?",
+    "question": "The 12-period EMA is 105 and the 26-period EMA is 102. The signal line is 2. What is the histogram value?",
     "answers": [
-      "It sees the future with certainty",
-      "Historical prices can alternate around its averages",
-      "Its histogram removes all market noise"
+      "3 points",
+      "1 point",
+      "5 points"
     ],
     "correct": 1
   },
@@ -599,14 +609,14 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Distinguish a volatility observation from a direction forecast.",
     "content": [
-      "Bollinger Bands place an upper and lower band around a moving average using a measure of variation. Their width can change as variation changes. A touch of a band does not prove that price must reverse, and a narrowing band does not specify the direction of a later move.",
-      "Practice prompt: Distinguish a volatility observation from a direction forecast."
+      "A common Bollinger Bands setup places the bands two standard deviations above and below a 20-period simple moving average. With fixed settings, the distance between the bands reflects recent price variation. The direction of the next move is still uncertain.",
+      "Distinguish a volatility observation from a direction forecast."
     ],
-    "question": "What does a narrowing band directly tell you?",
+    "question": "With the same settings, what does a smaller gap between Bollinger Bands indicate?",
     "answers": [
-      "The next move must be upward",
-      "A reversal is guaranteed now",
-      "Recent measured variation has decreased"
+      "A higher average closing price",
+      "Greater variation in recent prices",
+      "Less variation in recent prices"
     ],
     "correct": 2
   },
@@ -619,14 +629,14 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Use a range measure to describe movement without choosing a direction.",
     "content": [
-      "Average True Range summarizes recent price ranges, including gaps through its true-range calculation. It is a measure of movement size rather than bullish or bearish direction. A chosen lookback and timeframe are essential context when comparing ATR readings.",
-      "Practice prompt: Use a range measure to describe movement without choosing a direction."
+      "To find true range, compare the current high, current low and previous close. Subtract the smallest of the three prices from the largest to include any gap. After the initial average, a 14-period Average True Range (ATR) gives the latest range a weight of 1/14. ATR measures volatility without specifying direction.",
+      "Use a range measure to describe movement without choosing a direction."
     ],
-    "question": "Does ATR identify bullish versus bearish direction?",
+    "question": "The previous close was 100. Today’s high is 108 and low is 105. What is today’s true range?",
     "answers": [
-      "No, it measures range rather than direction",
-      "Yes, high ATR always means bullish",
-      "Yes, low ATR always means bearish"
+      "8 points",
+      "3 points",
+      "5 points"
     ],
     "correct": 0
   },
@@ -640,15 +650,15 @@ export const lessons: Lesson[] = [
     "description": "Check what your chart’s volume field actually measures.",
     "content": [
       "Volume measures activity according to the data source and instrument. Exchange trade volume and a forex platform’s tick count are different things. A rise in activity can add context to a price move, but it does not identify every participant’s intent or guarantee continuation.",
-      "Practice prompt: Check what your chart’s volume field actually measures."
+      "Check what your chart’s volume field actually measures."
     ],
-    "question": "Are exchange volume and forex tick count always identical measures?",
+    "question": "A forex feed reports 500 price ticks. What does that figure measure?",
     "answers": [
-      "Yes, they are universally interchangeable",
-      "No, the source and measure can differ",
-      "Neither depends on its source"
+      "The number of recorded ticks",
+      "The total currency units traded",
+      "The number of distinct traders"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "trend-lines",
@@ -660,15 +670,15 @@ export const lessons: Lesson[] = [
     "description": "Apply one drawing rule to several historical sections.",
     "content": [
       "A trend line connects selected historical points to make a slope visible. Its placement depends on which points are chosen and whether bodies or wicks are used. Define a drawing rule before evaluating it and avoid moving the line only to preserve a preferred interpretation.",
-      "Practice prompt: Apply one drawing rule to several historical sections."
+      "Apply one drawing rule to several historical sections."
     ],
-    "question": "Which habit improves trend-line consistency?",
+    "question": "Which approach makes a trend line easier to reproduce?",
     "answers": [
-      "Redrawing it until every trade looks correct",
-      "Using a line as a guarantee of profit",
-      "Defining which points to connect in advance"
+      "Choose new anchors after each losing trade",
+      "Connect swing lows using one defined rule",
+      "Alternate between bodies and wicks to fit the outcome"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "breakouts",
@@ -679,16 +689,16 @@ export const lessons: Lesson[] = [
     "icon": "construct-outline",
     "description": "Write a breakout rule without looking at the following candles.",
     "content": [
-      "A breakout describes a move beyond a previously defined area. Whether the move continues is a separate question. Define the area, the observation interval, and what counts as a break before evaluating examples; otherwise your definition can change after seeing the outcome.",
-      "Practice prompt: Write a breakout rule without looking at the following candles."
+      "A breakout is a move beyond a defined area. A rule might require a completed candle to close above resistance. Under that rule a wick above resistance alone is insufficient. Specify the timeframe and level before checking the result.",
+      "Write a breakout rule without looking at the following candles."
     ],
-    "question": "What must be defined before evaluating a breakout?",
+    "question": "Your rule calls for a five-minute close above 100. Which observation meets it?",
     "answers": [
-      "The area and the rule for a break",
-      "Only the profit you hope to make",
-      "A guaranteed future target"
+      "A five-minute candle peaks at 100.10 and closes at 99.90",
+      "A five-minute candle closes at 100.10",
+      "A one-minute close reaches 100.10 early in the interval"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "false-breakouts",
@@ -700,15 +710,15 @@ export const lessons: Lesson[] = [
     "description": "Review one failed break using the rule you wrote before it.",
     "content": [
       "A move beyond a range can return inside it. Traders may call this a false breakout, but the label depends on an explicit time window and invalidation rule. Use the experience to examine the rule rather than assuming any tool can eliminate every unsuccessful observation.",
-      "Practice prompt: Review one failed break using the rule you wrote before it."
+      "Review one failed break using the rule you wrote before it."
     ],
-    "question": "What makes a false-breakout label meaningful?",
+    "question": "A break fails if price closes back in the range within two bars. Which observation qualifies?",
     "answers": [
-      "Hindsight without any rule",
-      "A defined time window and invalidation rule",
-      "A promise that the next breakout succeeds"
+      "The third bar is the first to close inside",
+      "The first two bars only wick inside",
+      "The second bar closes back inside"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "risk",
@@ -719,13 +729,13 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Calculate a sample budget before considering a position size.",
     "content": [
-      "A risk budget defines an amount you are prepared to lose in a scenario. For example, 1% of a $10,000 virtual balance is $100. That arithmetic is an educational exercise, not a recommendation for everyone. Actual losses can include costs and execution differences beyond a planned exit.",
-      "Practice prompt: Calculate a sample budget before considering a position size."
+      "A risk budget sets a planned loss in dollars. PipWise estimates risk by dividing the loss at a hypothetical manual stop exit, including both fees, by equity before the order. Multiply by 100 for a percentage. A 1% example is for practice. An actual exit can cost more.",
+      "Calculate a sample budget before considering a position size."
     ],
-    "question": "What is 1% of a $10,000 virtual account?",
+    "question": "You have $10,000 in equity and $4,000 available. What is 1% of your equity?",
     "answers": [
+      "$40",
       "$1,000",
-      "$10",
       "$100"
     ],
     "correct": 2
@@ -739,16 +749,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Add the planned loss amounts across a sample set of positions.",
     "content": [
-      "A risk budget should be chosen before the outcome is known. Increasing it merely to recover a prior loss changes the original plan. Distinguish a per-trade budget from total exposure across several positions; several individually small positions can add up.",
-      "Practice prompt: Add the planned loss amounts across a sample set of positions."
+      "A risk budget should be chosen before an outcome is known. If a scenario could affect several positions at once, add up their planned losses. Treat that sum as an estimate. The actual loss can exceed it if the positions close at worse prices.",
+      "Add the planned loss amounts across a sample set of positions."
     ],
-    "question": "What should you review when several positions are open?",
+    "question": "Three trades could lose $30, $20 and $40 in one scenario. What is the combined planned loss?",
     "answers": [
-      "Their combined exposure as well as each trade",
-      "Only the newest position",
-      "Only the number of winning trades"
+      "$40",
+      "$90",
+      "$30"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "position-size",
@@ -759,16 +769,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Compare two quantities using the same entry and hypothetical exit.",
     "content": [
-      "Before costs, a position’s profit or loss changes with quantity. Multiplying quantity by the distance between entry and a hypothetical exit gives a result in the quote currency. Convert it into the wallet currency when they differ, and allow for costs when interpreting the result.",
-      "Practice prompt: Compare two quantities using the same entry and hypothetical exit."
+      "For a long, subtract entry from exit and multiply by the quantity. For a short, subtract exit from entry before multiplying. That gives the profit or loss in the quote currency. Convert it to the account currency if needed. For the same move, doubling the units doubles the result before fees.",
+      "Compare two quantities using the same entry and hypothetical exit."
     ],
-    "question": "What happens to a given price-move P&L when quantity doubles?",
+    "question": "You buy 200 EUR/USD units at 1.10 and close at 1.12. What is the result before fees?",
     "answers": [
-      "It becomes zero",
-      "Its magnitude doubles before costs",
-      "It stops depending on price"
+      "A $4 gain",
+      "A $4 loss",
+      "A $2 gain"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "stop-targets",
@@ -779,16 +789,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "State your intended exit rule in plain language.",
     "content": [
-      "A stop level records where a trade idea may be invalidated; a target records a possible favorable exit. These are planning tools rather than guaranteed execution prices. In Pipwise, stop-loss and take-profit values are journal targets: virtual positions must currently be closed manually.",
-      "Practice prompt: State your intended exit rule in plain language."
+      "A buy order needs a stop below the entry and a profit target above it if you choose those fields. A sell order uses the opposite sides. PipWise records these optional levels for review. You must close your position manually, and the exit price can differ from either level.",
+      "State your intended exit rule in plain language."
     ],
-    "question": "Does entering a protective level auto-close a Pipwise position?",
+    "question": "A PipWise buy order enters at $80. Which pair gives a valid stop loss and take profit?",
     "answers": [
-      "Yes, the target guarantees execution",
-      "Yes, it guarantees profit",
-      "No, close practice positions manually"
+      "Stop at $79, target at $82",
+      "Stop at $82, target at $79",
+      "Stop at $80, target at $82"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "risk-reward",
@@ -799,16 +809,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Calculate both distances and keep them separate from probability.",
     "content": [
-      "A reward-to-risk ratio compares a favorable scenario with an unfavorable one using specified exits. It does not include the likelihood of either scenario by itself. A large possible reward can coexist with a low success rate, so the ratio alone cannot prove that a method is profitable.",
-      "Practice prompt: Calculate both distances and keep them separate from probability."
+      "Divide the potential gain by the size of the planned loss to find the reward-to-risk ratio. Use comparable dollar amounts after costs. The ratio says nothing about how often either outcome occurs. Even a relatively large possible reward can come with a low success rate.",
+      "Calculate both distances and keep them separate from probability."
     ],
-    "question": "Does reward-to-risk alone establish profitability?",
+    "question": "One scenario gains $60 and the other loses $30 after costs. What is the reward-to-risk ratio?",
     "answers": [
-      "No, outcome frequencies and costs also matter",
-      "Yes, any large target guarantees profit",
-      "Yes, losses no longer matter"
+      "1 to 2",
+      "2 to 1",
+      "3 to 1"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "correlation",
@@ -820,15 +830,15 @@ export const lessons: Lesson[] = [
     "description": "List the common drivers across your sample positions.",
     "content": [
       "Positions in different symbols can still react to similar forces. Several pairs involving the same currency may create overlapping exposure. Historical correlation can change, so a past relationship is context rather than a guarantee of diversification.",
-      "Practice prompt: List the common drivers across your sample positions."
+      "List the common drivers across your sample positions."
     ],
-    "question": "Can different symbols still carry overlapping exposure?",
+    "question": "You buy both EUR/USD and GBP/USD. What do the positions share?",
     "answers": [
-      "No, different names eliminate shared risk",
-      "Yes, they may share an important driver",
-      "Only if their prices are equal"
+      "Both gain when USD strengthens against both base currencies",
+      "Only the euro position is sensitive to USD",
+      "Both can lose when USD strengthens against both base currencies"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "leverage",
@@ -839,16 +849,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Explain why leverage changes capital sensitivity rather than prediction accuracy.",
     "content": [
-      "Leverage allows exposure larger than the capital committed to it. It magnifies the effect of price changes relative to that capital, including losses. This app’s current practice wallet uses full collateral and does not offer leverage, so its reserved amount differs from a leveraged broker account.",
-      "Practice prompt: Explain why leverage changes capital sensitivity rather than prediction accuracy."
+      "Leverage lets a trader take a position worth more than the capital committed. It magnifies gains and losses relative to that capital. PipWise reserves the full dollar entry value for both buys and sells. Even without borrowing, the amount reserved does not cap potential losses on a short.",
+      "Explain why leverage changes capital sensitivity rather than prediction accuracy."
     ],
-    "question": "Does the current Pipwise wallet offer leveraged exposure?",
+    "question": "A virtual order has a $2,000 entry value. How much does PipWise reserve before fees?",
     "answers": [
-      "Yes, every position is highly leveraged",
-      "Yes, but only losses are magnified",
-      "No, it uses full collateral"
+      "$2,000",
+      "$200",
+      "$20"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "margin",
@@ -859,16 +869,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Keep collateral, costs, and potential loss as separate concepts.",
     "content": [
-      "In a leveraged account, margin is collateral required to support a position. It is different from a commission or spread, and account rules can require more collateral or liquidate positions. Pipwise instead reserves the full entry value and is not modeling a broker’s margin system.",
-      "Practice prompt: Keep collateral, costs, and potential loss as separate concepts."
+      "Initial margin is the collateral needed to open a leveraged position. A broker may require more collateral or liquidate positions as prices change. A commission is a separate charge. PipWise reserves the full entry value and does not simulate a broker’s margin calls.",
+      "Keep collateral, costs, and potential loss as separate concepts."
     ],
-    "question": "Is margin simply another name for a commission?",
+    "question": "What does initial margin represent in a leveraged account?",
     "answers": [
-      "No, margin is collateral under account rules",
-      "Yes, they are identical",
-      "Yes, it is always a fixed trading fee"
+      "A commission on opening the position",
+      "The largest possible loss on the position",
+      "Collateral required to open the position"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "slippage",
@@ -877,18 +887,18 @@ export const lessons: Lesson[] = [
     "chapterId": "risk-management",
     "minutes": 4,
     "icon": "shield-checkmark-outline",
-    "description": "Record where your simulation assumes perfect execution.",
+    "description": "Compare the price you saw during review with the recorded fill price.",
     "content": [
-      "Slippage is the difference between an expected price and the actual execution price. It can be favorable or unfavorable and may matter during fast movement or thin liquidity. A fixed sample quote does not recreate that execution process, which limits how practice results translate to live conditions.",
-      "Practice prompt: Record where your simulation assumes perfect execution."
+      "Slippage measures the difference between expected and actual execution prices. A higher price hurts a buyer and helps a seller, before costs. The demo quote can change during review. PipWise fills at the simulated quote on confirmation and omits order-book delays and partial fills.",
+      "Compare the price you saw during review with the recorded fill price."
     ],
-    "question": "Can slippage be favorable as well as unfavorable?",
+    "question": "A buyer expected $80 and paid $80.05. How did the execution price differ per unit?",
     "answers": [
-      "No, it always has exactly one size",
-      "Yes, actual execution can differ in either direction",
-      "No, it applies only to chart colors"
+      "$0.05 better for the buyer",
+      "No difference until the position closes",
+      "$0.05 worse for the buyer"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "drawdown",
@@ -899,16 +909,16 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Identify the time series used before comparing two drawdown statistics.",
     "content": [
-      "Drawdown measures a decline from a prior peak in a specified account series. It is different from a single losing trade. Pipwise’s closed-trade drawdown uses its recorded balances after trades close; it does not capture every temporary movement while a trade is open.",
-      "Practice prompt: Identify the time series used before comparing two drawdown statistics."
+      "Divide the decline from a previous peak by that peak to get the drawdown fraction. PipWise starts with the initial balance and adds each closed trade’s net result in order. Maximum closed drawdown is the largest percentage drop on that curve. It excludes price changes while positions are open.",
+      "Identify the time series used before comparing two drawdown statistics."
     ],
-    "question": "Does closed-trade drawdown record every intratrade price move?",
+    "question": "A closed-trade balance peaks at $12,000 and falls to $10,800. What is the drawdown?",
     "answers": [
-      "Yes, every market tick is recorded",
-      "Yes, it is identical to the last trade loss",
-      "No, it uses balances recorded at trade closures"
+      "12%",
+      "10%",
+      "11.1%"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "hypothesis",
@@ -920,13 +930,13 @@ export const lessons: Lesson[] = [
     "description": "Write a hypothesis that another learner could check.",
     "content": [
       "A testable trade idea states what you observe, what you expect under specified conditions, and what would contradict the idea. It should be possible to review the statement after the event. A vague belief that an asset is good or bad is harder to evaluate consistently.",
-      "Practice prompt: Write a hypothesis that another learner could check."
+      "Write a hypothesis that another learner could check."
     ],
-    "question": "Which idea is easier to review objectively?",
+    "question": "Which hypothesis can someone else check with a chart?",
     "answers": [
-      "One with explicit conditions and invalidation",
-      "A belief with no observable conditions",
-      "A target that changes after every candle"
+      "The next hourly candle will close above 100",
+      "Price should look stronger soon",
+      "The market has room to improve"
     ],
     "correct": 0
   },
@@ -940,15 +950,15 @@ export const lessons: Lesson[] = [
     "description": "Write one observable condition without using the phrase looks good.",
     "content": [
       "An entry condition describes an observable event rather than an urge. It might refer to a price area or a completed interval under a practice rule. Define it before evaluating an example so that your decisions do not shift with the result.",
-      "Practice prompt: Write one observable condition without using the phrase looks good."
+      "Write one observable condition without using the phrase looks good."
     ],
-    "question": "When should an entry condition be defined?",
+    "question": "Which entry condition could two learners check the same way?",
     "answers": [
-      "Only after a winning trade",
-      "Before evaluating the outcome",
-      "Whenever the last result becomes uncomfortable"
+      "The next candle looks convincing",
+      "There seems to be enough upward momentum",
+      "A completed 15-minute candle closes above 100"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "invalidation",
@@ -960,15 +970,15 @@ export const lessons: Lesson[] = [
     "description": "Write a condition that would lead you to reject your own hypothesis.",
     "content": [
       "Invalidation describes evidence that conflicts with the original trade idea. It helps you distinguish a planned review from changing a rule to avoid acknowledging a mistake. State the relevant price behavior or condition, along with the timeframe on which you will evaluate it.",
-      "Practice prompt: Write a condition that would lead you to reject your own hypothesis."
+      "Write a condition that would lead you to reject your own hypothesis."
     ],
-    "question": "What does invalidation identify?",
+    "question": "Your idea requires every hourly close to stay above 100. Which observation invalidates it?",
     "answers": [
-      "A guarantee that a stop fills exactly",
-      "The amount of a monthly subscription",
-      "Evidence that contradicts the original idea"
+      "An hourly close at 99.80",
+      "An intrahour low of 99.80 and close of 101",
+      "An hourly high above 102"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "exit-rules",
@@ -979,16 +989,16 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Write both favorable and unfavorable exit scenarios.",
     "content": [
-      "An exit rule can depend on a price level, elapsed time, or a change in the reason for entering. Define how you will evaluate it before opening a position. Pipwise records protective targets for reflection but currently requires manual closure of virtual positions.",
-      "Practice prompt: Write both favorable and unfavorable exit scenarios."
+      "An exit rule may specify a price, a time or a change in the reason for entering. Choose a condition you can observe as events unfold. In PipWise, record protective levels as reminders and close virtual positions manually.",
+      "Write both favorable and unfavorable exit scenarios."
     ],
-    "question": "Why define an exit before entry?",
+    "question": "Which exit rule can you check without first knowing the total profit?",
     "answers": [
-      "It makes the decision process reviewable",
-      "It guarantees an exact live execution price",
-      "It removes all uncertainty"
+      "Exit just before the day’s highest price",
+      "Exit immediately before the trend reverses",
+      "Exit after three complete hourly bars"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "sizing-plan",
@@ -1000,13 +1010,13 @@ export const lessons: Lesson[] = [
     "description": "Compare the order preview with your own quantity calculation.",
     "content": [
       "A plan becomes concrete when its scenario distances, quantity, and available capital are consistent. Check that the full reserved US-dollar value and entry fee fit the simulator’s available dollar cash. An idea that cannot be sized within the account’s rules needs revision before an order is placed.",
-      "Practice prompt: Compare the order preview with your own quantity calculation."
+      "Compare the order preview with your own quantity calculation."
     ],
-    "question": "What must fit within available simulator cash?",
+    "question": "A practice order reserves $2,000 and has an entry fee of $0.40. How much cash must be available to open it?",
     "answers": [
-      "Only the hoped-for profit",
-      "Full reserved entry value plus entry fee",
-      "Only the final decimal of quantity"
+      "$2,000.00",
+      "$2,000.40",
+      "$1,999.60"
     ],
     "correct": 1
   },
@@ -1019,16 +1029,16 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Separate the event time, expected value, actual release, and price response.",
     "content": [
-      "An economic calendar lists scheduled releases such as policy decisions or economic reports. A schedule alone cannot tell you the actual result or the market’s response. Verify dates, time zones, and revisions using a current source; this app does not yet provide a connected live calendar.",
-      "Practice prompt: Separate the event time, expected value, actual release, and price response."
+      "An economic calendar lists scheduled releases such as policy decisions and economic reports. A schedule alone cannot tell you the result or the market’s response. Verify dates, time zones and revisions using a current source. PipWise does not provide a live calendar.",
+      "Separate the event time, expected value, actual release, and price response."
     ],
-    "question": "Can a release schedule guarantee the market reaction?",
+    "question": "What can an economic calendar identify before a release?",
     "answers": [
-      "Yes, every scheduled release raises prices",
-      "Yes, the listed time determines the direction",
-      "No, the result and response remain uncertain"
+      "The size of the market reaction",
+      "The scheduled publication time",
+      "The final revised data value"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "premarket-check",
@@ -1039,16 +1049,16 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Use the same short checklist for three practice decisions.",
     "content": [
-      "A short checklist can make your practice process more consistent. Include the symbol and timeframe, the data’s age, the idea, the exit conditions, quantity, and costs. A checklist does not guarantee a result; it makes omissions easier to detect and discuss.",
-      "Practice prompt: Use the same short checklist for three practice decisions."
+      "A short checklist can help you spot omissions. Include the symbol, timeframe, age of the prices, entry idea, exit conditions, quantity and costs. Compare the checklist to your journal after each practice order.",
+      "Use the same short checklist for three practice decisions."
     ],
-    "question": "What is a useful purpose of a checklist?",
+    "question": "A trade journal repeatedly omits fees. Which addition to a checklist addresses that omission?",
     "answers": [
-      "Catching missing steps consistently",
-      "Guaranteeing every trade wins",
-      "Replacing all knowledge of the instrument"
+      "Count how many trades closed profitably",
+      "Add the most recent price target",
+      "Record the estimated costs before entry"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "no-trade",
@@ -1060,15 +1070,15 @@ export const lessons: Lesson[] = [
     "description": "Record one reasoned no-trade observation in your journal.",
     "content": [
       "Not taking a trade is also a decision. If your entry conditions are absent, the data is unclear, or the quantity does not fit the account, waiting can preserve the integrity of the practice plan. Activity by itself is not evidence of learning or a reason to change the rule.",
-      "Practice prompt: Record one reasoned no-trade observation in your journal."
+      "Record one reasoned no-trade observation in your journal."
     ],
-    "question": "What if the written entry conditions are absent?",
+    "question": "Your rule requires a close above 100. Price touches 101 but closes at 99. Which choice follows the rule?",
     "answers": [
-      "A trade must still be opened immediately",
-      "Waiting can be consistent with the plan",
-      "The account balance determines the next price"
+      "Wait for a qualifying close",
+      "Enter because the high exceeded 100",
+      "Lower the threshold to 98 after the close"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "trade-journal",
@@ -1079,16 +1089,16 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Write your reasoning before pressing the practice order button.",
     "content": [
-      "A useful journal records the decision before the outcome: observed context, hypothesis, quantity, and intended exit. After closure, add actual results and process notes. Keeping those stages separate helps reveal when hindsight is changing the story of the original decision.",
-      "Practice prompt: Write your reasoning before pressing the practice order button."
+      "Record the observed context, hypothesis, quantity and intended exit before entering. When the trade closes, add the actual price, fees and process notes. Comparing the two entries can reveal where hindsight changed your interpretation.",
+      "Write your reasoning before pressing the practice order button."
     ],
-    "question": "Which information is useful to record before the result?",
+    "question": "Which note captures reasoning before a practice order?",
     "answers": [
-      "Only a story written after a win",
-      "Only the ending balance",
-      "The hypothesis and intended rules"
+      "I plan to exit if the next hourly close is below 100",
+      "The order closed at 100 with a small loss",
+      "With hindsight, I should have exited earlier"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "review-checklist",
@@ -1100,15 +1110,15 @@ export const lessons: Lesson[] = [
     "description": "Review one winning and one losing example with the same questions.",
     "content": [
       "Use consistent review questions after both gains and losses. Ask whether the entry condition occurred, the quantity matched the plan, the exit rule was followed, and costs were included. A positive outcome can occur after a poor process, so review behavior separately from profit.",
-      "Practice prompt: Review one winning and one losing example with the same questions."
+      "Review one winning and one losing example with the same questions."
     ],
-    "question": "Does a positive outcome prove that the process was sound?",
+    "question": "A trade made money despite breaking the entry rule. How should it be recorded?",
     "answers": [
-      "No, outcome and process need separate review",
-      "Yes, all winning decisions are perfect",
-      "Yes, rules matter only after losses"
+      "Profitable trade, entry rule followed",
+      "Profitable trade, entry rule missed",
+      "Loss, because the process was flawed"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "mindset",
@@ -1120,15 +1130,15 @@ export const lessons: Lesson[] = [
     "description": "Write a plan that remains understandable after your mood changes.",
     "content": [
       "A trading plan records the hypothesis, entry conditions, risk, and exit before a position is opened. Strong emotions can tempt you to change those rules after the result begins to unfold. A written record makes the change visible and easier to review.",
-      "Practice prompt: Write a plan that remains understandable after your mood changes."
+      "Write a plan that remains understandable after your mood changes."
     ],
-    "question": "When should you define your exit plan?",
+    "question": "When is a written exit rule most useful for comparing later decisions with the plan?",
     "answers": [
-      "Only after a loss",
-      "Before entering",
-      "Never"
+      "After the position has closed",
+      "Once the trade shows a loss",
+      "Before the position opens"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "overconfidence",
@@ -1140,15 +1150,15 @@ export const lessons: Lesson[] = [
     "description": "Review the sample size before changing a practice rule.",
     "content": [
       "Several successful decisions can increase confidence faster than the evidence justifies. A short streak does not establish that a process works across different conditions. Keep position rules consistent while collecting a broader record rather than treating recent wins as certainty.",
-      "Practice prompt: Review the sample size before changing a practice rule."
+      "Review the sample size before changing a practice rule."
     ],
-    "question": "What does a short winning streak fail to establish?",
+    "question": "Three practice trades won in one rising market. Which question remains open?",
     "answers": [
-      "That those recorded trades ended positive",
-      "That the account has a trade history",
-      "Reliable performance in all market conditions"
+      "Whether the three recorded trades won",
+      "How the rule works in a declining market",
+      "Whether the sample contains three trades"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "loss-aversion",
@@ -1160,13 +1170,13 @@ export const lessons: Lesson[] = [
     "description": "Name the feeling, then review the rule separately.",
     "content": [
       "The discomfort of realizing a loss can encourage delaying an exit or changing a plan. Acknowledging that feeling is different from proving the trade idea remains valid. Compare current evidence with the written rule rather than with the desire to avoid a negative result.",
-      "Practice prompt: Name the feeling, then review the rule separately."
+      "Name the feeling, then review the rule separately."
     ],
-    "question": "What should be compared with the original trade rule?",
+    "question": "A planned exit condition occurs, but closing would realize a loss. What should you compare with your written rule?",
     "answers": [
-      "Current evidence",
-      "Only the wish to avoid a loss",
-      "The color of the app icon"
+      "The observed market conditions",
+      "The desire to finish the day ahead",
+      "The gain needed to recover the last loss"
     ],
     "correct": 0
   },
@@ -1180,15 +1190,15 @@ export const lessons: Lesson[] = [
     "description": "Write the next idea without referring to the amount of the previous loss.",
     "content": [
       "Revenge trading describes making a new decision mainly to recover a prior loss. A larger or rushed position can introduce a new risk without improving the original reasoning. A pause and written review can help you separate the next idea from the emotional impact of the last one.",
-      "Practice prompt: Write the next idea without referring to the amount of the previous loss."
+      "Write the next idea without referring to the amount of the previous loss."
     ],
-    "question": "What motivates a revenge trade?",
+    "question": "Which decision best illustrates revenge trading?",
     "answers": [
-      "A clearly independent hypothesis by definition",
-      "Trying to recover a prior loss through a rushed decision",
-      "The need to complete a lesson quiz"
+      "Pause after a loss to check the journal",
+      "Follow the next independent setup at planned size",
+      "Double the next order just to recoup a loss"
     ],
-    "correct": 1
+    "correct": 2
   },
   {
     "id": "fomo",
@@ -1200,15 +1210,15 @@ export const lessons: Lesson[] = [
     "description": "Describe the entry condition separately from the feeling of urgency.",
     "content": [
       "A fast move can create pressure to join immediately, even when your entry rule is absent. That feeling does not supply evidence about the next price. Compare the opportunity with your documented conditions, and recognize that a market will continue to offer observations even after one move has passed.",
-      "Practice prompt: Describe the entry condition separately from the feeling of urgency."
+      "Describe the entry condition separately from the feeling of urgency."
     ],
-    "question": "Does urgency itself provide evidence for a trade?",
+    "question": "Price jumps before your entry condition occurs. What suggests fear of missing out?",
     "answers": [
-      "Yes, urgency always predicts continuation",
-      "Yes, a missed move must immediately reverse",
-      "No, a feeling is not an entry condition"
+      "Entering because this feels like the last chance",
+      "Checking whether the next close meets the rule",
+      "Writing down the move without entering"
     ],
-    "correct": 2
+    "correct": 0
   },
   {
     "id": "confirmation-bias",
@@ -1220,15 +1230,15 @@ export const lessons: Lesson[] = [
     "description": "Find one piece of counterevidence for your current chart interpretation.",
     "content": [
       "Confirmation bias is a tendency to favor information that supports an existing belief. In a chart review, you might notice supporting candles while ignoring nearby contradictions. Deliberately record one observation that challenges your interpretation before deciding how strong the evidence is.",
-      "Practice prompt: Find one piece of counterevidence for your current chart interpretation."
+      "Find one piece of counterevidence for your current chart interpretation."
     ],
-    "question": "Which habit can expose confirmation bias?",
+    "question": "You expect a rise. Which habit helps you test that belief?",
     "answers": [
-      "Writing evidence that challenges your own idea",
-      "Hiding every contradictory observation",
-      "Only reviewing winning examples"
+      "Keep only charts with rising closes",
+      "Skip the trades that contradicted the idea",
+      "Record evidence for a possible decline"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "patience",
@@ -1240,13 +1250,13 @@ export const lessons: Lesson[] = [
     "description": "Review a session in which no entry condition occurred.",
     "content": [
       "Patience in a practice plan means waiting for defined conditions rather than simply waiting a fixed number of minutes. It can be evaluated by comparing actions with the rule. A quiet session may contain fewer valid observations, and that does not make the learning session unsuccessful.",
-      "Practice prompt: Review a session in which no entry condition occurred."
+      "Review a session in which no entry condition occurred."
     ],
-    "question": "How can patience be evaluated in a plan?",
+    "question": "A session ends with no valid entry. Which measure best captures patience?",
     "answers": [
-      "Only by how many orders were opened",
-      "By whether actions respected defined conditions",
-      "Only by the largest possible target"
+      "How long the trading app was open",
+      "Whether you waited for the entry condition",
+      "How many trades you reviewed"
     ],
     "correct": 1
   },
@@ -1260,15 +1270,15 @@ export const lessons: Lesson[] = [
     "description": "Choose a routine you can repeat for one week of practice.",
     "content": [
       "A repeatable routine reduces the number of steps you must remember during a decision. For practice, a routine might include checking the data source, describing the chart, writing a scenario, and reviewing later. Keep it short enough to perform consistently and revise it deliberately after review.",
-      "Practice prompt: Choose a routine you can repeat for one week of practice."
+      "Choose a routine you can repeat for one week of practice."
     ],
-    "question": "What makes a routine useful?",
+    "question": "Which routine helps compare practice decisions over time?",
     "answers": [
-      "It guarantees a winning outcome",
-      "It eliminates the need for any reflection",
-      "It supports consistent, reviewable steps"
+      "Change the checks based on the last result",
+      "Use the same short checklist and review the notes",
+      "Record the steps only for profitable trades"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "fatigue",
@@ -1280,13 +1290,13 @@ export const lessons: Lesson[] = [
     "description": "Note one environmental condition before starting a learning session.",
     "content": [
       "Attention can vary with sleep, distractions, and the length of a session. A practice mistake may come from missing information rather than from a market concept. Record those conditions alongside your decisions so that you can distinguish execution habits from the rule being studied.",
-      "Practice prompt: Note one environmental condition before starting a learning session."
+      "Note one environmental condition before starting a learning session."
     ],
-    "question": "Why record distractions in a practice journal?",
+    "question": "You missed a step in three late sessions. What could help test whether attention played a role?",
     "answers": [
-      "They can affect how a decision was carried out",
-      "They reveal tomorrow’s price",
-      "They remove all trading costs"
+      "Log session length, distractions and skipped steps",
+      "Calculate the average profit from those trades",
+      "Compare the price range for the three sessions"
     ],
     "correct": 0
   },
@@ -1300,13 +1310,13 @@ export const lessons: Lesson[] = [
     "description": "Write a complete observation that includes what remains unknown.",
     "content": [
       "A useful market explanation can include uncertainty. A blurred chart, missing timeframe, or conflicting observations may justify an unclear conclusion. Forcing a direction when the available information is insufficient makes the result sound more certain without improving the evidence.",
-      "Practice prompt: Write a complete observation that includes what remains unknown."
+      "Write a complete observation that includes what remains unknown."
     ],
-    "question": "What is reasonable when a chart lacks important context?",
+    "question": "A screenshot omits the symbol and timeframe. How should you report its trend?",
     "answers": [
-      "Invent missing prices to choose a direction",
-      "State that the conclusion is unclear",
-      "Promise an exact result anyway"
+      "Assume it shows daily candles for the last asset viewed",
+      "Describe the visible move and note the missing context",
+      "Infer the timeframe from the candle colors"
     ],
     "correct": 1
   },
@@ -1319,14 +1329,14 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Use the order preview to explain the asset, direction, and quantity.",
     "content": [
-      "A practice order records an asset, direction, quantity, and entry quote. Pipwise uses fixed sample quotes and virtual funds. It does not route the order to an exchange or broker. Read the preview carefully so that you understand what will be recorded before confirming it.",
-      "Practice prompt: Use the order preview to explain the asset, direction, and quantity."
+      "A practice order records the asset, direction, quantity and entry price. The demo quote can move while you review the order. PipWise uses the current simulated quote at confirmation and virtual funds. No order goes to a broker or exchange.",
+      "Use the order preview to explain the asset, direction, and quantity."
     ],
-    "question": "Where does a Pipwise virtual order execute?",
+    "question": "Which price sets the entry for a new practice order?",
     "answers": [
-      "At a connected brokerage by default",
-      "On every exchange at once",
-      "Inside the local simulator"
+      "The price when you first opened the form",
+      "The latest quote from an external market chart",
+      "The simulated quote when you confirm"
     ],
     "correct": 2
   },
@@ -1339,16 +1349,16 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Compare a flat price result before and after simulated fees.",
     "content": [
-      "The simulator deducts an entry fee when a position opens and an exit fee when it closes. Closed-trade profit or loss includes both. Closing at the same sample price can therefore produce a small net loss, even when the price-based result before fees is zero.",
-      "Practice prompt: Compare a flat price result before and after simulated fees."
+      "PipWise charges 0.02% of the dollar entry value when a trade opens and 0.02% of the dollar exit value when it closes. Each $1,000 of value costs $0.20 per side. Trade history subtracts both fees from the price result. The wallet has already paid the entry fee, so only the exit fee is charged at closure.",
+      "Compare a flat price result before and after simulated fees."
     ],
-    "question": "Can an unchanged-price trade have a net loss?",
+    "question": "A position worth $1,000 at entry closes at the same price. What is the net result after both fees?",
     "answers": [
-      "Yes, entry and exit fees can create one",
-      "No, fees exist only after a profit",
-      "No, an unchanged quote refunds every fee"
+      "A $0.20 loss",
+      "A $0.40 loss",
+      "A $0.00 result"
     ],
-    "correct": 0
+    "correct": 1
   },
   {
     "id": "reserved-capital",
@@ -1359,16 +1369,16 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Reconcile available cash and reserved capital after a sample order.",
     "content": [
-      "Opening a fully collateralized practice position moves its entry value out of available cash into reserved capital. Reserved capital is not itself a realized trading loss. It returns when the position closes, adjusted by the price result and closing fee under the simulator’s rules.",
-      "Practice prompt: Reconcile available cash and reserved capital after a sample order."
+      "Opening a practice position reduces available cash by the reserved dollar entry value and the entry fee. The reserve still counts toward equity. When you close, PipWise releases the reserve, adds the signed price result and deducts the exit fee.",
+      "Reconcile available cash and reserved capital after a sample order."
     ],
-    "question": "Is reserved capital automatically a realized loss?",
+    "question": "You start with $10,000, reserve $1,000 and pay $0.20 to open. What cash remains available?",
     "answers": [
-      "Yes, the full reserved amount is lost at entry",
-      "No, it supports an open position",
-      "Yes, it is identical to the entry fee"
+      "$8,999.80",
+      "$9,000.00",
+      "$9,999.80"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "mark-price",
@@ -1379,16 +1389,16 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Check whether a quote is live, delayed, historical, or simulated.",
     "content": [
-      "A mark is the price used to value a position at a particular time. Pipwise currently values positions using its fixed sample quote for the asset. A generated candle path is a visual exercise and does not turn those quotes into a connected live market feed.",
-      "Practice prompt: Check whether a quote is live, delayed, historical, or simulated."
+      "A mark is the price used to value an open position. New positions use the same moving simulated quote as the Trade chart. Positions labeled Legacy fixed keep their original pricing model. External market charts and chart quizzes do not set practice prices.",
+      "Check whether a quote is live, delayed, historical, or simulated."
     ],
-    "question": "Does the generated chart make Pipwise quotes live?",
+    "question": "Which price marks a new open position in Portfolio?",
     "answers": [
-      "Yes, drawing a candle connects an exchange",
-      "Yes, every chart point executes a trade",
-      "No, quotes remain fixed samples"
+      "The latest close in an unrelated chart exercise",
+      "The current moving demo quote for its symbol",
+      "The quote frozen when you first opened the form"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "realized-pnl",
@@ -1399,14 +1409,14 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Compare closed results with the original hypothesis in your journal.",
     "content": [
-      "Realized profit or loss belongs to a position that has been closed. Pipwise stores the closed result after both simulated fees in trade history. It is distinct from a temporary value change on an open position and from the amount of collateral returned at closure.",
-      "Practice prompt: Compare closed results with the original hypothesis in your journal."
+      "When a position closes, PipWise records its realized profit or loss in trade history. Start with the price gain or loss in dollars and subtract the entry and exit fees once each. Returning reserved capital to cash does not count as profit.",
+      "Compare closed results with the original hypothesis in your journal."
     ],
-    "question": "Where does a realized trade result belong?",
+    "question": "A trade earns $50 before fees. Entry costs $0.40 and exit costs $0.41. What realized gain appears after fees?",
     "answers": [
-      "In closed-trade history",
-      "Only in an open order preview",
-      "In a list of account passwords"
+      "$49.19",
+      "$49.59",
+      "$50.00"
     ],
     "correct": 0
   },
@@ -1419,14 +1429,14 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Read the fee label before comparing open and closed results.",
     "content": [
-      "Unrealized profit or loss values an open position against its entry under the current mark. It can change before closure in a changing market. Pipwise shows open price-based P&L before fees, while current equity already reflects entry fees that were deducted from cash.",
-      "Practice prompt: Read the fee label before comparing open and closed results."
+      "Open profit or loss (P&L) compares the current mark with the entry before fees. Add this signed value to available cash and reserved capital to find current equity. Cash already reflects entry fees. The exit fee applies when you close.",
+      "Read the fee label before comparing open and closed results."
     ],
-    "question": "Is open price-based P&L the same as a final net result?",
+    "question": "Cash after entry fees is $8,999.80, reserved capital is $1,000 and open P&L is +$5. What is equity?",
     "answers": [
-      "Yes, it can never change after entry",
-      "No, the final result also depends on closure and fees",
-      "Yes, it includes every future fee automatically"
+      "$10,004.60",
+      "$10,004.80",
+      "$9,004.80"
     ],
     "correct": 1
   },
@@ -1439,14 +1449,14 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Calculate one favorable and one unfavorable hypothetical short exit.",
     "content": [
-      "A short’s price-based result in the quote currency is entry minus exit, multiplied by quantity. A lower exit is favorable before costs; a higher exit is unfavorable. For USD/JPY, Pipwise converts yen profit or loss to dollars. Closure returns the reserved dollar capital, adjusted by the result and exit fee.",
-      "Practice prompt: Calculate one favorable and one unfavorable hypothetical short exit."
+      "For a short, subtract exit from entry and multiply by units. A lower exit yields a gain before fees. USD/JPY gives a result in yen. At closure, PipWise divides that yen result by the exit rate in yen per dollar to find the dollar result.",
+      "Calculate one favorable and one unfavorable hypothetical short exit."
     ],
-    "question": "Which subtraction describes a short’s result per unit in the quote currency before fees?",
+    "question": "You short 1,500 units of USD/JPY at 151 and exit at 150. What is the dollar result before fees?",
     "answers": [
-      "Exit minus entry",
-      "Balance minus lesson count",
-      "Entry minus exit"
+      "A $10 loss",
+      "A $1,500 gain",
+      "A $10 gain"
     ],
     "correct": 2
   },
@@ -1459,16 +1469,16 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Compare the intended target with the actual recorded close.",
     "content": [
-      "The stop-loss and take-profit fields currently record your intended protective levels for reflection. They are not an automated execution system. Review open positions and use Close position manually; a displayed target alone does not create a closed trade in the journal.",
-      "Practice prompt: Compare the intended target with the actual recorded close."
+      "Stop-loss and take-profit fields record your intended levels. They do not trigger an order. Use Close position in Portfolio and confirm the manual exit. The simulated price may have moved beyond your intended level by then.",
+      "Compare the intended target with the actual recorded close."
     ],
-    "question": "What closes a virtual position in the current app?",
+    "question": "The simulated quote passes your take-profit level. What happens until you close the position?",
     "answers": [
-      "The manual Close position action",
-      "Merely writing a target value",
-      "Opening a lesson screen"
+      "The simulator closes at the recorded target",
+      "The target locks in the gain without closing",
+      "The position stays open and its value can change"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "journal-review",
@@ -1480,15 +1490,15 @@ export const lessons: Lesson[] = [
     "description": "Write one process lesson from a closed virtual trade.",
     "content": [
       "A closed-trade review can compare the initial reason, position size, fee-adjusted result, and adherence to the exit plan. Ask which parts of the process were observable at the time and which were learned later. Keep a distinction between a favorable result and a well-followed rule.",
-      "Practice prompt: Write one process lesson from a closed virtual trade."
+      "Write one process lesson from a closed virtual trade."
     ],
-    "question": "What should a review separate?",
+    "question": "Which comparison helps separate decision quality from profit?",
     "answers": [
-      "All winning trades from any explanation",
-      "Decision quality and the eventual outcome",
-      "The symbol from every price"
+      "Planned exit rule versus action taken",
+      "Highest price versus lowest price that day",
+      "Largest gain versus largest loss so far"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "series-review",
@@ -1500,13 +1510,13 @@ export const lessons: Lesson[] = [
     "description": "Identify one repeated process habit across several journal entries.",
     "content": [
       "Reviewing several decisions can reveal repeated habits that one trade cannot. Compare consistent rules across the series and include losing as well as winning examples. A series is still limited by its size and conditions, so record the range of situations it actually covers.",
-      "Practice prompt: Identify one repeated process habit across several journal entries."
+      "Identify one repeated process habit across several journal entries."
     ],
-    "question": "Which examples belong in a balanced series review?",
+    "question": "Which sample gives the fairest review of a rule over a week?",
     "answers": [
-      "Only the most profitable trade",
-      "Only examples selected after the conclusion",
-      "Winning and losing decisions"
+      "The best result from each trading day",
+      "Only the setups that worked as expected",
+      "Every logged decision using the rule that week"
     ],
     "correct": 2
   },
@@ -1519,16 +1529,16 @@ export const lessons: Lesson[] = [
     "icon": "trophy-outline",
     "description": "Pair the win rate with average win and average loss.",
     "content": [
-      "Win rate is the fraction of closed trades with positive net results under the chosen definition. It does not describe how large the wins or losses were. Pipwise includes breakeven closed trades in the total, so read the definition before comparing statistics across tools.",
-      "Practice prompt: Pair the win rate with average win and average loss."
+      "Divide the number of trades with a positive net result by the total number of closed trades. PipWise counts breakeven trades in the total. Win rate alone leaves out the size of each win and loss, so it cannot tell you total profit.",
+      "Pair the win rate with average win and average loss."
     ],
-    "question": "Can win rate alone establish total profitability?",
+    "question": "Two trades win, one loses and one breaks even after fees. What is the win rate?",
     "answers": [
-      "No, the sizes of wins, losses, and costs matter",
-      "Yes, every rate above zero proves profit",
-      "Yes, trade sizes are irrelevant"
+      "66.7%",
+      "75%",
+      "50%"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "average-payoff",
@@ -1539,14 +1549,14 @@ export const lessons: Lesson[] = [
     "icon": "trophy-outline",
     "description": "Compare an average result with the best and worst closed trades.",
     "content": [
-      "Average win combines positive results and divides by the number of winning trades; average loss does the same for negative results. Averages summarize a distribution and can hide unusually large outcomes. Review the largest outcomes and sample size alongside the averages.",
-      "Practice prompt: Compare an average result with the best and worst closed trades."
+      "To find the average win, add the positive results and divide by the number of wins. Calculate the average loss using only the negative results. A single large result can move an average considerably, so check the individual outcomes too.",
+      "Compare an average result with the best and worst closed trades."
     ],
-    "question": "What can an average hide?",
+    "question": "Closed results are +$30, +$10 and −$25. What is the average win?",
     "answers": [
-      "The existence of every trade",
-      "Unusually large individual outcomes",
-      "The account’s display language"
+      "$15",
+      "$20",
+      "$5.00"
     ],
     "correct": 1
   },
@@ -1559,16 +1569,16 @@ export const lessons: Lesson[] = [
     "icon": "trophy-outline",
     "description": "Check both components before interpreting the ratio.",
     "content": [
-      "Profit factor divides gross positive closed results by the absolute amount of gross negative closed results. If there are no losing trades, the ratio lacks a finite denominator; Pipwise shows a dash. The statistic summarizes recorded results and does not predict future performance.",
-      "Practice prompt: Check both components before interpreting the ratio."
+      "Divide the sum of positive net trade results by the absolute value of the sum of negative ones. When there are no losses, the denominator is zero and PipWise shows a dash. Profit factor describes the recorded sample and cannot predict the next result.",
+      "Check both components before interpreting the ratio."
     ],
-    "question": "Why might profit factor be unavailable?",
+    "question": "Winning trades total $120 and losing trades total −$60 after fees. What is the profit factor?",
     "answers": [
-      "A winning trade cannot be counted",
-      "The profile avatar is missing",
-      "There are no recorded losing results for a denominator"
+      "0.5",
+      "2.0",
+      "1.5"
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "expectancy",
@@ -1580,13 +1590,13 @@ export const lessons: Lesson[] = [
     "description": "Record the sample and sizing assumptions beside an average.",
     "content": [
       "An average net result per trade divides total net closed results by the number of closed trades. It summarizes that observed series, including its costs and sizing choices. Changing the sample or quantity rules changes the meaning of the average.",
-      "Practice prompt: Record the sample and sizing assumptions beside an average."
+      "Record the sample and sizing assumptions beside an average."
     ],
-    "question": "What does average net result per trade summarize?",
+    "question": "Three closed trades end at +$12, −$3 and $0 after fees. What is the average net result per trade?",
     "answers": [
-      "The observed closed-trade series",
-      "A guaranteed result on the next order",
-      "A price target for every asset"
+      "$3.00",
+      "$4.50",
+      "$9.00"
     ],
     "correct": 0
   },
@@ -1600,15 +1610,15 @@ export const lessons: Lesson[] = [
     "description": "Describe what your sample includes and what it leaves out.",
     "content": [
       "A small set of outcomes can change sharply after one additional result. Larger samples can provide more information, but a large sample from only one type of condition may still be narrow. Describe both the number of observations and the conditions represented before drawing a conclusion.",
-      "Practice prompt: Describe what your sample includes and what it leaves out."
+      "Describe what your sample includes and what it leaves out."
     ],
-    "question": "Is a large sample from one condition automatically universal?",
+    "question": "You tested a rule on 1,000 rising-market examples. What limitation remains?",
     "answers": [
-      "Yes, sample size removes every limitation",
-      "No, the conditions represented still matter",
-      "Yes, no review is needed after it"
+      "The sample omits falling markets",
+      "The sample has no measured size",
+      "A single example determines the whole result"
     ],
-    "correct": 1
+    "correct": 0
   },
   {
     "id": "backtesting",
@@ -1620,15 +1630,15 @@ export const lessons: Lesson[] = [
     "description": "Hide later candles when evaluating an earlier entry condition.",
     "content": [
       "A historical test evaluates a specified rule on past observations. Looking at later prices while defining earlier decisions introduces hindsight. Record assumptions about execution, costs, and which information was available at each point, and avoid repeatedly changing the rule to fit the same sample.",
-      "Practice prompt: Hide later candles when evaluating an earlier entry condition."
+      "Hide later candles when evaluating an earlier entry condition."
     ],
-    "question": "What introduces hindsight into a historical test?",
+    "question": "A decision is made at noon. Which input introduces future information?",
     "answers": [
-      "Writing the rule before the test",
-      "Including realistic costs in the result",
-      "Using later information for an earlier decision"
+      "The previous session’s closing price",
+      "That day’s 4 p.m. closing price",
+      "A completed candle ending at 11 a.m."
     ],
-    "correct": 2
+    "correct": 1
   },
   {
     "id": "forward-testing",
@@ -1639,16 +1649,16 @@ export const lessons: Lesson[] = [
     "icon": "trophy-outline",
     "description": "Write each decision before viewing its later result.",
     "content": [
-      "Forward practice applies a documented rule to observations as they become available. It can reveal ambiguity that was easy to overlook in hindsight. A fixed-quote simulator remains an educational exercise, and testing on live or historical data requires a clearly identified source and timing.",
-      "Practice prompt: Write each decision before viewing its later result."
+      "In forward practice, write the rule first and apply it as observations arrive. Record each decision before seeing the outcome. This can reveal unclear conditions. The moving demo uses simulated prices, so these results cannot establish performance in a live market.",
+      "Write each decision before viewing its later result."
     ],
-    "question": "What can forward practice reveal?",
+    "question": "Which action tests a rule as events unfold?",
     "answers": [
-      "Ambiguity in applying a rule without hindsight",
-      "A guarantee of future income",
-      "An exemption from recording costs"
+      "Adjust the rule after viewing the following candle",
+      "Select successful setups from last week’s charts",
+      "Record a decision before the next candle appears"
     ],
-    "correct": 0
+    "correct": 2
   },
   {
     "id": "review-plan",
@@ -1660,15 +1670,15 @@ export const lessons: Lesson[] = [
     "description": "Choose one small improvement and a date to review your practice.",
     "content": [
       "A useful review ends with a specific next learning goal. Choose one behavior or concept that your record shows needs work, define how you will practice it, and decide when you will review again. Completing this course is a foundation for continued observation, not proof that trading outcomes are predictable.",
-      "Practice prompt: Choose one small improvement and a date to review your practice."
+      "Choose one small improvement and a date to review your practice."
     ],
-    "question": "What makes a next learning goal useful?",
+    "question": "Which goal has a measurable action and a review time?",
     "answers": [
-      "It promises a fixed profit every day",
-      "It names a specific behavior and review method",
-      "It requires ignoring earlier mistakes"
+      "Log fees on five practice trades and check them on Friday",
+      "Pay closer attention to fees next time",
+      "Improve my future results as soon as possible"
     ],
-    "correct": 1
+    "correct": 0
   }
 ];
 

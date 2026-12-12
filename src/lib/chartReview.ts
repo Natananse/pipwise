@@ -67,6 +67,12 @@ export function validateReviewInput(value: unknown): ReviewInput {
   return { symbol: input.symbol, timeframe: input.timeframe as MarketTimeframe, strategy: input.strategy as ReviewStrategy, context: input.context.trim() };
 }
 
+/** Match the final bar boundary and window used by the on-device study. */
+export function studyCandles(candles: Candle[], timeframe: MarketTimeframe, report: FileReview) {
+  const span = timeframeMilliseconds[timeframe];
+  return candles.filter(bar => bar.time + span <= report.lastClosedAt).slice(-report.candlesUsed);
+}
+
 /** Explicit educational rules inspired by these concepts; no trained forecast. */
 export function reviewCandles(candles: Candle[], input: ReviewInput, source: string, now = Date.now()): FileReview {
   const duration = timeframeMilliseconds[input.timeframe];

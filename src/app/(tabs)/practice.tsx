@@ -102,8 +102,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   };
   const openSelector = () => { setDetailsOpen(false); setMarketInfo(true); };
 
+  const openPortfolio = () => router.push('/portfolio');
   const marketHeader = <>
-      {landscape && <TradeTopBar topInset={0} equity={money(summary(wallet, quotes).equity)} onInfo={() => setDetailsOpen(true)} />}
+      {landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={0} equity={money(summary(wallet, quotes).equity)} onInfo={() => setDetailsOpen(true)} />}
       {visibleMarkets.length ? <ScrollView ref={marketRail} horizontal snapToInterval={160} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
         {visibleMarkets.map(item => {
           const current = market.getAsset(item.symbol);
@@ -121,7 +122,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   </>;
 
   return <TradeSurface onTouchStart={() => tradeChrome.reveal()} style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingTop: fullScreen || landscape ? insets.top : 0 }}>
-    <View style={{ display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <TradeTopBar topInset={insets.top} equity={loaded && ready ? money(summary(wallet, quotes).equity) : '—'} onInfo={() => setDetailsOpen(true)} />}</View>
+    <View style={{ display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={insets.top} equity={loaded && ready ? money(summary(wallet, quotes).equity) : '—'} onInfo={() => setDetailsOpen(true)} />}</View>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1, paddingBottom: bottomSpace }} onLayout={event => { const next = event.nativeEvent.layout; setBodySize(previous => previous.width === next.width && previous.height === next.height ? previous : { width: next.width, height: next.height }); }}>
         {!loaded || !ready ? <TradeSkeleton /> : <ScrollView ref={mainScroll} style={{ flex: 1, minHeight: 0 }} scrollEnabled={!landscape && !fullScreen} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} automaticallyAdjustKeyboardInsets={false} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={event => {
@@ -146,9 +147,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
               <View onLayout={event => { orderContentTop.current = event.nativeEvent.layout.y; }} style={{ paddingHorizontal: landscape ? 12 : 24, gap: 16 }}>
                 {storageError ? <ErrorState message={storageError} /> : null}
                 {demoStorageError ? <ErrorState message={demoStorageError} /> : null}
-                <Row style={{ gap: 8 }}><TradeActionButton direction="sell" onPress={() => { lightHaptic(); setDirection('sell'); }} /><TradeActionButton direction="buy" onPress={() => { lightHaptic(); setDirection('buy'); }} /></Row>
+                <Row style={{ gap: 8 }}><TradeActionButton direction="sell" selected={direction === 'sell'} onPress={() => { lightHaptic(); setDirection('sell'); }} /><TradeActionButton direction="buy" selected={direction !== 'sell'} onPress={() => { lightHaptic(); setDirection('buy'); }} /></Row>
                 <View onLayout={event => { orderFormTop.current = event.nativeEvent.layout.y; }}>
-                  <OrderBottomSheet key={asset.symbol} embedded asset={asset} direction={direction ?? 'buy'} onClose={() => setDirection(null)} onInputFocus={offset => { focusedField.current = offset; onInputFocus(); scrollToFieldRef.current(); }} onInputBlur={onInputBlur} />
+                  <OrderBottomSheet key={asset.symbol} onPortfolio={openPortfolio} embedded asset={asset} direction={direction ?? 'buy'} onClose={() => setDirection(null)} onInputFocus={offset => { focusedField.current = offset; onInputFocus(); scrollToFieldRef.current(); }} onInputBlur={onInputBlur} />
                 </View>
               </View>
             </ScrollView>
@@ -166,17 +167,17 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
       <Label muted size={13}>The 7-period moving average smooths closing prices. Support and resistance use the previous 20 completed bars; the pivot uses the previous bar. These references exclude the forming candle and are not forecasts. Candle timestamps are UTC opening times; daily bars use a UTC date anchor.</Label>
       <Label bold>Virtual orders</Label>
       <Label muted size={13}>Orders reserve full collateral at 1:1, with no leverage or spread. Entry and closing each incur a 0.02% simulated fee. Stop-loss and take-profit levels are saved practice targets, not automatic exits. Close positions manually in Portfolio. Prices can move during order review.</Label>
-      <AppButton label="Portfolio and trade history" icon="wallet-outline" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/portfolio'); }} />
+      <AppButton label="Portfolio and trade history" icon="wallet-outline" variant="secondary" onPress={() => { setDetailsOpen(false); openPortfolio(); }} />
       <AppButton label="Full trading disclaimer" icon="information-circle-outline" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/disclaimer'); }} />
     </Sheet>
     <Sheet visible={marketInfo} title="Markets and watchlist" onClose={() => setMarketInfo(false)}>
       <AppInput label="Find a market" value={search} onChangeText={setSearch} placeholder="Try Bitcoin, gold or EUR/USD" />
-      <Row style={{ gap: 8 }}>{(['all', 'watchlist'] as const).map(value => <AppButton key={value} compact label={value === 'all' ? 'All markets' : `Watchlist (${watchlist.length})`} variant={marketList === value ? 'primary' : 'secondary'} onPress={() => changeMarketList(value)} />)}</Row>
-      {markets.filter(item => (marketList !== 'watchlist' || favorites.includes(item.symbol)) && `${item.symbol} ${item.name}`.toLowerCase().includes(search.toLowerCase())).map(item => <View key={item.symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      <Row style={{ gap: 8, flexWrap: 'wrap' }}>{(['all', 'watchlist'] as const).map(value => <AppButton key={value} compact label={value === 'all' ? 'All markets' : `Watchlist (${watchlist.length})`} variant={marketList === value ? 'primary' : 'secondary'} onPress={() => changeMarketList(value)} />)}</Row>
+      {markets.filter(item => (marketList !== 'watchlist' || favorites.includes(item.symbol)) && `${item.symbol} ${item.name}`.toLowerCase().includes(search.trim().toLowerCase())).map(item => <View key={item.symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Select ${item.symbol}`} onPress={() => { selectMarket(item); setMarketInfo(false); }} style={({ pressed }) => ({ flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 16, opacity: pressed ? 0.65 : 1 })}><MarketBadge asset={item} size={32} paired /><View style={{ flex: 1 }}><Label bold>{item.symbol}</Label><Label muted size={12}>{marketVisual(item).label}</Label></View></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={`${favorites.includes(item.symbol) ? 'Remove' : 'Add'} ${item.symbol} ${favorites.includes(item.symbol) ? 'from' : 'to'} watchlist`} accessibilityState={{ selected: favorites.includes(item.symbol) }} onPress={() => toggle('favorites', item.symbol)} style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}><Icon name={favorites.includes(item.symbol) ? 'star' : 'star-outline'} /></Pressable>
       </View>)}
-      {!markets.some(item => (marketList !== 'watchlist' || favorites.includes(item.symbol)) && `${item.symbol} ${item.name}`.toLowerCase().includes(search.toLowerCase())) && <Label muted>No matching markets. Try another name or choose All markets.</Label>}
+      {!markets.some(item => (marketList !== 'watchlist' || favorites.includes(item.symbol)) && `${item.symbol} ${item.name}`.toLowerCase().includes(search.trim().toLowerCase())) && <Label muted>No matching markets. Try another name or choose All markets.</Label>}
     </Sheet>
   </TradeSurface>;
 }

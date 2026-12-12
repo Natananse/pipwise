@@ -33,7 +33,7 @@ function style(value) {
 function fixture({ params = {}, loaded = true, ready = true, favorites = ['EUR/USD', 'BTC/USD'], reducedMotion = true,
   width = 390, height = 844, insets = { top: 30, bottom: 24, left: 7, right: 9 }, storageError = '' } = {}) {
   const market = load('src/lib/market.ts');
-  const marketTypes = load('src/lib/marketTypes.ts');
+  const marketTypes = load('src/lib/marketTypes.ts', { './market': market });
   const navigation = load('src/lib/navigation.ts');
   const tokens = load('src/lib/tradeTheme.ts');
   const { createDemoMarket } = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': marketTypes });
@@ -189,7 +189,7 @@ test('default Trade renders the actual bright surface with one practice label an
   assert.equal(h.node('ScreenSystemBars').props.style, 'dark');
   assert.equal(h.node('TradingChart').props.presentation, 'trade');
   assert.equal(h.nodes('Label').filter(node => text(node).trim() === 'Practice money · Simulated prices').length, 1);
-  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Sell']);
+  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Open portfolio', 'Sell']);
   assert.equal(h.nodes('Sheet').length, 0);
   assert.doesNotMatch(h.text(), /THE TRADING ROOM|Explore Pro|Moving simulated prices|No live market feed|Build your edge|One market\./);
   assert.equal(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'tab').length, 7);
@@ -375,4 +375,16 @@ test('explicit provider mode keeps its existing presentation and does not subscr
   assert.equal(h.node('TradingChart'), undefined);
   assert.equal(h.demoSubscriptions, 0);
   assert.equal(h.node('ScreenSystemBars'), undefined);
+});
+
+test('equity opens the portfolio and the active order side is exposed to assistive technology', () => {
+  const h = fixture();
+  for (const side of ['Buy', 'Sell']) {
+    h.press(side);
+    const buttons = h.nodes('Pressable').filter(n => ['Buy', 'Sell'].includes(n.props.accessibilityLabel));
+    const selected = buttons.filter(n => n.props.accessibilityState.selected);
+    assert.deepEqual(selected.map(n => n.props.accessibilityLabel), [side]);
+  }
+  h.press('Open portfolio');
+  assert.equal(h.calls.at(-1).route, '/portfolio');
 });

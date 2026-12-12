@@ -25,7 +25,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 
-async function exerciseSdk(platform, includeJwtHeader, run) {
+async function exerciseSdk(platform, includeJwtHeader, run, authRequest) {
   const originalFetch = globalThis.fetch;
   const requests = [];
   const storage = new Map();
@@ -34,6 +34,7 @@ async function exerciseSdk(platform, includeJwtHeader, run) {
   globalThis.fetch = async (input, options) => {
     const url = new URL(String(input));
     assert.equal(url.origin, new URL(authUrl).origin);
+    if (authRequest && options?.method === 'POST') return authRequest(url.pathname, JSON.parse(options.body));
     assert.ok([`${new URL(authUrl).pathname}/get-session`, `${new URL(authUrl).pathname}/token`].includes(url.pathname));
     requests.push({ path: url.pathname, headers: new Headers(options?.headers) });
     if (url.pathname.endsWith('/token')) return Response.json({ token: jwt });
@@ -58,7 +59,7 @@ async function exerciseSdk(platform, includeJwtHeader, run) {
         setItemAsync: async (key, value) => { storage.set(key, value); },
         deleteItemAsync: async key => { storage.delete(key); },
       }) },
-      './nativeOAuth': { createNativeOAuthController: () => ({ restore: async () => {}, captureCookies: async () => {} }) },
+      './nativeOAuth': { createNativeOAuthController: () => ({ restore: async () => {}, captureCookies: async () => {}, clear: async () => {} }) },
       'expo-crypto': { randomUUID: webcrypto.randomUUID, getRandomValues: webcrypto.getRandomValues },
       '@neon/auth': sdk,
       '@neon/auth/vanilla/adapters': adapters,
@@ -68,6 +69,45 @@ async function exerciseSdk(platform, includeJwtHeader, run) {
     globalThis.fetch = originalFetch;
   }
 }
+
+test('the installed SDK uses the native sign-in cookie for the first session read and removes it on sign-out', async () => {
+  const calls = [];
+  await exerciseSdk('android', true, async ({ api, requests, storage, storageKey }) => {
+    const session = await api.signIn(user.email, 'example-password');
+    assert.equal(session.user.id, user.id);
+    assert.equal(requests[0].headers.get('Cookie'), '__Secure-neon-auth.session_token=INITIAL_COOKIE_PLACEHOLDER');
+    assert.equal(JSON.parse(storage.get(storageKey)).cookie.value, 'RENEWED_COOKIE_PLACEHOLDER');
+    await api.signOut();
+    assert.equal(storage.has(storageKey), false);
+    assert.equal(await api.getAuthSession({ restoring: true }), null);
+  }, (path, body) => {
+    calls.push(path);
+    if (path.endsWith('/sign-out')) return Response.json({ success: true });
+    assert.equal(body.email, user.email);
+    return Response.json({ user, token: opaqueProof }, { headers: {
+      'set-cookie': '__Secure-neon-auth.session_token=INITIAL_COOKIE_PLACEHOLDER; Max-Age=3600; Secure; HttpOnly',
+    } });
+  });
+  assert.deepEqual(calls, ['/neondb/auth/sign-in/email', '/neondb/auth/sign-out']);
+});
+
+test('installed SDK uses current email OTP endpoints and keeps code and link resets separate', async () => {
+  const calls = [];
+  const password = 'example-password';
+  await exerciseSdk('android', false, async ({ api }) => {
+    await api.requestPasswordReset(user.email);
+    await api.resetPassword(' 123456 ', password, user.email);
+    await api.resetPassword('reset-link-token', password);
+  }, (path, body) => {
+    calls.push({ path, body });
+    return Response.json({ success: true, status: true });
+  });
+  assert.deepEqual(calls, [
+    { path: '/neondb/auth/email-otp/request-password-reset', body: { email: user.email } },
+    { path: '/neondb/auth/email-otp/reset-password', body: { email: user.email, otp: '123456', password } },
+    { path: '/neondb/auth/reset-password', body: { token: 'reset-link-token', newPassword: password } },
+  ]);
+});
 
 test('installed SDK JWT substitution preserves opaque backend proof and native cookie renewal', async () => {
   for (const platform of ['web', 'android']) {

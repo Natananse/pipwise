@@ -131,7 +131,13 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   const top = 16;
   const bottom = height - 32;
   const markerY = Math.max(top + 12, Math.min(bottom - 12, snapshot.active ? snapshot.cursorY : snapshot.lastY));
-  const time = (value: number) => Number.isFinite(value) ? new Date(value).toISOString().slice(frame === '1D' ? 5 : 11, frame === '1D' ? 10 : 16) : '—';
+  const time = (value: number) => {
+    if (!Number.isFinite(value)) return '—';
+    const utc = new Date(value).toISOString();
+    if (frame === '1D' || snapshot.endTime - snapshot.startTime >= 2 * 86400000) return utc.slice(5, 10);
+    if (snapshot.endTime - snapshot.startTime >= 86400000) return utc.slice(8, 16).replace('T', ' ');
+    return utc.slice(11, 16);
+  };
   return <>
     {snapshot.latest && <G clipPath={`url(#${clipId})`}>{levels.filter(level => !level.label.startsWith('Prior') && level.price >= snapshot.low && level.price <= snapshot.high).map(level => <SvgText key={level.label} x={7} y={Math.max(top + 8, top + (snapshot.high - level.price) / Math.max(Number.EPSILON, snapshot.high - snapshot.low) * (bottom - top) - 4)} fill={level.color} fontSize={8} fontFamily={fonts.medium}>{level.label.split(' · ')[0].toUpperCase()}</SvgText>)}</G>}
     {[0, 0.25, 0.5, 0.75, 1].map(fraction => <SvgText key={fraction} x={plotW + 8} y={top + fraction * (bottom - top) + 3} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium}>{(snapshot.high - fraction * (snapshot.high - snapshot.low)).toFixed(precision)}</SvgText>)}
@@ -164,10 +170,13 @@ export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, 
   });
   const candle = reading?.candle;
   if (inspectionOnly && !reading?.active) return null;
+  const direction = candle ? Math.sign(candle.close - candle.open) : 0;
+  const arrow = direction > 0 ? '↗ ' : direction < 0 ? '↘ ' : '→ ';
+  const closeColor = direction > 0 ? up : direction < 0 ? down : muted;
   return <View pointerEvents={inspectionOnly ? 'none' : undefined} style={inspectionOnly ? { position: 'absolute', left: 8, right: 8, bottom: 32, zIndex: 2, padding: 8, borderRadius: 12, backgroundColor: '#FFFFFFF2', gap: 4 } : { gap: 4 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 4, minHeight: 20 }}>
       {(['open', 'high', 'low', 'close'] as const).map((key, index) => <View key={key} style={{ flex: 1, flexBasis: plotW < 220 ? '44%' : '20%', flexDirection: 'row', gap: 4, alignItems: 'center' }}>
-        <Label size={inspectionOnly ? 11 : 9} color={muted}>{['O', 'H', 'L', 'C'][index]}</Label><Label size={inspectionOnly ? 11 : 9} color={key === 'close' && candle ? candle.close >= candle.open ? up : down : muted}>{candle ? `${key === 'close' ? candle.close >= candle.open ? '↗ ' : '↘ ' : ''}${candle[key].toFixed(precision)}` : '—'}</Label>
+        <Label size={inspectionOnly ? 11 : 9} color={muted}>{['O', 'H', 'L', 'C'][index]}</Label><Label size={inspectionOnly ? 11 : 9} color={key === 'close' ? closeColor : muted}>{candle ? `${key === 'close' ? arrow : ''}${candle[key].toFixed(precision)}` : '—'}</Label>
       </View>)}
     </View>
     {candle && <Label size={inspectionOnly ? 11 : 9} color={axisColor}>{reading?.active ? 'Selected bar' : 'Latest visible bar'} · {frame === '1D' ? `${new Date(candle.time).toISOString().slice(0, 10)} · UTC date anchor` : `${new Date(candle.time).toISOString().slice(0, 16).replace('T', ' ')} UTC · open time`}</Label>}

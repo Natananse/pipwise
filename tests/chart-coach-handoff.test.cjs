@@ -12,7 +12,7 @@ function load(file, imports = {}, globals = {}) {
     require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; } });
   return module.exports;
 }
-const types = load('src/lib/marketTypes.ts');
+const types = load('src/lib/marketTypes.ts', { './market': load('src/lib/market.ts') });
 const review = load('src/lib/chartReview.ts', { './marketTypes': types });
 const handoff = load('src/lib/chartCoachHandoff.ts', { './chartReview': review });
 const now = Date.now();
@@ -21,7 +21,7 @@ const input = { symbol: 'EUR/USD', timeframe: '1h', strategy: 'SMC', context: 'U
 
 test('manual file prompt includes the local study and only its last sixty completed candles', () => {
   const report = review.reviewCandles(bars, input, 'private-filename@example.test.csv', now);
-  const forming = { time: now, open: 900, high: 999, low: 800, close: 950 };
+  const forming = { time: now - 1, open: 900, high: 999, low: 800, close: 950 };
   const prompt = handoff.buildChartCoachHandoff({ input, report, candles: [...bars, forming], simulated: true });
   assert.match(prompt, /100 completed candles/);
   assert.match(prompt, /60 of 100 studied candles; not the full file/);
@@ -82,7 +82,13 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
     '../lib/chartCoachHandoff': handoff,
     '../lib/chartReview': review,
     '../lib/chartUploads': { pickChartUpload: async () => ({ name: 'private-photo.png', base64: 'PRIVATE_IMAGE_BYTES', uri: 'data:image/png;base64,PRIVATE_IMAGE_BYTES', size: 100, mimeType: 'image/png' }) },
-    '../lib/demoMarket': { demoMarket: { getSeries: () => ({ candles: bars }) } },
+    '../lib/demoMarket': { demoMarket: { getSeries: (symbol, timeframe) => {
+      const span = types.timeframeMilliseconds[timeframe];
+      // The snapshot predates a boundary that the device clock has passed.
+      const receivedAt = now - 2 * span;
+      const history = bars.map((bar, i) => ({ ...bar, time: receivedAt - (bars.length - i) * span }));
+      return { receivedAt, candles: [...history, { ...bars[0], time: receivedAt, high: 999 }] };
+    } } },
     '../lib/market': { assets: [{ symbol: 'EUR/USD' }] },
     '../lib/marketTypes': types,
     '../lib/session': { useSession: () => ({ plan: 'free', session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
@@ -108,6 +114,12 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
       const button = visit(tree, node => node.type === 'AppButton' && node.props.label === label);
       assert.ok(button, `Missing button ${label}`); assert.ok(!button.props.disabled);
       button.props.onPress(); await new Promise(resolve => setImmediate(resolve)); render();
+    },
+    chart: () => visit(tree, node => node.type === 'TradingChart'),
+    select(label) {
+      const chip = visit(tree, node => node.type === 'Chip' && node.props.label === label);
+      assert.ok(chip);
+      chip.props.onPress(); render();
     },
     prompt: () => visit(tree, node => node.type === 'Text' && node.props.accessibilityLabel === 'ChatGPT study prompt'),
     consent() {
@@ -141,4 +153,19 @@ test('a configured owner-funded OpenAI review is accessible to verified free acc
   app.consent();
   await app.press('Request connected photo review');
   assert.deepEqual(app.calls, [{ connectedReview: { account: 'verified-free-account', provider: 'openai' } }]);
+});
+
+test('a simulated study follows timeframe selection and never promotes the paused forming bar', async () => {
+  const app = screen();
+  await app.press('Try a simulated example');
+  for (const frame of types.marketTimeframes) {
+    app.select(frame);
+    await app.press('Analyze candle file · free');
+    const { timeframe, candles, onTimeframeChange } = app.chart().props.external;
+    assert.equal(timeframe, frame);
+    assert.equal(candles.length, 100);
+    assert.equal(candles[1].time - candles[0].time, types.timeframeMilliseconds[frame]);
+    assert.equal(candles.at(-1).high, 101);
+    assert.equal(onTimeframeChange, undefined, 'an existing report cannot relabel its bars');
+  }
 });

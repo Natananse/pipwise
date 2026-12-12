@@ -7,7 +7,7 @@ import { useFonts } from 'expo-font';
 import { Slot, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { LaunchSplash } from '../components/LaunchSplash';
 import { WelcomeArtwork } from '../components/WelcomeArtwork';
@@ -24,7 +24,7 @@ import { OrientationCoordinator, OrientationScope, PortraitRouteGuard, PortraitS
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function Guard({ fontsReady }: { fontsReady: boolean }) {
-  const { ready, initializationError, retryInitialization, session, demo, onboarded, onboardingPreviewActive, passwordRecovery } = useSession();
+  const { ready, initializationError, retryInitialization, canContinueOffline, continueOffline, session, demo, onboarded, onboardingPreviewActive, passwordRecovery } = useSession();
   const { loaded, language, preferences, onboardingVersion, initializationError: workspaceError, retryInitialization: retryWorkspace } = useWorkspace();
   const { ready: demoPricesReady, initializationError: demoPricesError, retryInitialization: retryDemoPrices } = useDemoMarketStatus();
   const [splashFinished, setSplashFinished] = useState(false);
@@ -32,7 +32,9 @@ function Guard({ fontsReady }: { fontsReady: boolean }) {
   const finishSplash = useCallback(() => setSplashFinished(true), []);
   const top = useSegments()[0] as string | undefined;
   const router = useRouter();
-  const error = initializationError || workspaceError || demoPricesError;
+  const finishingAuth = top === 'auth-callback' || top === 'reset-password';
+  const error = workspaceError || demoPricesError || (finishingAuth && canContinueOffline ? '' : initializationError);
+  const offerDemo = canContinueOffline && loaded && demoPricesReady && !workspaceError && !demoPricesError;
   const hasCurrentSetup = onboardingVersion >= CURRENT_ONBOARDING_VERSION;
   const resourcesReady = fontsReady && ready && loaded && demoPricesReady && !error;
   const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), authenticated: !!session || demo, top, passwordRecovery }) : null;
@@ -50,11 +52,17 @@ function Guard({ fontsReady }: { fontsReady: boolean }) {
     <OrientationScope startupCovered={covered} setupComplete={onboarded && hasCurrentSetup && hasCompleteOnboardingAnswers(preferences)} onboardingPreviewActive={onboardingPreviewActive} />
     <View style={{ flex: 1 }} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}><PortraitRouteGuard required={top === 'onboarding'}><Slot /></PortraitRouteGuard></View>
     {covered && <View style={StyleSheet.absoluteFill}><ThemeSurface tone="dark" systemBars><PortraitStartupGate>
-      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#0C100F', padding: 24, justifyContent: 'center', gap: 24 }}>
-        <WelcomeArtwork compact reducedMotion />
-        <Label bold size={24} style={{ textAlign: 'center' }}>Let’s get you back in.</Label>
-        <View accessibilityRole="alert"><Label muted style={{ textAlign: 'center' }}>{error} Your saved data has not been cleared.</Label></View>
-        <AppButton label="Try again" onPress={() => { retryInitialization(); retryWorkspace(); retryDemoPrices(); }} />
+      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#0C100F' }}>
+        <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'center', gap: 20 }}>
+          <WelcomeArtwork compact reducedMotion />
+          <Label bold size={24} style={{ textAlign: 'center' }}>Let’s get you back in.</Label>
+          <View accessibilityRole="alert"><Label muted style={{ textAlign: 'center' }}>{error} Your saved data has not been cleared.</Label></View>
+          <AppButton label="Try again" onPress={() => { retryInitialization(); retryWorkspace(); retryDemoPrices(); }} />
+          {offerDemo && <>
+            <AppButton label="Practice offline" variant="secondary" onPress={continueOffline} />
+            <Label muted size={12} style={{ textAlign: 'center' }}>Use this device’s demo trades and lessons. We’ll retry sign-in the next time you open the app.</Label>
+          </>}
+        </ScrollView>
       </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#0C100F' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
     </PortraitStartupGate></ThemeSurface></View>}
   </View>;

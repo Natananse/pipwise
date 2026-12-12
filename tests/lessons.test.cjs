@@ -8,7 +8,7 @@ const moduleOutput = { exports: {} };
 vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/lessons.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText, { module: moduleOutput, exports: moduleOutput.exports });
-const { lessons, lessonChapters } = moduleOutput.exports;
+const { lessons, lessonChapters, startQuiz } = moduleOutput.exports;
 
 test('the advertised challenge has exactly 83 distinct lessons and preserves earlier saved IDs', () => {
   assert.equal(lessons.length, 83);
@@ -68,4 +68,54 @@ test('every lesson contains a substantive explanation, practice prompt, and a us
   }
   assert.equal(explanations.size, lessons.length, 'Lessons must not reuse the same explanation as filler');
   assert.ok(new Set(lessons.map(lesson => lesson.correct)).size > 1, 'Correct answers should not always occupy one position');
+});
+
+test('the question bank avoids cycling answer keys and shuffling preserves every correct choice', () => {
+  const keys = lessons.map(lesson => lesson.correct);
+  for (let period = 1; period <= 9; period++) {
+    assert.ok(keys.some((key, i) => i >= period && key !== keys[i - period]), `Repeated period ${period}`);
+  }
+  for (const lesson of lessons) {
+    const original = Array.from(lesson.answers);
+    const permutations = new Set();
+    for (const first of [0, 0.4, 0.8]) for (const second of [0, 0.8]) {
+      const draws = [first, second];
+      const quiz = startQuiz(lesson, () => draws.shift());
+      permutations.add(quiz.order.join(''));
+      assert.deepEqual(Array.from(quiz.order).sort(), [0, 1, 2]);
+      assert.equal(quiz.lesson, lesson);
+      assert.deepEqual(Array.from(lesson.answers), original, 'opening a quiz must not mutate the bank');
+    }
+    assert.equal(permutations.size, 6, lesson.id);
+  }
+});
+
+test('worked examples grade price moves, candles, indicators, risk, fees and account results correctly', () => {
+  const expected = {
+    forex: '1.08 US dollars', 'base-quote': 'The US dollar', 'bid-ask': '1.09', spreads: '$0.05', pips: '5 pips',
+    'long-short': '$79.50', notional: '$1,000', 'contract-size': '500 euros',
+    candles: '100 and 103', timeframes: '105', 'candle-body': '3 points', 'candle-wicks': '5 points',
+    gaps: '101 to 104', 'swing-points': '101, 105, 103', trend: 'An uptrend',
+    'moving-averages': '102', 'sma-ema': '102', rsi: '50 points', macd: '1 point', atr: '8 points',
+    risk: '$100', 'risk-budget': '$90', 'position-size': 'A $4 gain', 'stop-targets': 'Stop at $79, target at $82',
+    'risk-reward': '2 to 1', leverage: '$2,000', slippage: '$0.05 worse for the buyer', drawdown: '10%',
+    'sizing-plan': '$2,000.40', 'order-fees': 'A $0.40 loss', 'reserved-capital': '$8,999.80',
+    'realized-pnl': '$49.19', 'unrealized-pnl': '$10,004.80', 'closing-shorts': 'A $10 gain',
+    'win-rate': '50%', 'average-payoff': '$20', 'profit-factor': '2.0', expectancy: '$3.00',
+  };
+  for (const [id, answer] of Object.entries(expected)) {
+    const lesson = lessons.find(item => item.id === id);
+    assert.equal(lesson.answers[lesson.correct], answer, id);
+  }
+});
+
+test('simulator explanations distinguish moving marks from legacy quotes and automatic execution', () => {
+  const explain = id => lessons.find(lesson => lesson.id === id).content[0];
+  assert.doesNotMatch(JSON.stringify(lessons), /fixed[- ](?:sample|quote)|quotes remain fixed|lacks a finite denominator/i);
+  assert.match(explain('mark-price'), /moving simulated quote/i);
+  assert.match(explain('virtual-orders'), /simulated quote at confirmation/i);
+  assert.match(explain('manual-targets'), /manual exit/i);
+  assert.match(explain('risk'), /both fees.*equity before the order/i);
+  assert.match(explain('order-fees'), /0\.02%.*entry.*0\.02%.*exit/);
+  assert.match(explain('profit-factor'), /denominator is zero/i);
 });

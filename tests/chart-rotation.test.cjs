@@ -108,7 +108,7 @@ function chartFixture() {
   const colors = { text: '#202622', sheetText: '#202622', primary: '#202622', border: '#ddd', sub: '#62695F', raised: '#eee', onPrimary: '#fff', up: '#18754D', down: '#B33F48' };
   const { TradingChart } = load('src/components/TradingChart.tsx', {
     '@expo/vector-icons': { Ionicons: 'Icon' }, react, 'react-native': { View: 'View', Pressable: 'Pressable' }, 'expo-router': { useIsFocused: () => true },
-    '../lib/market': { marketData: {} }, '../lib/theme': { useTheme: () => ({ colors }) }, '../lib/tradeTheme': load('src/lib/tradeTheme.ts'),
+    '../lib/market': { ...load('src/lib/market.ts'), marketData: {} }, '../lib/theme': { useTheme: () => ({ colors }) }, '../lib/tradeTheme': load('src/lib/tradeTheme.ts'),
     '../lib/useReducedMotion': { useReducedMotion: () => true }, './ContentState': { ContentState: 'ContentState' },
     './InteractiveChartPlot': { InteractiveChartPlot: 'InteractiveChartPlot', ChartReadout: 'ChartReadout' },
     './useChartController': { useChartController: props => { calls.push(['controller', props]); return controller; } },

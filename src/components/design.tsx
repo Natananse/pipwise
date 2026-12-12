@@ -27,7 +27,7 @@ export function Brand({ large = false }: { large?: boolean }) {
 export function AppButton({ label, onPress, variant = 'primary', icon, disabled, busy, compact = false }: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; busy?: boolean; compact?: boolean }) {
   const { colors } = useTheme();
   const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.down : colors.text;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ minHeight: compact ? 44 : 56, paddingHorizontal: compact ? 16 : 24, paddingVertical: 8, borderRadius: 100, backgroundColor: variant === 'primary' ? colors.primary : variant === 'ghost' ? colors.transparent : colors.raised, borderWidth: variant === 'secondary' || variant === 'danger' ? 1 : 0, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.4 : pressed ? 0.65 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>{busy ? <ActivityIndicator color={fg} /> : <>{icon && <Icon name={icon} color={fg} size={18} />}<Label bold color={fg}>{label}</Label></>}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ minHeight: compact ? 44 : 56, paddingHorizontal: compact ? 16 : 24, paddingVertical: 8, borderRadius: 100, backgroundColor: variant === 'primary' ? colors.primary : variant === 'ghost' ? colors.transparent : colors.raised, borderWidth: variant === 'secondary' || variant === 'danger' ? 1 : 0, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.4 : pressed ? 0.65 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>{busy ? <ActivityIndicator color={fg} /> : <>{icon && <Icon name={icon} color={fg} size={18} />}<Label bold color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Label></>}</Pressable>;
 }
 export function IconButton({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   const { colors } = useTheme();
@@ -64,11 +64,11 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
   const { colors } = useTheme();
   return <View accessibilityRole="alert" style={{ padding: 16, gap: 8 }}><Label color={colors.down}>{message}</Label>{retry && <AppButton label="Try again" onPress={retry} variant="secondary" />}</View>;
 }
-type SheetProps = { visible: boolean; onClose: () => void; title: string; children: React.ReactNode };
-export function Sheet({ visible, onClose, title, children }: SheetProps) {
+type SheetProps = { visible: boolean; onClose: () => void; title: string; children: React.ReactNode; scrollKey?: string };
+export function Sheet({ visible, onClose, title, children, scrollKey }: SheetProps) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
-  const content = <ThemeSurface tone="light">{visible && <ModalSystemBars centered={width > 700} />}<SheetContent colors={colors} onClose={onClose} title={title}>{children}</SheetContent></ThemeSurface>;
+  const content = <ThemeSurface tone="light">{visible && <ModalSystemBars centered={width > 700} />}<SheetContent key={scrollKey} colors={colors} onClose={onClose} title={title}>{children}</SheetContent></ThemeSurface>;
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']} animationType="fade" onRequestClose={onClose}>
     {Platform.OS === 'web' ? content : <SafeAreaProvider>{content}</SafeAreaProvider>}
   </Modal>;

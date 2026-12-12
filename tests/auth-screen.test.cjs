@@ -35,7 +35,7 @@ const { AccountAccessError, AccountVerificationError } = load('src/lib/neonAuth.
   './accountProfile': profile,
 });
 
-function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, deliveryFailure = false } = {}) {
+function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, deliveryFailure = false, loginOffline = false } = {}) {
   const slots = [];
   let index = 0;
   let tree;
@@ -58,7 +58,7 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   const { default: Auth } = load('src/app/auth.tsx', {
     react,
     'react-native': { ...native, Platform: { OS: platform } },
-    'expo-router': { router: { push: () => { throw new Error('Unexpected navigation'); } } },
+    'expo-router': { router: { push: ({ pathname, params }) => calls.push({ action: 'navigate', pathname, email: params.email }) } },
     '../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../components/AppLogo': { AppLogo: 'AppLogo' },
@@ -84,8 +84,10 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
       async signIn(email, password) {
         calls.push({ action: 'signIn', email, password });
         if (!verified) throw new AccountAccessError({ code: failureCode, message: failureCode === 'EMAIL_NOT_VERIFIED' ? 'Email is not verified' : 'Invalid email or password' });
+        if (loginOffline) throw new Error('Offline');
         return { user: { id: 'returning-user', email } };
       },
+      async requestPasswordReset(email) { calls.push({ action: 'requestPasswordReset', email }); },
       async verifyEmail(email, otp) { calls.push({ action: 'verifyEmail', email, otp }); verified = true; },
       async resendVerification(email) { calls.push({ action: 'resendVerification', email }); },
       async signUp(email, password, name) { calls.push({ action: 'signUp', email, password, name }); if (deliveryFailure) throw new AccountVerificationError(); return null; },
@@ -115,6 +117,39 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
     text: () => JSON.stringify(tree),
   };
 }
+
+test('password recovery resumes an existing code after a restart without issuing a replacement', async () => {
+  const email = 'member@example.test';
+  const first = screen();
+  first.enter('Email address', ` ${email} `);
+  first.enter('Password', 'stale-password');
+  await first.press('Forgot password?');
+  await first.press('Reset password');
+  const destination = { action: 'navigate', pathname: '/reset-password', email };
+  assert.deepEqual(first.calls, [{ action: 'requestPasswordReset', email }, destination]);
+  assert.equal(first.find('Password').props.value, '');
+  const restarted = screen();
+  restarted.enter('Email address', email);
+  await restarted.press('Forgot password?');
+  await restarted.press('I have a recovery code');
+  assert.deepEqual(restarted.calls, [destination]);
+});
+
+test('network failure after successful verification leaves sign-in editable and removes the consumed code', async () => {
+  const fixture = screen({ loginOffline: true });
+  fixture.tab('Create account');
+  fixture.enter('Full name', 'New member');
+  fixture.details('ET');
+  fixture.enter('Email address', 'member@example.test');
+  fixture.enter('Password', 'example-password');
+  await fixture.press('Create account');
+  fixture.enter('Email confirmation code', '123456');
+  await fixture.press('Verify email');
+  assert.equal(fixture.find('Email confirmation code'), undefined);
+  assert.equal(fixture.find('Password').props.editable, true);
+  assert.equal(fixture.find('Sign in', 'button').props.disabled, false);
+  assert.match(fixture.text(), /Offline/);
+});
 
 test('a returning unverified user can resume email confirmation from a fresh sign-in screen', async () => {
   const fixture = screen();

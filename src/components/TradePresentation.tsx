@@ -12,9 +12,12 @@ export function TradeSurface({ children, style, onTouchStart }: { children: Reac
   return <View onTouchStart={onTouchStart} style={[styles.screen, style]}><ScreenSystemBars style="dark" backgroundColor={c.bg} immersive />{children}</View>;
 }
 
-export function TradeTopBar({ equity, onInfo, topInset }: { equity: string; onInfo: () => void; topInset: number }) {
+export function TradeTopBar({ equity, onInfo, onPortfolio, topInset }: { equity: string; onInfo: () => void; onPortfolio: () => void; topInset: number }) {
   return <View style={[styles.topBar, { paddingTop: topInset + s.xs }]}>
-    <View style={{ flex: 1, gap: 2 }}><Text style={styles.caption}>Virtual equity</Text><Text accessibilityLabel={`Virtual equity ${equity}`} style={styles.equity}>{equity}</Text></View>
+    <Pressable accessibilityRole="button" accessibilityLabel="Open portfolio" accessibilityValue={{ text: equity }} onPress={onPortfolio} style={{ flex: 1, minHeight: 44, gap: 2 }}>
+      <Text style={styles.caption}>Virtual equity  ›</Text>
+      <Text accessibilityLabel={`Virtual equity ${equity}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={styles.equity}>{equity}</Text>
+    </Pressable>
     <Pressable accessibilityRole="button" accessibilityLabel="About this practice" onPress={onInfo} style={({ pressed }) => [styles.infoButton, { opacity: pressed ? 0.6 : 1 }]}><Ionicons name="information" size={22} color={c.text} /></Pressable>
   </View>;
 }
@@ -77,10 +80,10 @@ export function TradeFooter({ children, bottomSpace, leftInset, rightInset }: { 
   return <View style={[styles.footer, { paddingBottom: bottomSpace + s.xs, left: leftInset, right: rightInset }]}><View style={styles.actions}>{children}</View></View>;
 }
 
-export function TradeActionButton({ direction, onPress }: { direction: 'buy' | 'sell'; onPress: () => void }) {
+export function TradeActionButton({ direction, selected, onPress }: { selected: boolean; direction: 'buy' | 'sell'; onPress: () => void }) {
   const reducedMotion = useReducedMotion();
   const buy = direction === 'buy';
-  return <Pressable accessibilityRole="button" accessibilityLabel={buy ? 'Buy' : 'Sell'} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: buy ? c.primary : c.sell, opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.98 : 1 }] }]}><Text style={styles.actionText}>{buy ? 'Buy' : 'Sell'}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={buy ? 'Buy' : 'Sell'} accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: selected ? (buy ? c.primary : c.negativeTint) : c.sell, borderColor: selected ? (buy ? c.up : c.down) : c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.98 : 1 }] }]}><Text style={[styles.actionText, selected && !buy && { color: c.down }]}>{buy ? 'Buy' : 'Sell'}</Text></Pressable>;
 }
 
 export function TradeSkeleton() {

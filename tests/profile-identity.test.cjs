@@ -75,6 +75,7 @@ function profileHarness() {
   const requests = [];
   const deadlines = [];
   const detailWrites = [];
+  const routes = [];
   let details = { countryCode: 'ET', phoneNumber: '+251912345678' };
   let loadDetails = async () => details;
   let saveDetails = async value => value;
@@ -107,7 +108,7 @@ function profileHarness() {
   const api = load('src/app/(tabs)/profile.tsx', {
     react,
     'expo-status-bar': { StatusBar: 'StatusBar' },
-    'expo-router': { router: { push() {} } },
+    'expo-router': { router: { push: route => routes.push(route) } },
     'react-native': { Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width: 390, height: 844 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
     'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' },
@@ -140,7 +141,7 @@ function profileHarness() {
     return { ...value, props: { ...value.props, children: expand(value.props.children) } };
   }
   const render = () => { cursor = 0; return expand(api.default()); };
-  return { render, requests, writes, deadlines, detailWrites, setLoadDetails: next => { loadDetails = next; }, setSaveDetails: next => { saveDetails = next; }, setDetails: next => { details = next; }, setSave: next => { save = next; }, setSession: next => { session = next; } };
+  return { render, workspace, routes, requests, writes, deadlines, detailWrites, setLoadDetails: next => { loadDetails = next; }, setSaveDetails: next => { saveDetails = next; }, setDetails: next => { details = next; }, setSave: next => { save = next; }, setSession: next => { session = next; } };
 }
 function find(tree, predicate) {
   if (Array.isArray(tree)) { for (const child of tree) { const result = find(child, predicate); if (result) return result; } return null; }
@@ -301,4 +302,16 @@ test('a delayed contact response from a previous account cannot expose its phone
   const tree = h.render();
   assert.match(texts(tree), /United States/);
   assert.doesNotMatch(texts(tree), /\+251912345678/);
+});
+
+test('profile closed and winning trade links request the matching portfolio view', () => {
+  const h = profileHarness();
+  h.workspace.wallet.history = [{ id: '1', direction: 'buy', quantity: 10, symbol: 'EUR/USD', pnl: 2 }];
+  const press = label => find(h.render(), n => n.props.accessibilityLabel === label).props.onPress();
+  press('Closed trades');
+  press('View EUR/USD buy trade');
+  press('View portfolio and performance');
+  press('Winning trades 1');
+  assert.deepEqual(h.routes.map(r => r.params.view), ['history', 'history', 'winners']);
+  assert.ok(h.routes.every(r => r.pathname === '/portfolio'));
 });

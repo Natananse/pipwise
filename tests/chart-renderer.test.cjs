@@ -267,3 +267,14 @@ test('empty input clears OHLC and cancels old delayed text; unmount removes pend
   assert.equal(h.timers, 0);
   assert.equal(h.publications, before);
 });
+
+test('a flat close is neutral and multi-day intraday axes distinguish successive dates', () => {
+  const h = fixture({ frame: '4h', length: 13, viewport: { start: 0, count: 13 } });
+  h.setCandles(candles(13).map((bar, i) => ({
+    ...bar, time: Date.UTC(2026, 10, 1, i * 4), open: bar.close,
+  })));
+  h.advance(90);
+  assert.deepEqual(walk(h.axes.tree, node => node.type === 'Text' && node.props.y === 292).map(text), ['11-01', '11-02', '11-03']);
+  assert.match(text(h.readout.tree), /→ 212\.00/);
+  assert.doesNotMatch(text(h.readout.tree), /↗|↘/);
+});

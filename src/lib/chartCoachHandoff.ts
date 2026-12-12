@@ -1,5 +1,5 @@
 import type { Candle } from './market';
-import { validateReviewInput, type FileReview, type ReviewInput } from './chartReview';
+import { studyCandles, validateReviewInput, type FileReview, type ReviewInput } from './chartReview';
 
 /** Text only. Images, file names, account details and credentials never enter it. */
 export function buildChartCoachHandoff({ input: supplied, report, candles = [], simulated = false, photo = false }: {
@@ -26,7 +26,7 @@ export function buildChartCoachHandoff({ input: supplied, report, candles = [], 
       'Reference levels:', ...report.levels.map(level => `${level.label}: ${level.price}`),
       'Conditional study scenarios:', ...report.scenarios,
       'Study limitations:', ...report.limitations);
-    const excerpt = candles.filter(candle => candle.time < report.lastClosedAt).slice(-60);
+    const excerpt = studyCandles(candles, input.timeframe, report).slice(-60);
     if (excerpt.length) lines.push('', `Recent completed OHLC excerpt (${excerpt.length} of ${report.candlesUsed} studied candles; not the full file):`,
       'time,open,high,low,close', ...excerpt.map(candle => `${new Date(candle.time).toISOString()},${candle.open},${candle.high},${candle.low},${candle.close}`));
   }

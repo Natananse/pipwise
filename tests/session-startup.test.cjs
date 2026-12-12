@@ -27,6 +27,7 @@ function harness({ authRead = async () => null, saved = { demo: '1', disclaimer:
   let cursor = 0;
   let pendingEffects = [];
   let tree;
+  let appState;
   let read = authRead;
   const same = (a, b) => a && b && a.length === b.length && a.every((value, index) => value === b[index]);
   const react = {
@@ -65,7 +66,7 @@ function harness({ authRead = async () => null, saved = { demo: '1', disclaimer:
       setItem: async (...args) => { storageWrites.push(['set', ...args]); },
       removeItem: async (...args) => { storageWrites.push(['remove', ...args]); },
     },
-    'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: (_, callback) => { appState = callback; return { remove() {} }; } } },
     'react-native-purchases': purchases,
     './neonAuth': {
       authConfigured: true, getAuthSession: () => read(), signOut: async () => {},
@@ -95,12 +96,56 @@ function harness({ authRead = async () => null, saved = { demo: '1', disclaimer:
     storageWrites, cleanupCalls,
     value: () => tree.props.value,
     setAuthRead: next => { read = next; },
+    foreground: () => appState('active'),
     emitSession: session => { listeners.forEach(listener => listener(session)); },
     retry: () => { tree.props.value.retryInitialization(); render(); },
     async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
     unmount: () => { slots.forEach(slot => slot.cleanup?.()); },
   };
 }
+
+test('offline practice is a local, free fallback that preserves credentials and never restores an account on foreground', async () => {
+  const h = harness({ saved: { onboarded: '1' }, authRead: async () => { throw new Error('Offline'); } });
+  await h.flush();
+  assert.equal(h.value().canContinueOffline, true);
+  h.value().continueOffline();
+  await h.flush();
+  assert.equal(h.value().initializationError, '');
+  assert.equal(h.value().demo, true);
+  assert.equal(h.value().plan, 'free');
+  const signedIn = { user: { id: 'verified-user' } };
+  h.setAuthRead(async () => signedIn);
+  h.foreground();
+  await h.flush();
+  assert.equal(h.value().session, null);
+  await assert.rejects(h.value().preparePurchases(), /Sign in before/);
+  assert.deepEqual(h.storageWrites, []);
+  h.emitSession(signedIn);
+  await h.flush();
+  assert.equal(h.value().demo, false);
+  assert.equal(h.value().session, signedIn);
+  h.unmount();
+});
+
+test('a local setup failure cannot be bypassed via the offline practice fallback', async () => {
+  const h = harness({ saved: null, authRead: async () => { throw new Error('Offline'); } });
+  await h.flush();
+  assert.equal(h.value().canContinueOffline, false);
+  h.value().continueOffline();
+  await h.flush();
+  assert.equal(h.value().demo, false);
+  assert.match(h.value().initializationError, /saved setup/);
+  h.unmount();
+});
+
+test('a restored account takes priority over a stale saved demo flag', async () => {
+  const h = harness({ authRead: async () => ({ user: { id: 'returning-user' } }) });
+  await h.flush();
+  assert.equal(h.value().session.user.id, 'returning-user');
+  assert.equal(h.value().demo, false);
+  assert.equal(h.value().canContinueOffline, false);
+  h.unmount();
+});
 
 test('missing native secure storage reaches the startup UI with reinstall guidance while saved setup remains intact', async () => {
   const missing = new SecureStorageUnavailableError();

@@ -43,6 +43,7 @@ export default function ResetPassword() {
     submitting.current = true; setBusy(true);
     try {
       await withStartupTimeout(requestPasswordReset(email.trim()), 'The request took too long. Check your connection and try again.');
+      setCode('');
       setNotice('If an account exists, a new recovery code has been requested. Check your inbox and spam folder.');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'The recovery code could not be requested. Please try again.'); }
     finally { submitting.current = false; setBusy(false); }
@@ -50,7 +51,7 @@ export default function ResetPassword() {
   return <AuthFlowScreen title={saved ? 'Password updated' : 'Choose a new password'} detail={saved ? 'Your account is ready. Use your new password the next time you sign in.' : token ? 'Create a password you have not used for this account before.' : 'If an account exists, check its email for a recovery code. Enter the code and choose your new password.'} icon="key-outline">
     {saved ? <><Label color="#4B6334">Your new password has been saved.</Label><AppButton label="Back to sign in" onPress={leave} /></> : <>
       {!token && <>
-        <AppInput label="Account email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" editable={!busy} />
+        <AppInput label="Account email" value={email} onChangeText={value => { setEmail(value); setCode(''); setNotice(''); setError(''); }} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" editable={!busy} />
         <AppInput label="Recovery code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} autoComplete="one-time-code" keyboardType="number-pad" editable={!busy} />
       </>}
       <AppInput label="New password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="new-password" editable={!busy} />

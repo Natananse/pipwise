@@ -14,7 +14,7 @@ function load(file, imports = {}) {
   }, { filename: file });
   return module.exports;
 }
-const types = load('src/lib/marketTypes.ts');
+const types = load('src/lib/marketTypes.ts', { './market': load('src/lib/market.ts') });
 const { analyzeMarket } = load('src/lib/marketAnalysis.ts', { './marketTypes': types });
 const now = Date.parse('2026-11-05T12:00:00Z');
 const hour = 3600000;
@@ -237,4 +237,46 @@ test('news retains only recent relevant attributed articles and cannot flip tech
   assert.equal(analyzeMarket(input, { now, news: { ...news, symbol: 'BTC/USD' } }).newsContext.articles.length, 0);
   assert.equal(analyzeMarket(input, { now, news: { ...news, receivedAt: now + 1 } }).newsContext.articles.length, 0);
   assert.match(analyzeMarket(input, { now }).newsContext.summary, /Missing coverage is not neutral/);
+});
+
+test('mixed returns, price gaps and retracements match independent 45-digit decimal reference calculations', () => {
+  const input = series(Array.from({ length: 70 }, (_, i) => 100 + ((i * 17) % 23 - 11) / 4 + (i % 5) / 10));
+  const { indicators } = analyzeMarket(input, { now });
+  // SMA seeds, EMA weights 2/(n+1), Wilder weights 1/n. The first TR is H-L.
+  const expected = {
+    ema20: 99.85701616292487, ema50: 100.09482031918859, rsi14: 45.95292647467427,
+    macd: -0.2921969475881054, macdSignal: -0.09491843328179861,
+    macdHistogram: -0.1972785143063068, atr14: 3.1323542799759886,
+  };
+  for (const key in expected) near(indicators[key], expected[key], 1e-12);
+});
+
+test('ATR includes the first high-low range and starts Wilder smoothing at candle 15', () => {
+  const input = series(Array(60).fill(100));
+  input.candles[0].high = 115;
+  near(analyzeMarket(input, { now }).indicators.atr14, 2 + (13 / 14) ** 46, 1e-12);
+});
+
+test('a cached partial candle stays out of all indicators after its scheduled end', () => {
+  const input = flat();
+  const partial = { time: now, open: 100, low: 99, high: 500, close: 450 };
+  input.candles.push(partial);
+  input.asOf = partial.time;
+  input.receivedAt = now + 1000;
+  const cached = analyzeMarket(input, { now: now + hour });
+  assert.equal(cached.metadata.candlesUsed, 120);
+  assert.equal(cached.metadata.lastClosedAt, now);
+  assert.equal(cached.indicators.ema20, 100);
+  assert.equal(cached.indicators.macdHistogram, 0);
+  assert.equal(cached.indicators.rsi14, 50);
+  near(cached.indicators.atr14, 2);
+  const final = analyzeMarket({ ...input, receivedAt: now + hour }, { now: now + hour });
+  assert.equal(final.metadata.candlesUsed, 121);
+  near(final.indicators.ema20, 100 + 700 / 21);
+});
+
+test('overlapping bars cannot silently count twice as separate indicator periods', () => {
+  const input = flat();
+  input.candles[2].time = input.candles[1].time + 60000;
+  assert.equal(analyzeMarket(input, { now }).status, 'invalid');
 });

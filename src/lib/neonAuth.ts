@@ -179,16 +179,27 @@ async function getClient(): Promise<VanillaBetterAuthClient> {
   return clientPromise;
 }
 
-export async function getAuthSession(options?: { timeout?: number }): Promise<AuthSession | null> {
+function verifiedSession(data: { session?: unknown; user?: { id: string; email: string; name: string; emailVerified: boolean } } | null): AuthSession | null {
+  const user = data?.user;
+  if (!data?.session || user?.emailVerified !== true || typeof user.id !== 'string' || !user.id.trim()) return null;
+  return { user: { id: user.id, email: user.email, name: user.name } };
+}
+
+export async function getAuthSession(options?: { timeout?: number; restoring?: boolean; expectedEmail?: string }): Promise<AuthSession | null> {
   if (!authConfigured) return null;
   const generation = clientGeneration;
   const client = await getClient();
+  assertAuthGeneration(generation);
   const requestedCookie = cookie;
+  // Native credentials come exclusively from secure storage. An anonymous
+  // launch needs no network round trip. Browsers use their own HttpOnly cookie.
+  if (options?.restoring && Platform.OS !== 'web' && !neonCookieHeader(requestedCookie)) return null;
   const result = await client.getSession({ fetchOptions: { headers: { 'X-Force-Fetch': 'true' }, ...(options?.timeout ? { timeout: options.timeout } : {}) } });
   assertAuthGeneration(generation);
   check(result.error);
-  const session = result.data?.user && result.data.user.emailVerified !== false
-    ? { user: { id: result.data.user.id, email: result.data.user.email, name: result.data.user.name } } : null;
+  const session = verifiedSession(result.data);
+  if (session && options?.expectedEmail && session.user.email?.trim().toLowerCase() !== options.expectedEmail.trim().toLowerCase())
+    throw new AccountAccessError({ code: 'AUTH_SESSION_CHANGED', message: 'Your sign-in did not match the requested account. Please try again.' });
   if (!session && Platform.OS !== 'web') await queueCookieWrite(async () => {
     assertAuthGeneration(generation);
     if (cookie && cookie === requestedCookie) await persistCookie(null);
@@ -302,10 +313,12 @@ export function publishAccountDeletion() { notify(null); }
 
 export async function signIn(email: string, password: string) {
   const generation = clientGeneration;
-  const result = await (await getClient()).signIn.email({ email, password });
+  const result = await (await getClient()).signIn.email({ email: email.trim(), password }, { timeout: 10000 });
   assertAuthGeneration(generation);
   check(result.error);
-  const session = await getAuthSession();
+  if (result.data?.user?.emailVerified === false)
+    throw new AccountAccessError({ code: 'EMAIL_NOT_VERIFIED', message: 'Confirm your email to finish signing in.' });
+  const session = await getAuthSession({ timeout: 10000, expectedEmail: email });
   assertAuthGeneration(generation);
   if (!session) throw new Error('Sign-in did not create a session. Please try again.');
   notify(session);
@@ -315,7 +328,7 @@ export async function signIn(email: string, password: string) {
 export async function signUp(email: string, password: string, displayName: string) {
   const generation = clientGeneration;
   const name = normalizeProfileName(displayName);
-  const result = await (await getClient()).signUp.email({ email, password, name });
+  const result = await (await getClient()).signUp.email({ email, password, name }, { timeout: 10000 });
   assertAuthGeneration(generation);
   check(result.error);
   if (result.data?.user.emailVerified !== true) {
@@ -325,9 +338,10 @@ export async function signUp(email: string, password: string, displayName: strin
     catch { throw new AccountVerificationError(); }
     return null;
   }
-  const session = await getAuthSession();
+  const session = await getAuthSession({ timeout: 10000, expectedEmail: email });
   assertAuthGeneration(generation);
-  if (session) notify(session);
+  if (!session) throw new Error('Your account was created. Sign in with your email and password to continue.');
+  notify(session);
   return session;
 }
 
@@ -350,28 +364,34 @@ export async function updateDisplayName(displayName: string): Promise<AuthSessio
 export async function signOut() {
   if (!authConfigured) return;
   const generation = clientGeneration;
-  check((await (await getClient()).signOut()).error);
+  check((await (await getClient()).signOut({ fetchOptions: { timeout: 10000 } })).error);
   assertAuthGeneration(generation);
+  // Responses started before sign-out must not restore the old cookie or user.
+  const signedOutGeneration = ++clientGeneration;
+  clientPromise = null;
   if (Platform.OS !== 'web') await queueCookieWrite(() => persistCookie(null));
   await nativeOAuth?.clear();
   stagedOAuthCookie = null;
   lastNativeSession = null;
-  assertAuthGeneration(generation);
+  assertAuthGeneration(signedOutGeneration);
   notify(null);
 }
 
 export async function verifyEmail(email: string, otp: string) {
-  check((await (await getClient()).emailOtp.verifyEmail({ email, otp })).error);
-  verificationSentAt.delete(email.trim().toLowerCase());
+  check((await (await getClient()).emailOtp.verifyEmail({ email, otp }, { timeout: 10000 })).error);
+  verificationSentAt.delete(codeKey('verification', email));
 }
 
 export const verificationResendCooldownMs = 60000;
 const verificationSentAt = new Map<string, number>();
 const verificationRequests = new Map<string, Promise<void>>();
 
-export async function resendVerification(email: string) {
+type CodePurpose = 'verification' | 'recovery';
+const codeKey = (purpose: CodePurpose, email: string) => `${purpose}:${email.trim().toLowerCase()}`;
+
+async function requestCode(purpose: CodePurpose, email: string, reusePendingCode = false) {
   const address = email.trim();
-  const key = address.toLowerCase();
+  const key = codeKey(purpose, email);
   const pending = verificationRequests.get(key);
   if (pending) return pending;
   const now = Date.now();
@@ -380,12 +400,21 @@ export async function resendVerification(email: string) {
   }
   const sentAt = verificationSentAt.get(key);
   if (sentAt !== undefined) {
+    // Reopening the form can reuse the first code. Explicit resend must
+    // report the cooldown instead of claiming that a new code was sent.
+    if (reusePendingCode) return;
     const seconds = Math.ceil((verificationResendCooldownMs - (now - sentAt)) / 1000);
-    throw new AccountAccessError({ code: 'VERIFICATION_RATE_LIMITED', message: `Please wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'} before requesting another confirmation code. Check your inbox and spam folder for the last code.` });
+    const recovering = purpose === 'recovery';
+    throw new AccountAccessError({ code: recovering ? 'RECOVERY_RATE_LIMITED' : 'VERIFICATION_RATE_LIMITED', message: `Please wait ${seconds} ${seconds === 1 ? 'second' : 'seconds'} before requesting another ${recovering ? 'recovery' : 'confirmation'} code. Check your inbox and spam folder for the last code.` });
   }
+  const generation = clientGeneration;
   const request = (async () => {
     const client = await getClient();
-    check((await client.emailOtp.sendVerificationOtp({ email: address, type: 'email-verification' }, { timeout: 10000 })).error);
+    const result = purpose === 'recovery'
+      ? await client.emailOtp.requestPasswordReset({ email: address }, { timeout: 10000 })
+      : await client.emailOtp.sendVerificationOtp({ email: address, type: 'email-verification' }, { timeout: 10000 });
+    assertAuthGeneration(generation);
+    check(result.error);
     // A failed send remains immediately retryable; success alone starts cooldown.
     verificationSentAt.set(key, Date.now());
   })();
@@ -393,14 +422,18 @@ export async function resendVerification(email: string) {
   try { await request; }
   finally { if (verificationRequests.get(key) === request) verificationRequests.delete(key); }
 }
-export async function requestPasswordReset(email: string) {
-  check((await (await getClient()).forgetPassword.emailOtp({ email })).error);
+export function resendVerification(email: string) {
+  return requestCode('verification', email);
+}
+export function requestPasswordReset(email: string, options?: { reusePendingCode: boolean }) {
+  return requestCode('recovery', email, options?.reusePendingCode);
 }
 export async function resetPassword(token: string, newPassword: string, email?: string) {
   const client = await getClient();
-  const result = email ? await client.emailOtp.resetPassword({ email, otp: token, password: newPassword })
-    : await client.resetPassword({ token, newPassword });
+  const result = email ? await client.emailOtp.resetPassword({ email: email.trim(), otp: token.trim(), password: newPassword }, { timeout: 10000 })
+    : await client.resetPassword({ token, newPassword }, { timeout: 10000 });
   check(result.error);
+  if (email) verificationSentAt.delete(codeKey('recovery', email));
 }
 async function exchangeNativeVerifier(verifier: string): Promise<AuthSession> {
   const client = await getClient();
@@ -414,8 +447,14 @@ async function exchangeNativeVerifier(verifier: string): Promise<AuthSession> {
     },
   });
   check(result.error);
-  if (!result.data?.user || !result.data.session) throw new Error('Sign-in did not create a session. Please try again.');
-  return { user: { id: result.data.user.id, email: result.data.user.email, name: result.data.user.name } };
+  const session = verifiedSession(result.data);
+  if (!session) {
+    // The adapter may have staged a cookie before we could verify the user.
+    // End this attempt so its caller can roll back the staged credential.
+    if (nativeOAuth?.attemptId() === attempt) await nativeOAuth.clear();
+    throw new Error('Sign-in did not create a verified session. Please try again.');
+  }
+  return session;
 }
 
 function publishNativeSession(session: AuthSession) {

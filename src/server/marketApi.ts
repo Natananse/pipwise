@@ -1,4 +1,4 @@
-import { marketTimeframes, type MarketArticle, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketTimeframe } from '../lib/marketTypes';
+import { marketTimeframes, timeframeMilliseconds, type MarketArticle, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketTimeframe } from '../lib/marketTypes';
 
 // Server entry point only: import this module from +api routes, never screens.
 type Env = Record<string, string | undefined>;
@@ -94,6 +94,7 @@ function quote(body: RecordValue, symbol: string, receivedAt: number): MarketQuo
 
 function candleSeries(body: RecordValue, symbol: string, timeframe: MarketTimeframe, receivedAt: number): MarketCandleSeries {
   if (!Array.isArray(body.values) || !body.values.length || body.values.length > 5000) throw malformed();
+  if (record(body.meta) && body.meta.interval !== undefined && body.meta.interval !== providerIntervals[timeframe]) throw malformed();
   const ordered = new Map<number, MarketCandleSeries['candles'][number]>();
   for (const value of body.values) {
     if (!record(value)) throw malformed();
@@ -104,6 +105,7 @@ function candleSeries(body: RecordValue, symbol: string, timeframe: MarketTimefr
     ordered.set(time, { time, open, close, high, low });
   }
   const candles = [...ordered.values()].sort((a, b) => a.time - b.time).slice(-250);
+  if (candles.some((bar, i) => i > 0 && bar.time - candles[i - 1].time < timeframeMilliseconds[timeframe])) throw malformed();
   return { symbol, timeframe, candles, asOf: candles[candles.length - 1].time, receivedAt, source: 'Twelve Data' };
 }
 
