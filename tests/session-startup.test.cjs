@@ -19,7 +19,7 @@ function secureStorageErrors() {
 }
 const { SecureStorageUnavailableError } = secureStorageErrors();
 
-function harness({ onWrite = async () => {}, authRead = async () => null, saved = { demo: '1', disclaimer: '1', onboarded: '1' }, purchases = {}, env = {}, cleanup = async () => {}, wait = task => task } = {}) {
+function harness({ platform = 'android', onWrite = async () => {}, authRead = async () => null, saved = { demo: '1', disclaimer: '1', onboarded: '1' }, env = {}, cleanup = async () => {}, wait = task => task } = {}) {
   const slots = [];
   const storageWrites = [];
   const listeners = new Set();
@@ -66,8 +66,7 @@ function harness({ onWrite = async () => {}, authRead = async () => null, saved 
       setItem: async (...args) => { storageWrites.push(['set', ...args]); await onWrite(...args); },
       removeItem: async (...args) => { storageWrites.push(['remove', ...args]); },
     },
-    'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: (_, callback) => { appState = callback; return { remove() {} }; } } },
-    'react-native-purchases': purchases,
+    'react-native': { Platform: { OS: platform }, AppState: { addEventListener: (_, callback) => { appState = callback; return { remove() {} }; } } },
     './neonAuth': {
       authConfigured: true, getAuthSession: () => read(), signOut: async () => {},
       publishAccountDeletion: () => { listeners.forEach(listener => listener(null)); },
@@ -112,13 +111,11 @@ test('offline practice is a local, free fallback that preserves credentials and 
   await h.flush();
   assert.equal(h.value().initializationError, '');
   assert.equal(h.value().demo, true);
-  assert.equal(h.value().plan, 'free');
   const signedIn = { user: { id: 'verified-user' } };
   h.setAuthRead(async () => signedIn);
   h.foreground();
   await h.flush();
   assert.equal(h.value().session, null);
-  await assert.rejects(h.value().preparePurchases(), /Sign in before/);
   assert.deepEqual(h.storageWrites, []);
   h.emitSession(signedIn);
   await h.flush();
@@ -135,6 +132,31 @@ test('a local setup failure cannot be bypassed via the offline practice fallback
   await h.flush();
   assert.equal(h.value().demo, false);
   assert.match(h.value().initializationError, /saved setup/);
+  h.unmount();
+});
+
+test('recovery input survives an initial cold restore once, is cleared on sign-out, and never goes to storage', async () => {
+  const restore = Promise.withResolvers();
+  const h = harness({ saved: {}, authRead: () => restore.promise });
+  const input = { token: 'one-use-token' };
+  h.value().beginPasswordRecovery(input);
+  restore.resolve({ user: { id: 'member' } });
+  await h.flush();
+  assert.equal(h.value().passwordRecovery, true);
+  assert.equal(h.value().takePasswordRecovery(), input);
+  assert.equal(h.value().takePasswordRecovery(), null);
+  h.value().clearPasswordRecovery();
+  const emailInput = { email: 'someone@example.test' };
+  h.value().beginPasswordRecovery(emailInput);
+  await h.flush();
+  assert.equal(h.value().passwordRecovery, false);
+  assert.equal(h.value().takePasswordRecovery(), emailInput);
+  h.value().beginPasswordRecovery(input);
+  h.emitSession(null);
+  await h.flush();
+  assert.equal(h.value().passwordRecovery, false);
+  assert.equal(h.value().takePasswordRecovery(), null);
+  assert.deepEqual(h.storageWrites, []);
   h.unmount();
 });
 
@@ -155,32 +177,6 @@ test('a saved demo can restart offline without opening private account routes or
   assert.equal(h.value().demo, true);
   assert.equal(h.value().session, null);
   assert.equal(h.value().restoredAccountId, undefined);
-  h.unmount();
-});
-
-test('a transient store error preserves the current verified entitlement until a successful refresh or account change', async () => {
-  let active = { pro: {} };
-  const h = harness({
-    saved: { onboarded: '1' },
-    authRead: async () => ({ user: { id: 'paid' } }),
-    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'test-key' },
-    purchases: {
-      configure() {}, logIn: async () => {},
-      async getCustomerInfo() {
-        if (!active) throw new Error('Offline');
-        return { entitlements: { active } };
-      },
-    },
-  });
-  await h.flush(); await h.flush();
-  assert.equal(h.value().plan, 'pro');
-  assert.equal(h.value().restoredAccountId, 'paid');
-  active = null;
-  await h.value().refreshPlan(); await h.flush();
-  assert.equal(h.value().plan, 'pro');
-  active = {};
-  await h.value().refreshPlan(); await h.flush();
-  assert.equal(h.value().plan, 'free');
   h.unmount();
 });
 
@@ -228,6 +224,39 @@ test('cleanup timeout retries await the same physical operation and reset provid
   h.unmount();
 });
 
+test('a partial account erase keeps the retry screen across stale and new foreground refreshes', async () => {
+  const delayed = Promise.withResolvers();
+  let fail = true;
+  const h = harness({
+    authRead: async () => ({ user: { id: 'account-a' } }),
+    cleanup: async () => { if (fail) throw new Error('Storage unavailable'); },
+  });
+  await h.flush();
+  h.setAuthRead(() => delayed.promise);
+  h.foreground();
+  await assert.rejects(h.value().finishAccountDeletion('account-a'), /Storage unavailable/);
+  delayed.resolve(null);
+  await h.flush();
+  assert.equal(h.value().session?.user.id, 'account-a');
+  let reads = 0;
+  h.setAuthRead(async () => { reads++; return null; });
+  h.foreground();
+  await h.flush();
+  assert.equal(reads, 0);
+  assert.equal(h.value().session?.user.id, 'account-a');
+  assert.equal(h.value().accountDataVersion, 0);
+  fail = false;
+  await h.value().finishAccountDeletion('account-a');
+  await h.flush();
+  assert.deepEqual(h.cleanupCalls, ['account-a', 'account-a']);
+  assert.equal(h.value().session, null);
+  assert.equal(h.value().accountDataVersion, 1);
+  h.foreground();
+  await h.flush();
+  assert.equal(reads, 1);
+  h.unmount();
+});
+
 test('identity change before physical cleanup preserves the newly signed-in account and local records', async () => {
   const h = harness({ authRead: async () => ({ user: { id: 'account-a' } }) });
   await h.flush();
@@ -239,6 +268,21 @@ test('identity change before physical cleanup preserves the newly signed-in acco
   assert.equal(h.value().session.user.id, 'account-b');
   assert.equal(h.value().accountDataVersion, 0);
   assert.deepEqual(h.storageWrites, []);
+  h.unmount();
+});
+
+test('when auth detects a different account before cleanup, foreground can restore that account', async () => {
+  const h = harness({
+    authRead: async () => ({ user: { id: 'account-a' } }),
+    cleanup: async () => { throw Object.assign(new Error('Account changed'), { code: 'DELETED_ACCOUNT_CHANGED' }); },
+  });
+  await h.flush();
+  await assert.rejects(h.value().finishAccountDeletion('account-a'), { code: 'DELETED_ACCOUNT_CHANGED' });
+  h.setAuthRead(async () => ({ user: { id: 'account-b' } }));
+  h.foreground();
+  await h.flush();
+  assert.equal(h.value().session?.user.id, 'account-b');
+  assert.equal(h.value().accountDataVersion, 0);
   h.unmount();
 });
 
@@ -279,105 +323,21 @@ test('an older failed startup cannot replace a newer authenticated session event
   h.unmount();
 });
 
-test('a restored account synchronizes its billing identity and restores paid access without another login', async () => {
-  const session = { user: { id: 'returning-subscriber' } };
-  const logins = [];
-  const h = harness({
-    authRead: async () => session,
-    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'public-sdk-key' },
-    purchases: {
-      configure() {}, logOut: async () => {},
-      logIn: async id => { logins.push(id); },
-      getCustomerInfo: async () => ({ entitlements: { active: { pro: {} } } }),
-    },
-  });
-  await h.flush(); await h.flush();
-  assert.deepEqual(logins, [session.user.id]);
-  assert.equal(h.value().plan, 'pro');
-  h.emitSession({ user: { ...session.user, name: 'Updated name' } });
-  await h.flush(); await h.flush();
-  assert.deepEqual(logins, [session.user.id], 'a same-account profile refresh does not change billing identity');
-  h.emitSession(null);
-  await h.flush();
-  assert.equal(h.value().plan, 'free', 'sign-out never preserves the previous account entitlement');
-  h.unmount();
-});
-
-test('slow billing identity changes settle in order and never apply the previous account entitlement', async () => {
-  let finishFirstLogin;
-  const calls = [];
-  let sdkAccount;
-  const h = harness({
-    authRead: async () => ({ user: { id: 'member-a' } }),
-    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'public-sdk-key' },
-    purchases: {
-      configure() {}, logOut: async () => {},
-      logIn: async id => {
-        calls.push(`start:${id}`);
-        if (id === 'member-a') await new Promise(resolve => { finishFirstLogin = resolve; });
-        sdkAccount = id; calls.push(`end:${id}`);
-      },
-      getCustomerInfo: async () => ({ entitlements: { active: sdkAccount === 'member-a' ? { elite: {} } : {} } }),
-    },
-  });
-  await h.flush(); await h.flush();
-  h.emitSession({ user: { id: 'member-b' } });
-  await h.flush();
-  assert.equal(h.value().plan, 'free');
-  assert.deepEqual(calls, ['start:member-a']);
-  finishFirstLogin();
-  await h.flush(); await h.flush();
-  assert.deepEqual(calls, ['start:member-a', 'end:member-a', 'start:member-b', 'end:member-b']);
-  assert.equal(h.value().session.user.id, 'member-b');
-  assert.equal(h.value().plan, 'free');
-  h.unmount();
-});
-
-test('a failed billing login cannot read or grant another cached customer entitlement', async () => {
-  let reads = 0;
-  const h = harness({
-    authRead: async () => ({ user: { id: 'member-a' } }),
-    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'public-sdk-key' },
-    purchases: {
-      configure() {}, logOut: async () => {},
-      logIn: async () => { throw new Error('Billing offline'); },
-      getCustomerInfo: async () => { reads++; return { entitlements: { active: { elite: {} } } }; },
-    },
-  });
-  await h.flush(); await h.flush();
-  assert.equal(h.value().plan, 'free');
-  await h.value().refreshPlan();
-  await h.flush();
-  assert.equal(reads, 0);
-  h.unmount();
-});
-
-test('store preparation requires a signed-in account and retries a previously failed billing identity', async () => {
-  const signedOut = harness({ env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'public-sdk-key' } });
-  await signedOut.flush();
-  await assert.rejects(signedOut.value().preparePurchases(), /Sign in before/);
-  signedOut.unmount();
-  let offline = true;
-  let attempts = 0;
-  const h = harness({
-    authRead: async () => ({ user: { id: 'member-a' } }),
-    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'public-sdk-key' },
-    purchases: {
-      configure() {}, logOut: async () => {},
-      logIn: async () => { attempts++; if (offline) throw new Error('Offline'); },
-      getCustomerInfo: async () => ({ entitlements: { active: { pro: {} } } }),
-    },
-  });
-  await h.flush(); await h.flush();
-  await assert.rejects(h.value().preparePurchases(), /Purchases could not connect/);
-  assert.equal(h.value().plan, 'free');
-  offline = false;
-  await h.value().preparePurchases();
-  await h.value().refreshPlan();
-  await h.flush();
-  assert.equal(h.value().plan, 'pro');
-  assert.equal(attempts, 3);
-  h.unmount();
+test('sign-in and demo remain free even with old store environment keys present', async () => {
+  const env = { EXPO_PUBLIC_RC_ANDROID_KEY: 'legacy', EXPO_PUBLIC_RC_IOS_KEY: 'legacy' };
+  for (const platform of ['android', 'ios', 'web']) {
+    const h = harness({ platform, env });
+    await h.flush();
+    assert.equal(h.value().demo, true);
+    const user = { id: 'learner' };
+    h.emitSession({ user });
+    await h.flush();
+    assert.equal(h.value().session.user, user);
+    for (const name of ['plan', 'refreshPlan', 'storeEnabled', 'configureStore', 'preparePurchases']) {
+      assert.equal(name in h.value(), false);
+    }
+    h.unmount();
+  }
 });
 
 test('choosing demo immediately fences an in-flight foreground restore while local storage is pending', async () => {
@@ -394,7 +354,6 @@ test('choosing demo immediately fences an in-flight foreground restore while loc
   await entering;
   await h.flush();
   assert.equal(h.value().demo, true);
-  assert.equal(h.value().plan, 'free');
   h.unmount();
 });
 

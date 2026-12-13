@@ -12,7 +12,8 @@ function screen({ params = {}, linkedUrl = null, platform = 'android', browserUr
   let index = 0;
   let effects = [];
   let tree;
-  const beginPasswordRecovery = () => {};
+  const recoveryInputs = [];
+  const beginPasswordRecovery = input => recoveryInputs.push({ ...input });
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
     useState(initial) {
@@ -59,7 +60,7 @@ function screen({ params = {}, linkedUrl = null, platform = 'android', browserUr
   }
   render();
   return {
-    calls, navigations,
+    calls, navigations, recoveryInputs,
     async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
     async updateLink(url) { linkedUrl = url; render(); await this.flush(); },
     text: () => JSON.stringify(tree),
@@ -126,6 +127,21 @@ test('successful native deletion reauthentication returns to the allowlisted del
   await fixture.flush();
   assert.deepEqual(fixture.navigations, ['/delete-account']);
   fixture.unmount();
+});
+
+test('an email recovery link hands off its token in memory and replaces the URL without any credentials', async () => {
+  for (const platform of ['web', 'android', 'ios']) {
+    const token = 'one-use-credential';
+    const fixture = screen({
+      platform, browserUrl: 'https://app.example.test/auth-callback?flow=recovery&token=' + token,
+      params: { flow: 'recovery', token }, validate: async () => ({ recovery: true, token }),
+    });
+    await fixture.flush();
+    assert.deepEqual(fixture.navigations, ['/reset-password']);
+    assert.deepEqual(fixture.recoveryInputs, [{ token }]);
+    assert.ok(!fixture.text().includes(token));
+    fixture.unmount();
+  }
 });
 
 test('other destination strings cannot redirect the callback screen', async () => {

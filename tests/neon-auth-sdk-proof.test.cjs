@@ -70,6 +70,34 @@ async function exerciseSdk(platform, includeJwtHeader, run, authRequest) {
   }
 }
 
+for (const platform of ['web', 'android']) {
+  test(platform + ' resumes email verification when the installed SDK rejects an unverified sign-in', async () => {
+    await exerciseSdk(platform, false, async ({ api, requests, storage }) => {
+      const published = [];
+      api.subscribeAuth(session => published.push(session));
+      await assert.rejects(api.signIn(user.email, 'example-password'), error =>
+        error instanceof api.AccountAccessError && error.code === 'EMAIL_NOT_VERIFIED');
+      assert.deepEqual(requests, [], 'unverified login must not fetch a session');
+      assert.deepEqual(published, []);
+      assert.equal(storage.size, 0);
+    }, path => {
+      assert.equal(path, '/neondb/auth/sign-in/email');
+      return Response.json({ code: 'EMAIL_NOT_VERIFIED', message: 'Email verification required' }, { status: 403 });
+    });
+  });
+
+  test(platform + ' keeps the installed SDK wrong-password error separate from verification', async () => {
+    await exerciseSdk(platform, false, async ({ api, requests }) => {
+      await assert.rejects(api.signIn(user.email, 'wrong-password'), error =>
+        error.code === 'invalid_credentials' && error.error?.code === 'INVALID_EMAIL_OR_PASSWORD');
+      assert.deepEqual(requests, []);
+    }, path => {
+      assert.equal(path, '/neondb/auth/sign-in/email');
+      return Response.json({ code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' }, { status: 401 });
+    });
+  });
+}
+
 test('the installed SDK uses the native sign-in cookie for the first session read and removes it on sign-out', async () => {
   const calls = [];
   await exerciseSdk('android', true, async ({ api, requests, storage, storageKey }) => {

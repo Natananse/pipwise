@@ -127,6 +127,21 @@ function chartFixture() {
   return { render, measure, controller, calls };
 }
 
+test('leaving a full-screen chart keeps the selected price scale and restores embedded vertical scrolling', () => {
+  const h = chartFixture();
+  const offset = h.controller.priceOffset = { value: 0.2 };
+  const plot = tree => walk(tree, node => node.type === 'InteractiveChartPlot')[0].props;
+  const gesture = () => h.calls.filter(call => call[0] === 'gesture').at(-1)[1];
+  const expanded = plot(h.render({ fullScreen: true, fill: true, fillHeight: 320 }));
+  assert.equal(expanded.priceOffset, offset);
+  assert.equal(expanded.verticalPan, true);
+  assert.equal(gesture().priceOffset, offset);
+  const embedded = plot(h.render({ fullScreen: false, fill: false, fillHeight: undefined }));
+  assert.equal(embedded.priceOffset, offset);
+  assert.equal(embedded.verticalPan, false);
+  assert.equal(gesture().priceOffset, undefined);
+});
+
 test('one mounted chart fills resized bounds and keeps viewport, timeframe, mode and MA through fullscreen', () => {
   const h = chartFixture();
   let tree = h.render();
@@ -166,5 +181,5 @@ test('one mounted chart fills resized bounds and keeps viewport, timeframe, mode
   assert.equal(plot.props.mode, 'Line');
   assert.equal(plot.props.average, true);
   assert.equal(plot.props.viewport, viewport);
-  assert.ok(h.calls.filter(call => call[0] === 'controller').every(call => call[1].identity === 'EUR/USD:15m' && call[1].initialCount === 80));
+  assert.ok(h.calls.filter(call => call[0] === 'controller').every(call => call[1].identity === 'EUR/USD:15m' && call[1].initialCount === 28));
 });

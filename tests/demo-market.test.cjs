@@ -71,6 +71,41 @@ test('forming candles retain their open and extremes; new bars open at the previ
   assert.equal(next.open, priorPrice);
 });
 
+test('moving minute candles stay on the scale of the seeded history without synchronized price cycles', () => {
+  const feed = demo.createDemoMarket({ now: () => Date.parse('2026-12-13T12:00:00Z') });
+  const meanRange = bars => bars.reduce((sum, bar) => sum + bar.high - bar.low, 0) / bars.length;
+  const minutes = symbol => feed.getSeries(symbol, '1m').candles;
+  const initial = market.assets.map(({ symbol }) => meanRange(minutes(symbol).slice(0, -1)));
+  const directions = market.assets.map(() => new Set());
+  const elapsedMinutes = 45;
+  for (let second = 0; second < elapsedMinutes * 60; second++) {
+    const previous = feed.getSnapshot();
+    feed.tick();
+    if (second >= 30) continue;
+    for (const [index, { symbol }] of market.assets.entries()) {
+      const price = feed.getQuote(symbol).price;
+      const direction = Math.sign(price - previous.quotes[symbol].price);
+      assert.notEqual(direction, 0, symbol + ' should move at its displayed precision');
+      assert.equal(minutes(symbol).at(-1).close, price);
+      directions[index].add(direction);
+    }
+  }
+  const paths = new Set();
+  for (const [index, { symbol }] of market.assets.entries()) {
+    assert.equal(directions[index].size, 2, symbol + ' should show both directions');
+    const bars = minutes(symbol).slice(-elapsedMinutes - 1, -1);
+    const ratio = meanRange(bars) / initial[index];
+    // A shared 45-second trend once made new bars 5–6× larger than adjacent
+    // seeded bars and repeatedly drew the same three-bar pattern on all FX pairs.
+    assert.ok(ratio > 0.4 && ratio < 2, symbol + ' minute range ratio ' + ratio);
+    const withWicks = bars.filter(bar => bar.high > Math.max(bar.open, bar.close) && bar.low < Math.min(bar.open, bar.close));
+    assert.ok(withWicks.length > bars.length / 3, symbol + ' should form both upper and lower wicks');
+    paths.add(bars.map(bar => Math.sign(bar.close - bar.open)).join(','));
+  }
+  assert.equal(paths.size, market.assets.length);
+  checkMarket(feed);
+});
+
 test('reference levels use completed bars and cannot look ahead into the forming candle', () => {
   const feed = create();
   const original = JSON.stringify(feed.getLevels('EUR/USD', '1m'));
@@ -84,6 +119,22 @@ test('reference levels use completed bars and cannot look ahead into the forming
   closeTo(levels.at(-1).price, Math.min(...completed.slice(-20).map(candle => candle.low)));
   feed.tick(started + 60000);
   assert.notEqual(JSON.stringify(feed.getLevels('EUR/USD', '1m')), original);
+});
+
+test('EUR/USD at the upper price boundary still produces restorable precision-safe quotes', () => {
+  const feed = create();
+  const snapshot = feed.serialize();
+  const state = snapshot.states['EUR/USD'];
+  state.random = 1875; // Positive next step, pushing against the upper bound.
+  snapshot.quotes['EUR/USD'].price = 1.62707;
+  for (const series of Object.values(state.series)) {
+    const last = series.candles.at(-1);
+    last.close = last.high = 1.62707;
+  }
+  assert.equal(feed.restore(snapshot), true);
+  feed.tick();
+  assert.ok(feed.getQuote('EUR/USD').price <= 1.08472 * 1.5);
+  assert.equal(create().restore(feed.serialize()), true);
 });
 
 test('pauses preserve all completed bars and advance just one observed simulation tick on restart', () => {

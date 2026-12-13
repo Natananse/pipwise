@@ -407,3 +407,22 @@ test('Gold onboarding offers an optional XAU exercise, remembers a different mar
   h.press('Price went up. Did I profit?');
   assert.equal(h.calls.at(-1).route.params.code,'PW21');
 });
+
+test('the home candle countdown and executable quote pause together and restart at a minute boundary', () => {
+  const h=fixture();
+  const plot=()=>h.node('TradingChart').props;
+  const clock=()=>plot().external.clock;
+  assert.equal(clock().remaining,60);
+  h.tick();
+  assert.equal(clock().remaining,59);
+  clock().toggle();
+  const price=plot().asset.price;
+  h.tick();
+  assert.equal(clock().paused,true);
+  assert.equal(clock().remaining,59);
+  assert.equal(plot().asset.price,price);
+  clock().toggle();
+  for(let i=0;i<59;i++)h.tick();
+  assert.equal(clock().remaining,60);
+  assert.equal(plot().external.candles.at(-1).close,plot().asset.price);
+});

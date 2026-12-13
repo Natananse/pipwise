@@ -9,11 +9,11 @@ function load(file, imports = {}, globals = {}) {
     { module, exports: module.exports, require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; }, ...globals });
   return module.exports;
 }
-function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {} } = {}) {
+function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {}, activatingAtMount = false } = {}) {
   let clock = Date.UTC(2026, 10, 5, 12);
   class Clock extends Date { static now() { return clock; } }
   const intervals = new Map(), timeouts = new Map(), listeners = new Set(), writes = [];
-  let sequence = 0, focused = true, exposed = false, mounted = true, dirty = true, pending = [], current, value, contextValue;
+  let sequence = 0, focused = true, exposed = false, mounted = true, dirty = true, pending = [], current, value, contextValue, screenNotifications = 0;
   const records = new Map();
   const react = {
     createContext(initial) { const context = { value: initial }; context.Provider = { context }; return context; },
@@ -40,7 +40,19 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
         old?.cleanup?.(); record.slots[slot] = { deps, cleanup: callback() };
       });
     },
-    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
+    useSyncExternalStore(subscribe, getSnapshot) {
+      const initial = getSnapshot();
+      const screen = current === records.get('screen');
+      react.useEffect(() => {
+        const unsubscribe = subscribe(() => {
+          if (screen) screenNotifications++;
+          dirty = true;
+        });
+        if (initial !== getSnapshot()) dirty = true;
+        return unsubscribe;
+      }, [subscribe]);
+      return initial;
+    },
   };
   react.useCallback = (callback, deps) => react.useMemo(() => callback, deps);
   react.default = react;
@@ -51,9 +63,17 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
   const engine = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': types }, globals);
   const storage = { getItem: key => key === 'pipwise-moving-demo-v1' ? read(key) : workspaceRead(key),
     async setItem(key, saved) { await write(key, saved); writes.push({ key, value: JSON.parse(saved) }); } };
+  const appState = {
+    currentState: activatingAtMount ? null : 'active',
+    addEventListener(_event, callback) {
+      if (activatingAtMount) this.currentState = 'active';
+      listeners.add(callback);
+      return { remove: () => listeners.delete(callback) };
+    },
+  };
   const provider = load('src/lib/demoMarketProvider.tsx', {
-    react, 'react-native': { AppState: { currentState: 'active', addEventListener(_event, callback) { listeners.add(callback); return { remove: () => listeners.delete(callback) }; } } },
-    'expo-router': { useFocusEffect: callback => react.useEffect(() => focused ? callback() : undefined, [focused, callback]) },
+    react, 'react-native': { AppState: appState },
+    'expo-router': { useIsFocused: () => focused, useFocusEffect: callback => react.useEffect(() => focused ? callback() : undefined, [focused, callback]) },
     '@react-native-async-storage/async-storage': storage, './demoMarket': engine,
     './learnerStorage': { scopedKey: (scope, name) => [scope, name].join('.') },
     './persistence': load('src/lib/persistence.ts', {}, globals), './startupTasks': load('src/lib/startupTasks.ts', {}, globals),
@@ -77,6 +97,7 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
   render();
   return {
     render, writes, intervals, timeouts, engine, persist: provider.persistDemoMarket,
+    get screenNotifications() { return screenNotifications; },
     changeOwner(next) { props = next; render(); },
     jump(delta) { clock += delta; },
     get value() { return value; }, get context() { return contextValue; },
@@ -84,11 +105,41 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
     tick() { clock += 1000; for (const timer of [...intervals.values()]) if (timer.ms === 1000) timer.cb(); render(); },
     focus(next) { focused = next; render(); },
     exposure(next) { exposed = next; render(); },
-    state(next) { for (const listener of listeners) listener(next); render(); },
+    state(next) { appState.currentState = next; for (const listener of listeners) listener(next); render(); },
     timeout() { for (const timer of [...timeouts.values()]) timer.cb(); timeouts.clear(); render(); },
     unmount() { mounted = false; for (const record of records.values()) record.slots.forEach(slot => slot?.cleanup?.()); records.clear(); },
   };
 }
+
+test('foreground activation during initial mount starts the clock without waiting for another app switch', async () => {
+  const h = fixture({ activatingAtMount: true });
+  await h.settle();
+  const initial = h.value.snapshot;
+  h.tick();
+  assert.equal(h.value.snapshot.asOf, initial.asOf + 1000);
+  assert.notEqual(h.value.quotes['USD/JPY'], initial.quotes['USD/JPY'].price);
+  h.unmount();
+});
+
+test('switching consumers preserves the running clock and hidden charts skip quote notifications', async () => {
+  const h = fixture();
+  await h.settle();
+  const originalIntervals = [...h.intervals.keys()];
+  h.exposure(true);
+  h.focus(false);
+  const hidden = h.screenNotifications;
+  h.tick();
+  h.tick();
+  assert.equal(h.screenNotifications, hidden);
+  const latest = h.engine.demoMarket.getSnapshot();
+  h.focus(true);
+  assert.equal(h.value.snapshot, latest);
+  h.exposure(false);
+  assert.deepEqual([...h.intervals.keys()], originalIntervals);
+  h.tick();
+  assert.equal(h.screenNotifications, hidden + 1);
+  h.unmount();
+});
 
 test('active challenge exposure keeps exactly one clock across tabs while respecting pause and background', async () => {
   const h = fixture();

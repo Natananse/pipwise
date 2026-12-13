@@ -5,12 +5,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppLogo } from "../components/AppLogo";
 import { RegistrationFields } from "../components/RegistrationFields";
 import { ScreenSystemBars } from "../components/ScreenSystemBars";
-import { AccountAccessError, AccountVerificationError, appleAuthEnabled, googleAuthEnabled, signIn, signUp as createAccount, verifyEmail, resendVerification, requestPasswordReset, signInWithGoogle, signInWithApple } from "../lib/neonAuth";
+import { AccountAccessError, appleAuthEnabled, googleAuthEnabled, signIn, signUp as createAccount, verifyEmail, resendVerification, requestPasswordReset, signInWithGoogle, signInWithApple } from "../lib/neonAuth";
 import { useSession } from "../lib/session";
 import { money } from "../lib/market";
 import { initialWallet, summary } from "../lib/simulator";
 import { useWorkspace } from "../lib/workspace";
-import { Icon, Label } from "../components/design";
+import { Icon, Label, Sheet } from "../components/design";
+import { PrivacySections } from "../components/LegalPage";
+import { legalDetails } from "../lib/legal";
 import { languages } from "../lib/languages";
 import { fonts, ThemeSurface } from "../lib/theme";
 import { authRedirectUri } from "../lib/authLinks";
@@ -21,7 +23,7 @@ import { stageRegistrationDetails, syncPendingRegistrationDetails } from "../lib
 import { responsiveLayout } from "../lib/responsiveLayout";
 
 export default function Auth() {
-  const { startDemo } = useSession();
+  const { startDemo, beginPasswordRecovery } = useSession();
   const { t, language, wallet, loaded, storageScope } = useWorkspace();
   const demo = loaded && storageScope === 'demo' ? summary(wallet) : null;
   const newWallet = demo && wallet.cash === initialWallet.cash && !wallet.positions.length && !wallet.history.length;
@@ -39,6 +41,7 @@ export default function Auth() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [signUp, setSignUp] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [confirmationCode, setConfirmationCode] = useState('');
@@ -57,14 +60,10 @@ export default function Auth() {
     try {
       await fn();
     } catch (e: unknown) {
-      if (e instanceof AccountVerificationError) {
-        setConfirmationPending(true);
-        setMessageTone('error');
-        setMessage(e.message);
-      } else if (e instanceof AccountAccessError && e.code === 'EMAIL_NOT_VERIFIED') {
+      if (e instanceof AccountAccessError && e.code === 'EMAIL_NOT_VERIFIED') {
         setReset(false);
         setConfirmationPending(true);
-        setMessage('Confirm your email to finish signing in. Enter your confirmation code below, or request a new one.');
+        setMessage('Confirm your email to finish signing in. Check your inbox and spam folder for the latest code, or request a new one.');
       } else {
         setMessageTone("error");
         setMessage(e instanceof Error ? e.message : "Check your connection and try again.");
@@ -82,7 +81,8 @@ export default function Auth() {
     setConfirmationCode("");
     setReset(false);
     setMessage("");
-    router.push({ pathname: '/reset-password', params: { email: email.trim() } });
+    beginPasswordRecovery({ email: email.trim() });
+    router.push('/reset-password');
   };
   const submit = () =>
     run(async () => {
@@ -95,15 +95,7 @@ export default function Auth() {
       } else if (signUp) {
         const displayName = normalizeProfileName(name);
         const details = normalizeRegistrationDetails({ countryCode, phoneNumber });
-        let session;
-        try {
-          session = await withStartupTimeout(createAccount(email.trim(), password, displayName), "Creating your account took too long. Check your email for a code before trying to register again.", 25000);
-        } catch (error) {
-          if (error instanceof AccountVerificationError) {
-            try { await stageRegistrationDetails(email, details); } catch { /* Profile can collect these details after confirmation. */ }
-          }
-          throw error;
-        }
+        const session = await withStartupTimeout(createAccount(email.trim(), password, displayName), "Creating your account took too long. Check your email for a code before trying to register again.", 25000);
         setConfirmationPending(!session);
         try {
           await stageRegistrationDetails(email, details);
@@ -112,8 +104,7 @@ export default function Auth() {
           throw new Error('Your account was created, but your country and phone details could not be saved yet. Confirm your email, then add them from your profile.');
         }
         if (!session) {
-          setConfirmationPending(true);
-          setMessage("Check your email for a confirmation code, then sign in.");
+          setMessage("Check your email for a confirmation code. Look in your spam folder too. If it hasn’t arrived after a minute, tap Resend confirmation email.");
         }
       } else {
         await withStartupTimeout(signIn(email.trim(), password), "Sign-in took too long. Check your connection and try again.", 21000);
@@ -189,6 +180,13 @@ export default function Auth() {
         <View style={styles.formCard}>
           {reset ? <Pressable accessibilityRole="button" accessibilityLabel={t("Back")} disabled={busy} onPress={() => { setReset(false); setMessage(""); }} style={({ pressed }) => [styles.back, { alignSelf: rtl ? "flex-end" : "flex-start", flexDirection: rowDirection, opacity: pressed ? 0.6 : 1 }]}><Icon name={rtl ? "arrow-forward" : "arrow-back"} size={17} color={ink} /><Label size={12} bold color={ink}>{t("Back")}</Label></Pressable> : <View accessibilityRole="tablist" style={[styles.tabs, { flexDirection: rowDirection }]}>
             {[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="tab" accessibilityLabel={t(mode ? "Create account" : "Sign in")} accessibilityState={{ selected: signUp === mode, disabled: busy }} disabled={busy} onPress={() => switchMode(mode)} style={({ pressed }) => [styles.tab, signUp === mode && styles.tabSelected, { opacity: pressed ? 0.7 : 1 }]}><Label bold size={12} color={signUp === mode ? "#F4F3EF" : muted} style={{ textAlign: "center" }}>{t(mode ? "Create account" : "Sign in")}</Label></Pressable>)}
+          </View>}
+
+          {!reset && !confirmationPending && <View>
+            {signUp && <Label size={12} color={ink} style={textDirection}>We use your name and email for account access. Your country and optional phone number are saved privately in your profile.</Label>}
+            <Pressable accessibilityRole="button" accessibilityLabel="Privacy policy" disabled={busy} onPress={() => setPrivacyOpen(true)} style={[styles.privacy, { alignSelf: rtl ? "flex-end" : "flex-start" }]}>
+              <Label size={13} bold color="#175C3E" style={{ textDecorationLine: "underline" }}>Privacy policy</Label>
+            </Pressable>
           </View>}
 
           {signUp && !reset && <View style={styles.field}>
@@ -287,6 +285,10 @@ export default function Auth() {
         <View style={[styles.disclaimer, { flexDirection: rowDirection }]}><Icon name="shield-checkmark-outline" size={14} color={muted} /><Label size={11} color={muted} style={{ ...textDirection, flexShrink: 1 }}>{t("Educational app · No real-money trading.")}</Label></View>
       </ScrollView>
       </KeyboardAvoidingView>
+      {privacyOpen && <Sheet visible title="Privacy policy" onClose={() => setPrivacyOpen(false)}>
+        <Label muted>Effective {legalDetails.effectiveDate}</Label>
+        <PrivacySections />
+      </Sheet>}
     </SafeAreaView>
   </ThemeSurface>;
 }
@@ -312,6 +314,7 @@ const styles = StyleSheet.create({
   tabSelected: { backgroundColor: ink },
   back: { alignItems: "center", alignSelf: "flex-start", minHeight: 44, gap: 8, marginTop: -8, marginBottom: -8 },
   field: { gap: 8 },
+  privacy: { minHeight: 44, justifyContent: "center", marginBottom: -8 },
   fieldHeading: { minHeight: 25, alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: -10 },
   forgot: { minHeight: 44, justifyContent: "center", marginVertical: -8 },
   inputShell: { minHeight: 54, borderWidth: 1, borderRadius: 14, backgroundColor: "#FBFBF8", alignItems: "center", paddingLeft: 13, paddingRight: 9, gap: 10 },

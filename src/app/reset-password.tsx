@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { AuthFlowScreen } from '../components/AuthFlowScreen';
 import { AppButton, AppInput, Label } from '../components/design';
@@ -8,10 +8,10 @@ import { requestPasswordReset, resetPassword } from '../lib/neonAuth';
 import { withStartupTimeout } from '../lib/startupTasks';
 
 export default function ResetPassword() {
-  const params = useLocalSearchParams<{ email?: string; token?: string }>();
-  const token = typeof params.token === 'string' ? params.token : '';
-  const { clearPasswordRecovery } = useSession();
-  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
+  const { email: linkedEmail, token: linkedToken } = useLocalSearchParams<{ email?: string; token?: string }>();
+  const { ready, beginPasswordRecovery, takePasswordRecovery, clearPasswordRecovery } = useSession();
+  const [token, setToken] = useState('');
+  const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
@@ -20,6 +20,26 @@ export default function ResetPassword() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const submitting = useRef(false);
+  useEffect(() => {
+    // Older inbound links may contain parameters. Replace the URL before
+    // showing the form and keep the handoff across a cold workspace remount.
+    if (linkedEmail !== undefined || linkedToken !== undefined) {
+      if (typeof linkedToken === 'string' && linkedToken) beginPasswordRecovery({ token: linkedToken });
+      else if (typeof linkedEmail === 'string') beginPasswordRecovery({ email: linkedEmail });
+      else clearPasswordRecovery();
+      router.replace('/reset-password');
+      return;
+    }
+    if (!ready) return;
+    const pending = takePasswordRecovery();
+    if (pending) {
+      // SessionProvider consumes a one-use ref. Reading it during render could
+      // discard the credential if React abandons that render before commit.
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- This value comes from the session ref after mount.
+      setToken('token' in pending ? pending.token : '');
+      setEmail('email' in pending ? pending.email : '');
+    }
+  }, [beginPasswordRecovery, clearPasswordRecovery, linkedEmail, linkedToken, ready, takePasswordRecovery]);
   const leave = () => { clearPasswordRecovery(); router.replace('/auth'); };
   const validEmail = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
   const save = async () => {
@@ -32,7 +52,7 @@ export default function ResetPassword() {
     submitting.current = true; setBusy(true);
     try {
       await withStartupTimeout(resetPassword(token || code.trim(), password, token ? undefined : email.trim()), 'Updating your password took too long. Check your connection and try again.');
-      clearPasswordRecovery(); setSaved(true); setPassword(''); setConfirmation(''); setCode('');
+      clearPasswordRecovery(); setSaved(true); setToken(''); setEmail(''); setPassword(''); setConfirmation(''); setCode('');
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Your password could not be updated. Please try again.'); }
     finally { submitting.current = false; setBusy(false); }
   };

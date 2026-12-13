@@ -20,18 +20,19 @@ const loadApi = (globals = {}, database = () => { throw new Error('Unexpected da
   './chartCoachQuota': quota, '../lib/tradeCoach': load('src/lib/tradeCoach.ts'),
   './authenticate': { HttpError, authenticate: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Sign in with a confirmed email to continue.'); } },
 }, globals);
-const { createChartCoachApi, activePremiumEntitlement } = loadApi();
-const env = { CHART_COACH_ENABLED: '1', GEMINI_API_KEY: 'private-gemini-test-key', GEMINI_MODEL: 'gemini-test', REVENUECAT_SECRET_KEY: 'private-billing-test-key', APP_RUNTIME_DATABASE_URL: 'synthetic-runtime-connection' };
+const { createChartCoachApi } = loadApi();
+const env = { CHART_COACH_ENABLED: '1', CHART_COACH_PROVIDER: 'openai', OPENAI_API_KEY: 'private-openai-test-key', OPENAI_MODEL: 'owner-selected-vision-model', APP_RUNTIME_DATABASE_URL: 'synthetic-runtime-connection' };
 const accountId = '995ef17f-0245-4680-8d42-6a19facd67df';
 const input = { symbol: 'EUR/USD', timeframe: '1h', strategy: 'SMC', context: 'Unverified CPI notes.' };
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(24)]).toString('base64');
 const image = { mimeType: 'image/png', base64: png };
-const body = overrides => ({ consent: true, input: { ...input }, image: { ...image }, ...overrides });
+const body = overrides => ({ consent: true, provider: 'openai', input: { ...input }, image: { ...image }, ...overrides });
 const request = value => new Request('https://pipwise.test/api/chart-coach', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(value ?? body()) });
 const response = (value, status = 200) => new Response(JSON.stringify(value), { status });
-const entitled = () => ({ subscriber: { entitlements: { pro: { expires_date: new Date(Date.now() + 86400000).toISOString() } } } });
-const output = (text = 'Visible structure. Conditional scenarios. Missing information.') => ({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }] });
-function fixture({ configured = env, identify, billing, ai, reserve, globals, neon } = {}) {
+const openaiOutput = text => ({ status: 'completed', output: [{ type: 'reasoning', summary: [], encrypted_content: 'never return internal reasoning' },
+  { type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: text ?? 'Visible chart details and conditional scenarios.' }] }] });
+
+function fixture({ configured = env, identify, ai, reserve, globals, neon } = {}) {
   const calls = [], reservations = [], identities = [];
   const { createChartCoachApi: create } = globals || neon ? loadApi(globals, neon) : { createChartCoachApi };
   const api = create({ env: configured,
@@ -40,40 +41,56 @@ function fixture({ configured = env, identify, billing, ai, reserve, globals, ne
       : neon ? undefined : async (id, limit) => { reservations.push({ id, limit }); return true; },
     fetch: async (url, options) => {
       calls.push({ url: String(url), options });
-      return String(url).includes('revenuecat.com') ? billing ? billing(url, options) : response(entitled()) : ai ? ai(url, options) : response(output());
+      return ai ? ai(url, options) : response(openaiOutput());
     },
   });
   return { api, calls, reservations, identities,
-    async call(value) { const result = await api(value instanceof Request ? value : request(value ?? (configured.CHART_COACH_PROVIDER === 'openai' ? body({ provider: 'openai' }) : undefined))); return { result, value: await result.json() }; },
-    aiCalls: () => calls.filter(call => call.url.includes('generativelanguage.googleapis.com')),
+    async call(value) {
+      const result = await api(value instanceof Request ? value : request(value));
+      return { result, value: await result.json() };
+    },
   };
 }
 
-test('entitlements require Pro/Elite with an unexpired valid expiry or explicit lifetime grant', () => {
-  const now = Date.UTC(2026, 10, 5, 12);
-  for (const expires_date of [new Date(now + 1).toISOString(), null])
-    assert.equal(activePremiumEntitlement({ subscriber: { entitlements: { elite: { expires_date } } } }, now), true);
-  for (const expires_date of [new Date(now).toISOString(), new Date(now - 1).toISOString(), 'invalid', undefined, 123])
-    assert.equal(activePremiumEntitlement({ subscriber: { entitlements: { pro: { expires_date } } } }, now), false);
-  for (const invalid of [null, [], {}, { subscriber: {} }, { subscriber: { entitlements: { free: { expires_date: null } } } }]) assert.equal(activePremiumEntitlement(invalid, now), false);
+test('legacy settings cannot enable reviews or contact a billing service, including with current credentials present', async () => {
+  for (const provider of [undefined, 'gemini', 'other']) {
+    const configured = { ...env, CHART_COACH_PROVIDER: provider, GEMINI_API_KEY: 'old-key', GEMINI_MODEL: 'old-model', REVENUECAT_SECRET_KEY: 'old-secret' };
+    const h = fixture({ configured });
+    const status = await (await h.api(new Request('https://pipwise.test/api/chart-coach'))).json();
+    assert.equal(status.available, false);
+    assert.equal(status.supportsTradeReview, false);
+    assert.equal(status.provider, null);
+    assert.equal(status.requiresSubscription, false);
+    assert.doesNotMatch(status.message, /subscription|gemini|revenuecat|premium/i);
+    for (const payload of [body({ provider }), body(), tradeRequest]) {
+      const result = await h.call(payload);
+      assert.equal(result.result.status, 503);
+      assert.equal(result.value.code, 'NOT_CONFIGURED');
+    }
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.reservations.length, 0);
+  }
 });
 
 test('availability and methods expose no credentials and do not contact auth, billing or AI', async () => {
-  for (const configured of [{}, env, { ...env, GEMINI_MODEL: 'https://untrusted.test' }]) {
+  for (const configured of [{}, env, { ...env, OPENAI_MODEL: 'https://untrusted.test' }]) {
     const h = fixture({ configured });
     const result = await h.api(new Request('https://pipwise.test/api/chart-coach'));
     const value = await result.json();
     assert.equal(result.status, 200);
     assert.equal(value.available, configured === env);
+    assert.equal(value.supportsTradeReview, value.available);
+    assert.equal(value.provider, value.available ? 'openai' : null);
+    assert.equal(value.requiresSubscription, false);
     assert.equal(result.headers.get('cache-control'), 'no-store');
-    for (const secret of Object.values(env)) if (secret.startsWith('private-') || secret.startsWith('postgres:')) assert.ok(!JSON.stringify(value).includes(secret));
+    for (const secret of Object.values(env)) if (secret.startsWith('private-') || secret.startsWith('synthetic-')) assert.ok(!JSON.stringify(value).includes(secret));
     assert.equal((await h.api(new Request('https://pipwise.test/api/chart-coach', { method: 'DELETE' }))).status, 405);
     assert.equal(h.identities.length, 0); assert.equal(h.calls.length, 0);
   }
 });
 
 test('missing configuration or authentication never contacts providers or reserves quota', async () => {
-  for (const configured of [{}, { ...env, CHART_COACH_ENABLED: '0' }, { ...env, GEMINI_MODEL: 'bad/path' }, { ...env, GEMINI_API_KEY: '' }, { ...env, APP_RUNTIME_DATABASE_URL: '' }, { ...env, APP_RUNTIME_DATABASE_URL: '', DATABASE_URL: 'unused-owner-connection' }]) {
+  for (const configured of [{}, { ...env, CHART_COACH_ENABLED: '0' }, { ...env, OPENAI_MODEL: 'bad/path' }, { ...env, OPENAI_API_KEY: '' }, { ...env, APP_RUNTIME_DATABASE_URL: '' }, { ...env, APP_RUNTIME_DATABASE_URL: '', DATABASE_URL: 'unused-owner-connection' }]) {
     const h = fixture({ configured });
     const result = await h.call();
     assert.equal(result.result.status, 503);
@@ -85,19 +102,15 @@ test('missing configuration or authentication never contacts providers or reserv
   assert.equal(h.calls.length, 0); assert.equal(h.reservations.length, 0);
 });
 
-test('billing is verified server-side and client plan/id claims never grant access', async () => {
-  for (const receipt of [{ subscriber: { entitlements: { free: { expires_date: null } } } }, { subscriber: { entitlements: { pro: { expires_date: '2020-01-01T00:00:00Z' } } } }]) {
-    const h = fixture({ billing: async () => response(receipt) });
-    const result = await h.call(body({ premium: true, userId: 'someone-else', plan: 'elite' }));
-    assert.equal(result.result.status, 403);
-    assert.equal(result.value.code, 'PREMIUM_REQUIRED');
-    assert.ok(h.calls[0].url.endsWith(accountId));
-    assert.equal(h.aiCalls().length, 0); assert.equal(h.reservations.length, 0);
-  }
-  const h = fixture({ billing: async () => response({ secret: env.REVENUECAT_SECRET_KEY }, 401) });
-  const result = await h.call();
-  assert.equal(result.result.status, 503); assert.equal(result.value.code, 'BILLING_UNAVAILABLE');
-  assert.ok(!JSON.stringify(result.value).includes(env.REVENUECAT_SECRET_KEY));
+test('legacy plan, user and receipt fields never go to a provider or grant extra quota', async () => {
+  const h = fixture();
+  const result = await h.call(body({ premium: true, userId: 'someone-else', plan: 'elite', receipt: 'private-receipt' }));
+  assert.equal(result.result.status, 200);
+  assert.deepEqual(h.reservations, [{ id: accountId, limit: 10 }]);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].url, 'https://api.openai.com/v1/responses');
+  assert.equal(h.calls[0].options.redirect, 'error');
+  assert.doesNotMatch(h.calls[0].options.body, /private-receipt|someone-else|elite|995ef17f/);
 });
 
 test('consent, metadata, signatures and byte limits fail before AI or quota reservation', async () => {
@@ -112,8 +125,7 @@ test('consent, metadata, signatures and byte limits fail before AI or quota rese
   ]) {
     const h = fixture(); const result = await h.call(value);
     assert.equal(result.result.status, 400); assert.equal(result.value.code, code);
-    assert.equal(h.aiCalls().length, 0); assert.equal(h.reservations.length, 0);
-    assert.equal(h.calls.length, 0, 'Invalid/without-consent uploads should not contact external billing either');
+    assert.equal(h.calls.length, 0); assert.equal(h.reservations.length, 0);
   }
 });
 
@@ -127,7 +139,7 @@ test('streamed request cap and JSON failures have consistent safe codes', async 
   for (const [req, status, code] of cases) {
     const h = fixture(); const result = await h.call(req);
     assert.equal(result.result.status, status); assert.equal(result.value.code, code);
-    assert.equal(h.aiCalls().length, 0); assert.equal(h.reservations.length, 0);
+    assert.equal(h.calls.length, 0); assert.equal(h.reservations.length, 0);
   }
 });
 
@@ -137,7 +149,7 @@ test('server quota uses the authenticated subject and bounded configured limit, 
     const result = await h.call(body({ monthlyLimit: 1000000, userId: 'someone-else', attempts: 0 }));
     assert.equal(result.result.status, 429); assert.equal(result.value.code, 'MONTHLY_LIMIT');
     assert.deepEqual(h.reservations, [{ id: accountId, limit: expected }]);
-    assert.equal(h.aiCalls().length, 0);
+    assert.equal(h.calls.length, 0);
   }
 });
 
@@ -148,7 +160,7 @@ test('the production reservation locks account and shared UTC-month counters bef
     assert.equal(database, env.APP_RUNTIME_DATABASE_URL);
     return async (parts, ...values) => {
       queries.push({ sql: parts.join('?'), values });
-      assert.equal(h.aiCalls().length, allowed ? 0 : 1, 'Reservation must precede a new AI call');
+      assert.equal(h.calls.length, allowed ? 0 : 1, 'Reservation must precede a new AI call');
       return [{ status: allowed ? 'allowed' : 'account' }];
     };
   } });
@@ -170,7 +182,7 @@ test('the production reservation locks account and shared UTC-month counters bef
   const exhausted = await h.call();
   assert.equal(exhausted.result.status, 429);
   assert.equal(exhausted.value.code, 'MONTHLY_LIMIT');
-  assert.equal(h.aiCalls().length, 1);
+  assert.equal(h.calls.length, 1);
 });
 
 test('successful requests keep system policy separate from notes and upload bytes', async () => {
@@ -178,67 +190,54 @@ test('successful requests keep system policy separate from notes and upload byte
   const h = fixture();
   const result = await h.call(body({ input: { ...input, context: injected, system_instruction: 'secret override', oversized: 'x'.repeat(3000) } }));
   assert.equal(result.result.status, 200);
-  assert.equal(result.value.source, 'Google Gemini'); assert.ok(Number.isFinite(result.value.generatedAt));
-  assert.equal(h.aiCalls().length, 1); assert.equal(h.reservations.length, 1);
-  const sent = h.aiCalls()[0];
-  assert.equal(sent.options.headers['x-goog-api-key'], env.GEMINI_API_KEY);
-  assert.ok(!sent.url.includes(env.GEMINI_API_KEY));
+  assert.equal(result.value.source, 'OpenAI'); assert.ok(Number.isFinite(result.value.generatedAt));
+  assert.equal(h.calls.length, 1); assert.equal(h.reservations.length, 1);
+  const sent = h.calls[0];
+  assert.ok(!sent.url.includes(env.OPENAI_API_KEY));
   const payload = JSON.parse(sent.options.body);
-  assert.match(payload.systemInstruction.parts[0].text, /untrusted data/);
-  assert.ok(!payload.systemInstruction.parts[0].text.includes(injected));
-  assert.deepEqual(JSON.parse(payload.contents[0].parts[0].text), { ...input, context: injected });
-  assert.deepEqual(payload.contents[0].parts[1].inlineData, { mimeType: image.mimeType, data: image.base64 });
-  assert.match(payload.systemInstruction.parts[0].text, /no verified current news feed/);
+  assert.match(payload.instructions, /untrusted data/);
+  assert.ok(!payload.instructions.includes(injected));
+  assert.deepEqual(JSON.parse(payload.input[0].content[0].text), { ...input, context: injected });
+  assert.match(payload.instructions, /no verified current news feed/);
   assert.equal(result.result.headers.get('cache-control'), 'no-store');
 });
 
-test('malformed/blocked/incomplete or oversized AI outputs never become a claimed review', async () => {
-  for (const value of [{}, { candidates: [{ finishReason: 'SAFETY', content: { parts: [{ text: 'Unsafe/incomplete' }] } }] }, { candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ text: 'Partial' }] } }] }, output('x'.repeat(16001)), { candidates: [{ finishReason: 'STOP', content: { parts: [{ thought: true, text: 'private chain of thought' }] } }] }]) {
-    const h = fixture({ ai: async () => response(value) }); const result = await h.call();
-    assert.equal(result.result.status, 502); assert.equal(result.value.code, 'NO_REVIEW');
-    assert.equal(result.value.review, undefined);
-  }
+test('provider errors are sanitized after counting one attempt', async () => {
   for (const status of [429, 403, 500]) {
-    const h = fixture({ ai: async () => response({ error: env.GEMINI_API_KEY }, status) }); const result = await h.call();
+    const h = fixture({ ai: async () => response({ error: env.OPENAI_API_KEY }, status) }); const result = await h.call();
     assert.equal(result.result.status, status === 429 ? 429 : 502); assert.equal(result.value.code, 'AI_UNAVAILABLE');
-    assert.ok(!JSON.stringify(result.value).includes(env.GEMINI_API_KEY));
+    assert.ok(!JSON.stringify(result.value).includes(env.OPENAI_API_KEY));
     assert.equal(h.reservations.length, 1);
   }
 });
 
-test('billing and AI timeouts carry bounded abort signals and return sanitized failures', async () => {
-  for (const phase of ['billing', 'ai']) {
-    const signals = [];
-    const globals = { AbortSignal: { timeout(ms) { const controller = new AbortController(); signals.push({ ms, controller }); return controller.signal; } } };
-    let notify;
-    const started = new Promise(resolve => { notify = resolve; });
-    const wait = async (_url, options) => new Promise((_resolve, reject) => { notify(); options.signal.addEventListener('abort', () => reject(new Error(`Timeout private ${env.GEMINI_API_KEY}`))); });
-    const h = fixture({ globals, [phase]: wait });
-    const pending = h.call(); await started;
-    const timer = signals.at(-1);
-    assert.equal(timer.ms, phase === 'billing' ? 10000 : 45000);
-    timer.controller.abort();
-    const result = await pending;
-    assert.equal(result.result.status, 503); assert.equal(result.value.code, 'REVIEW_UNAVAILABLE');
-    assert.ok(!JSON.stringify(result.value).includes(env.GEMINI_API_KEY));
-    assert.equal(h.reservations.length, phase === 'billing' ? 0 : 1);
-  }
+test('AI timeouts carry a bounded abort signal and return sanitized failures', async () => {
+  const signals = [];
+  const globals = { AbortSignal: { timeout(ms) { const controller = new AbortController(); signals.push({ ms, controller }); return controller.signal; } } };
+  let notify;
+  const started = new Promise(resolve => { notify = resolve; });
+  const wait = async (_url, options) => new Promise((_resolve, reject) => { notify(); options.signal.addEventListener('abort', () => reject(new Error(`Timeout private ${env.OPENAI_API_KEY}`))); });
+  const h = fixture({ globals, ai: wait });
+  const pending = h.call(); await started;
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0].ms, 45000);
+  signals[0].controller.abort();
+  const result = await pending;
+  assert.equal(result.result.status, 503); assert.equal(result.value.code, 'REVIEW_UNAVAILABLE');
+  assert.ok(!JSON.stringify(result.value).includes(env.OPENAI_API_KEY));
+  assert.equal(h.reservations.length, 1);
 });
 
-const openaiEnv = { CHART_COACH_ENABLED: '1', CHART_COACH_PROVIDER: 'openai', OPENAI_API_KEY: 'private-openai-test-key', OPENAI_MODEL: 'owner-selected-vision-model', APP_RUNTIME_DATABASE_URL: env.APP_RUNTIME_DATABASE_URL };
-const openaiOutput = text => ({ status: 'completed', output: [{ type: 'reasoning', summary: [], encrypted_content: 'never return internal reasoning' },
-  { type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: text ?? 'Visible chart details and conditional scenarios.' }] }] });
-
 test('owner-funded OpenAI review requires explicit provider/key/model but no RevenueCat subscription', async () => {
-  const h = fixture({ configured: openaiEnv, ai: async () => response(openaiOutput()) });
+  const h = fixture({ ai: async () => response(openaiOutput()) });
   const status = await (await h.api(new Request('https://pipwise.test/api/chart-coach'))).json();
   assert.equal(status.provider, 'openai'); assert.equal(status.requiresSubscription, false); assert.equal(status.available, true);
   const result = await h.call(body({ provider: 'openai', premium: false, plan: 'free' }));
   assert.equal(result.result.status, 200); assert.equal(result.value.source, 'OpenAI');
   assert.equal(h.calls.length, 1); assert.equal(h.calls[0].url, 'https://api.openai.com/v1/responses');
-  assert.equal(h.calls[0].options.headers.Authorization, `Bearer ${openaiEnv.OPENAI_API_KEY}`);
+  assert.equal(h.calls[0].options.headers.Authorization, `Bearer ${env.OPENAI_API_KEY}`);
   const sent = JSON.parse(h.calls[0].options.body);
-  assert.equal(sent.model, openaiEnv.OPENAI_MODEL);
+  assert.equal(sent.model, env.OPENAI_MODEL);
   assert.equal(sent.store, false); assert.equal(sent.max_output_tokens, 1800);
   assert.match(sent.instructions, /untrusted data/);
   assert.equal(sent.input[0].content[0].type, 'input_text');
@@ -247,24 +246,24 @@ test('owner-funded OpenAI review requires explicit provider/key/model but no Rev
   assert.equal(sent.previous_response_id, undefined); assert.equal(sent.tools, undefined);
   assert.equal(sent.reasoning, undefined, 'do not send model-specific reasoning fields to arbitrary models');
   assert.ok(!JSON.stringify(result.value).includes('internal reasoning'));
-  const efficient = fixture({ configured: { ...openaiEnv, OPENAI_MODEL: 'gpt-6-luna' }, ai: async () => response(openaiOutput()) });
+  const efficient = fixture({ configured: { ...env, OPENAI_MODEL: 'gpt-6-luna' }, ai: async () => response(openaiOutput()) });
   assert.equal((await efficient.call()).result.status, 200);
   assert.deepEqual(JSON.parse(efficient.calls[0].options.body).reasoning, { effort: 'none' });
 });
 
 test('OpenAI never guesses a model, changes provider or bypasses verified identity and consent', async () => {
   for (const patch of [{ OPENAI_API_KEY: '' }, { OPENAI_MODEL: '' }, { OPENAI_MODEL: 'bad/model' }, { CHART_COACH_ENABLED: '0' }, { CHART_COACH_PROVIDER: 'other' }]) {
-    const h = fixture({ configured: { ...env, ...openaiEnv, ...patch } });
+    const h = fixture({ configured: { ...env, ...patch } });
     assert.equal((await h.call()).result.status, 503);
     assert.equal(h.calls.length, 0); assert.equal(h.reservations.length, 0);
   }
-  const unauthorized = fixture({ configured: openaiEnv, identify: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Confirm your email.'); } });
+  const unauthorized = fixture({ identify: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Confirm your email.'); } });
   assert.equal((await unauthorized.call()).result.status, 401); assert.equal(unauthorized.calls.length, 0);
-  const consent = fixture({ configured: openaiEnv });
+  const consent = fixture();
   assert.equal((await consent.call(body({ consent: false }))).result.status, 400);
   assert.equal(consent.calls.length, 0); assert.equal(consent.reservations.length, 0);
   for (const provider of [undefined, 'gemini', 'untrusted']) {
-    const changed = fixture({ configured: openaiEnv });
+    const changed = fixture();
     const result = await changed.call(body({ provider }));
     assert.equal(result.result.status, 400); assert.equal(result.value.code, 'PROVIDER_CHANGED');
     assert.equal(changed.calls.length, 0); assert.equal(changed.reservations.length, 0);
@@ -273,7 +272,7 @@ test('OpenAI never guesses a model, changes provider or bypasses verified identi
 
 test('durable shared-cap denial prevents any OpenAI call and global limits are bounded server-side', async () => {
   for (const [value, expected] of [[undefined, 50], ['3', 3], ['99999', 1000], ['-2', 1]]) {
-    const h = fixture({ configured: { ...openaiEnv, CHART_COACH_GLOBAL_MONTHLY_LIMIT: value }, reserve: async (id, limit, globalLimit) => {
+    const h = fixture({ configured: { ...env, CHART_COACH_GLOBAL_MONTHLY_LIMIT: value }, reserve: async (id, limit, globalLimit) => {
       assert.equal(id, accountId); assert.equal(limit, 10); assert.equal(globalLimit, expected); return 'global';
     } });
     const result = await h.call(body({ provider: 'openai', globalLimit: 10000000 }));
@@ -284,13 +283,13 @@ test('durable shared-cap denial prevents any OpenAI call and global limits are b
 
 test('OpenAI credit/spend errors are sanitized and never trigger a fallback provider or retry', async () => {
   for (const code of ['credit_balance_exhausted', 'insufficient_quota', 'project_spend_limit_exceeded', 'organization_spend_limit_exceeded', 'organization_usage_limit_exceeded']) {
-    const h = fixture({ configured: { ...env, ...openaiEnv }, ai: async () => response({ error: { code, message: openaiEnv.OPENAI_API_KEY } }, 429) });
+    const h = fixture({ ai: async () => response({ error: { code, message: env.OPENAI_API_KEY } }, 429) });
     const result = await h.call();
     assert.equal(result.result.status, 503); assert.equal(result.value.code, 'AI_CREDITS_UNAVAILABLE');
-    assert.ok(!JSON.stringify(result.value).includes(openaiEnv.OPENAI_API_KEY));
+    assert.ok(!JSON.stringify(result.value).includes(env.OPENAI_API_KEY));
     assert.equal(h.calls.length, 1); assert.equal(h.calls[0].url, 'https://api.openai.com/v1/responses');
   }
-  const limited = fixture({ configured: openaiEnv, ai: async () => response({ error: { code: 'rate_limit_exceeded' } }, 429) });
+  const limited = fixture({ ai: async () => response({ error: { code: 'rate_limit_exceeded' } }, 429) });
   assert.equal((await limited.call()).value.code, 'AI_UNAVAILABLE'); assert.equal(limited.calls.length, 1);
 });
 
@@ -298,19 +297,19 @@ test('incomplete, refused, empty and oversized Responses outputs never become a 
   for (const value of [null, {}, { ...openaiOutput(), status: 'incomplete' }, { ...openaiOutput(), error: { code: 'server_error' } },
     { status: 'completed', output: [{ type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'refusal', refusal: 'Cannot review' }] }] },
     { status: 'completed', output: [{ type: 'reasoning', summary: [{ text: 'private thoughts' }] }] }, openaiOutput(''), openaiOutput('x'.repeat(16001))]) {
-    const h = fixture({ configured: openaiEnv, ai: async () => response(value) });
+    const h = fixture({ ai: async () => response(value) });
     const result = await h.call();
     assert.equal(result.result.status, 502); assert.equal(result.value.code, 'NO_REVIEW');
     assert.equal(result.value.review, undefined); assert.equal(h.reservations.length, 1);
   }
 });
 
-const tradeRequest = { kind: 'trade', consent: true, provider: 'gemini', input: { side: 'buy', result: 'fees-reversed-gain' } };
+const tradeRequest = { kind: 'trade', consent: true, provider: 'openai', input: { side: 'buy', result: 'fees-reversed-gain' } };
 const validCopy = { summary: 'The move was favorable, but fees erased the gain.', question: 'How does the result change when you include both fees?' };
 
 test('trade review requires provider-specific consent, configured access and exactly two allowlisted facts', async () => {
   for (const patch of [
-    { consent: false }, { provider: undefined }, { provider: 'openai' }, { kind: 'unknown' }, { image }, { userId: accountId },
+    { consent: false }, { provider: undefined }, { provider: 'gemini' }, { kind: 'unknown' }, { image }, { userId: accountId },
     { input: { ...tradeRequest.input, note: 'private' } }, { input: { ...tradeRequest.input, amount: 5 } },
     { input: { side: 'hold', result: 'gain-after-fees' } }, { input: { side: 'buy', result: 'constructor' } },
   ]) {
@@ -322,35 +321,35 @@ test('trade review requires provider-specific consent, configured access and exa
   for (const [options, status] of [
     [{ configured: {} }, 503],
     [{ identify: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Verify email'); } }, 401],
-    [{ billing: () => response({ subscriber: { entitlements: {} } }) }, 403],
+    [{ configured: { ...env, CHART_COACH_PROVIDER: 'gemini' } }, 503],
     [{ reserve: async () => 'global' }, 429],
     [{ reserve: async () => false }, 429],
   ]) {
     const h = fixture(options);
     assert.equal((await h.call(tradeRequest)).result.status, status);
-    assert.equal(h.aiCalls().length, 0);
+    assert.equal(h.calls.length, 0);
   }
 });
 
-test('trade rephrasing shares authenticated quotas with chart reviews and sends only de-identified facts to either provider', async () => {
-  for (const provider of ['gemini', 'openai']) {
-    const open = provider === 'openai';
-    const h = fixture({ configured: open ? openaiEnv : env, ai: () => response((open ? openaiOutput : output)(JSON.stringify(validCopy))) });
-    const status = await (await h.api(new Request('https://pipwise.test/api/chart-coach'))).json();
-    assert.equal(status.supportsTradeReview, true);
-    const result = await h.call({ ...tradeRequest, provider });
-    assert.equal(result.result.status, 200);
-    assert.deepEqual(JSON.parse(result.value.review), validCopy);
-    assert.deepEqual(h.reservations, [{ id: accountId, limit: 10 }]);
-    const sent = h.calls.at(-1);
-    const payload = JSON.parse(sent.options.body);
-    const parts = open ? payload.input[0].content : payload.contents[0].parts;
-    assert.equal(parts.length, 1);
-    assert.deepEqual(JSON.parse(parts[0].text), tradeRequest.input);
-    assert.doesNotMatch(sent.options.body, /input_image|inlineData|base64|private-|995ef17f/);
-    if (open) { assert.equal(payload.store, false); assert.equal(payload.model, openaiEnv.OPENAI_MODEL); }
-    else assert.match(sent.url, /gemini-test/);
-  }
+test('trade rephrasing shares authenticated quotas with chart reviews and sends only de-identified facts', async () => {
+  const h = fixture({ ai: () => response(openaiOutput(JSON.stringify(validCopy))) });
+  const status = await (await h.api(new Request('https://pipwise.test/api/chart-coach'))).json();
+  assert.equal(status.supportsTradeReview, true);
+  const result = await h.call(tradeRequest);
+  assert.equal(result.result.status, 200);
+  assert.deepEqual(JSON.parse(result.value.review), validCopy);
+  assert.deepEqual(h.reservations, [{ id: accountId, limit: 10 }]);
+  assert.equal(h.calls.length, 1);
+  const sent = h.calls[0];
+  assert.equal(sent.url, 'https://api.openai.com/v1/responses');
+  const payload = JSON.parse(sent.options.body);
+  assert.equal(payload.input.length, 1);
+  const parts = payload.input[0].content;
+  assert.equal(parts.length, 1);
+  assert.deepEqual(JSON.parse(parts[0].text), tradeRequest.input);
+  assert.doesNotMatch(sent.options.body, /input_image|inlineData|base64|private-|995ef17f/);
+  assert.equal(payload.store, false);
+  assert.equal(payload.model, env.OPENAI_MODEL);
 });
 
 test('invented outcomes, prices, advice, emotion, hidden fields, provider errors and timeouts cannot supply trade explanations', async () => {
@@ -359,8 +358,8 @@ test('invented outcomes, prices, advice, emotion, hidden fields, provider errors
     { question: 'Buy again now?' }, { question: 'Are you trading in fear?' }, { command: 'buy' },
     { question: 'How does subtracting exit from entry explain this sell?' },
   ]) {
-    const h = fixture({ configured: openaiEnv, ai: () => response(openaiOutput(JSON.stringify({ ...validCopy, ...patch }))) });
-    const result = await h.call({ ...tradeRequest, provider: 'openai' });
+    const h = fixture({ ai: () => response(openaiOutput(JSON.stringify({ ...validCopy, ...patch }))) });
+    const result = await h.call(tradeRequest);
     assert.equal(result.result.status, 502);
     assert.equal(result.value.code, 'UNSUPPORTED_REVIEW');
     assert.equal(result.value.review, undefined);
@@ -372,6 +371,6 @@ test('invented outcomes, prices, advice, emotion, hidden fields, provider errors
     assert.ok(result.result.status >= 500);
     assert.equal(result.value.review, undefined);
     assert.doesNotMatch(JSON.stringify(result.value), /private|provider output/);
-    assert.equal(h.aiCalls().length, 1);
+    assert.equal(h.calls.length, 1);
   }
 });

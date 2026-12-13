@@ -1,4 +1,4 @@
-import { aggregateCandles, Asset, assets, Candle, marketSeed, nextRandom, syntheticHistory } from './market';
+import { aggregateCandles, Asset, assets, Candle, marketSeed, nextRandom, syntheticHistory, syntheticMinuteScale } from './market';
 import { MarketCandleSeries, MarketTimeframe, marketTimeframes, timeframeMilliseconds } from './marketTypes';
 
 export const demoPricingSource = 'moving-demo-v1' as const;
@@ -9,6 +9,28 @@ export type DemoLevel = { label: string; price: number; color: string };
 export type DemoSnapshot = { revision: number; asOf: number; originAt: number; quotes: Record<string, DemoQuote> };
 type MarketState = { random: number; steps: number; series: Record<MarketTimeframe, MarketCandleSeries> };
 type SavedMarket = { version: 1; asOf: number; originAt?: number; quotes: Record<string, DemoQuote>; states: Record<string, MarketState> };
+
+function nextPrice(asset: Asset, previous: number, state: MarketState) {
+  // Each instrument has an independent stream. A little prior momentum and
+  // variable step size allow runs and pullbacks without a shared trend timer.
+  const prior = state.random / 0x80000000 - 1;
+  state.random = nextRandom(state.random);
+  state.steps++;
+  const noise = state.random / 0x80000000 - 1;
+  const step = syntheticMinuteScale(asset, true) / Math.sqrt(60);
+  const impulse = noise * (0.7 + 0.6 * Math.abs(prior)) + prior * 0.1;
+  const increment = step * impulse + (asset.price - previous) / 40000;
+  // Whole tick arithmetic keeps the quoted price and every OHLC close equal.
+  const scale = 10 ** asset.precision;
+  const base = Math.round(asset.price * scale);
+  const change = Math.round(increment * scale) || (increment < 0 ? -1 : 1);
+  const next = Math.round(previous * scale) + change;
+  const limit = Math.floor(base * 1.5);
+  // Keep even a boundary quote inside the exact restore and challenge
+  // comparisons. For EUR/USD, 1.08472 * 1.5 is just below 1.62708.
+  const maximum = limit / scale > asset.price * 1.5 ? limit - 1 : limit;
+  return Math.max(Math.ceil(base * 0.5), Math.min(maximum, next)) / scale;
+}
 
 function validCandle(candle: Candle) {
   return [candle.time, candle.open, candle.high, candle.low, candle.close].every(Number.isFinite)
@@ -84,21 +106,7 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
     for (const asset of assets) {
       const state = states[asset.symbol];
       const previous = getQuote(asset.symbol).price;
-      state.random = nextRandom(state.random);
-      state.steps++;
-      // Alternating trend and range regimes make higher highs, pullbacks and consolidation.
-      // One bounded step on resume prevents replaying unattended hours as fabricated market ticks.
-      const regime = Math.floor(state.steps / 45) % 4;
-      const trend = regime === 0 ? 0.28 : regime === 2 ? -0.28 : 0;
-      const noise = state.random / 4294967296 - 0.5;
-      const volatility = asset.category === 'Crypto' ? 0.00055 : 0.00022;
-      const reversion = (asset.price - previous) / asset.price * 0.004;
-      const increment = previous * ((noise + trend) * volatility + reversion);
-      const minimumTick = 10 ** -asset.precision;
-      const minimum = Math.ceil(asset.price * 0.5 / minimumTick) * minimumTick;
-      const maximum = Math.floor(asset.price * 1.5 / minimumTick) * minimumTick;
-      const price = Number(Math.max(minimum, Math.min(maximum,
-        previous + (Math.abs(increment) < minimumTick ? (noise >= 0 ? minimumTick : -minimumTick) : increment))).toFixed(asset.precision));
+      const price = nextPrice(asset, previous, state);
       quotes[asset.symbol] = { symbol: asset.symbol, price, changePercent: (price / asset.price - 1) * 100, asOf: time, source };
       for (const timeframe of marketTimeframes) {
         const span = timeframeMilliseconds[timeframe];

@@ -73,6 +73,7 @@ test('same-account feedback uses the app API and requires an explicit delivery a
     assert.equal(result.error, null);
     assert.equal(h.requests[0].url, platform === 'web' ? '/api/feedback' : 'https://pipwise.example/api/feedback');
     assert.equal(h.requests[0].options.method, 'POST');
+    assert.equal(h.requests[0].options.redirect, 'error');
     assert.equal(h.requests[0].options.headers.Authorization, 'Bearer signed-account-token');
     assert.equal(h.requests[0].options.headers['X-Pipwise-Session'], 'SESSION_PROOF_PLACEHOLDER');
     assert.equal(h.requests[0].options.headers['Content-Type'], 'application/json');

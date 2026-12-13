@@ -37,7 +37,7 @@ export async function submitFeedback(payload: FeedbackPayload, signal?: AbortSig
     const credentials = await withStartupTimeout(getBackendCredentials(payload.user_id), 'Connecting your account took too long. Please try again.', 10000);
     checkAccount();
     const response = await fetch(url, {
-      method: 'POST', signal: controller.signal,
+      method: 'POST', signal: controller.signal, redirect: 'error',
       headers: { Authorization: `Bearer ${credentials.token}`, 'X-Pipwise-Session': credentials.sessionToken, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify(payload),
     });

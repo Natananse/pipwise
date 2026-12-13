@@ -30,7 +30,15 @@ function harness({ platform = 'android', storage = new Map() } = {}) {
     'react-native': { Platform: { OS: platform } },
     './registrationDetails': registration,
     './persistence': persistence,
-    './secureStorage': { loadSecureStore: async () => ({ getItemAsync: async key => storage.get(key) || null, setItemAsync: async (key, value) => storage.set(key, value), deleteItemAsync: async key => storage.delete(key) }) },
+    './secureStorage': { loadSecureStore: async () => ({
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'device-only',
+      getItemAsync: async key => storage.get(key) || null,
+      setItemAsync: async (key, value, options) => {
+        assert.equal(options.keychainAccessible, 'device-only');
+        storage.set(key, value);
+      },
+      deleteItemAsync: async key => storage.delete(key),
+    }) },
     './startupTasks': { withStartupTimeout: promise => promise },
     './neonAuth': {
       getAuthSession: async () => currentSession,
@@ -53,6 +61,7 @@ test('account-details requests authenticate and never send a client-chosen accou
   const h = harness();
   await h.api.saveAccountDetails(details);
   assert.equal(h.requests[0].url, 'https://pipwise.example/api/account-details');
+  assert.equal(h.requests[0].options.redirect, 'error');
   assert.equal(h.requests[0].options.headers.Authorization, 'Bearer signed-token');
   assert.equal(h.requests[0].options.headers['X-Pipwise-Session'], 'SESSION_PROOF_PLACEHOLDER');
   assert.deepEqual(JSON.parse(h.requests[0].options.body), details);
@@ -60,6 +69,7 @@ test('account-details requests authenticate and never send a client-chosen accou
   const web = harness({ platform: 'web' });
   await web.api.getAccountDetails();
   assert.equal(web.requests[0].url, '/api/account-details');
+  assert.equal(web.requests[0].options.redirect, 'error');
 });
 
 test('native pending details survive the email-code step and flush only for the matching email', async () => {

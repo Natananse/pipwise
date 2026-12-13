@@ -5,6 +5,7 @@ import { clearAuthAfterAccountDeletion, getAccountDeletionCredentials, lockAuthF
 import { pausePersistenceForAccountDeletion } from './persistence';
 import { createDemoMarket, demoMarket } from './demoMarket';
 import { accountStorageKeys } from './learnerStorage';
+import { StartupTimeoutError, withStartupTimeout } from './startupTasks';
 
 export class AccountDeletionError extends Error {
   constructor(message: string, readonly code?: string, readonly deletedAccountId?: string) { super(message); this.name = 'AccountDeletionError'; }
@@ -24,16 +25,23 @@ export function accountDeletionEndpoint() {
 export async function requestAccountDeletion(expectedAccountId?: string): Promise<void> {
   const endpoint = accountDeletionEndpoint();
   let changed = false;
+  let submitted = false;
   let accountId = expectedAccountId;
-  const unsubscribe = subscribeAuth(next => { if (accountId && next && next.user.id !== accountId) changed = true; });
+  const unsubscribe = subscribeAuth(next => {
+    // Once submitted, sign-out can be the result of successful deletion.
+    if (next ? accountId && next.user.id !== accountId : !submitted) changed = true;
+  });
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
-  try {
+  const send = async () => {
     const credentials = await getAccountDeletionCredentials(expectedAccountId);
+    // A native credential read can finish after the user sees the timeout.
+    // That expired attempt must never start a destructive request.
+    if (controller.signal.aborted) return;
     accountId = credentials.accountId;
     if (changed) throw new AccountDeletionError('Your account changed. Reopen account deletion.');
+    submitted = true;
     const response = await fetch(endpoint, {
-      method: 'POST', signal: controller.signal,
+      method: 'POST', signal: controller.signal, redirect: 'error',
       headers: { Authorization: `Bearer ${credentials.token}`, 'X-Pipwise-Session': credentials.sessionToken, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ confirmation: 'DELETE' }),
     });
@@ -45,10 +53,16 @@ export async function requestAccountDeletion(expectedAccountId?: string): Promis
     );
     if (result.deleted !== true) throw new AccountDeletionError('The service did not confirm deletion. Please try again.');
     if (changed) throw new AccountDeletionError('Your previous account was deleted. Your current account and local data have been preserved.', 'DELETED_ACCOUNT_CHANGED', accountId);
+  };
+  try {
+    await withStartupTimeout(send(), 'The deletion request timed out. Sign in again to check your account before retrying.', 20000);
   } catch (error) {
-    if (controller.signal.aborted) throw new AccountDeletionError('The deletion request timed out. Sign in again to check your account before retrying.');
+    if (error instanceof StartupTimeoutError) {
+      controller.abort();
+      throw new AccountDeletionError(submitted ? error.message : 'Checking your sign-in timed out. No deletion request was sent. Please try again.');
+    }
     throw error;
-  } finally { clearTimeout(timeout); unsubscribe(); }
+  } finally { unsubscribe(); }
 }
 
 /** Wait for old writes before erasing only this app's keys, never unrelated storage. */
@@ -67,13 +81,20 @@ export function clearDeletedAccountLocalData(expectedAccountId?: string): Promis
   const promise = (async () => {
     try {
       await pausePersistenceForAccountDeletion();
-      await clearAuthAfterAccountDeletion();
-      await clearRegistrationAfterAccountDeletion();
-      const keys = await AsyncStorage.getAllKeys();
-      const owned = expectedAccountId
-        ? await accountStorageKeys(keys, expectedAccountId)
-        : keys.filter(key => !key.startsWith('pipwise.learner.') && (/^(?:pips?wise[.\-])/.test(key) || ['demo', 'disclaimer', 'onboarded', 'theme'].includes(key)));
-      await AsyncStorage.multiRemove(owned);
+      // The service has confirmed deletion. A failure in one storage provider
+      // must not leave the other stores untouched or release the lock early.
+      const clearRecords = async () => {
+        const keys = await AsyncStorage.getAllKeys();
+        const owned = expectedAccountId
+          ? await accountStorageKeys(keys, expectedAccountId)
+          : keys.filter(key => !key.startsWith('pipwise.learner.') && (/^(?:pips?wise[.\-])/.test(key) || ['demo', 'disclaimer', 'onboarded', 'theme'].includes(key)));
+        await AsyncStorage.multiRemove(owned);
+      };
+      const results = await Promise.allSettled([
+        clearAuthAfterAccountDeletion(), clearRegistrationAfterAccountDeletion(), clearRecords(),
+      ]);
+      if (results.some(result => result.status === 'rejected'))
+        throw new AccountDeletionError('Storage unavailable. Your account was deleted. Please retry clearing this device.');
       demoMarket.restore(createDemoMarket().serialize());
     } finally { unlock(); }
   })();

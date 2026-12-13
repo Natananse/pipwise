@@ -38,8 +38,11 @@ export default function AuthCallback() {
     }
     void completeAuthCallback(callbackUrl).then(({ recovery, token, destination }) => {
       if (!active) return;
-      if (recovery) beginPasswordRecovery();
-      router.replace(recovery ? { pathname: '/reset-password', params: { token } } : destination === '/delete-account' ? '/delete-account' : '/auth');
+      if (recovery) {
+        if (!token) throw new Error('The recovery link is incomplete. Request a new link and try again.');
+        beginPasswordRecovery({ token });
+      }
+      router.replace(recovery ? '/reset-password' : destination === '/delete-account' ? '/delete-account' : '/auth');
     }).catch(cause => {
       if (active) setFailure({ url: callbackUrl, attempt, message: cause instanceof Error ? cause.message : 'This sign-in link did not finish. Request a new link and try again.' });
     });

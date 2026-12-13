@@ -226,6 +226,30 @@ test('deletion preserves a v1 workspace rewritten by a different account after r
   assert.deepEqual(JSON.parse(restored.workspace).wallet, JSON.parse(replacement).wallet);
 });
 
+test('a rolled-back v1 workspace belongs to its current named owner even when the v2 tag is stale', async () => {
+  const h = fixture();
+  const savedA = await h.restoreWorkspace(h.a);
+  const replacement = { ...legacy, profile: { ...legacy.profile, accountId: 'learner.B', displayName: 'New owner' } };
+  h.disk.set(legacyKey, JSON.stringify(replacement));
+  const restoredB = await h.restoreWorkspace(h.b);
+  assert.equal(JSON.parse(restoredB.workspace).profile.displayName, 'New owner');
+  assert.deepEqual(JSON.parse(restoredB.workspace).wallet, JSON.parse(legacyRaw).wallet);
+  assert.equal(h.disk.get('pipwise.legacy-owner.v2'), h.b);
+  assert.deepEqual(await h.restoreWorkspace(h.a), savedA);
+});
+
+test('deleting the new owner before migration removes their original and stale tag while preserving the other wallet', async () => {
+  const h = fixture();
+  const savedA = await h.restoreWorkspace(h.a);
+  h.disk.set(legacyKey, JSON.stringify({ ...legacy, profile: { ...legacy.profile, accountId: 'learner.B' } }));
+  for (const key of await h.accountStorageKeys([...h.disk.keys()], 'learner.B')) h.disk.delete(key);
+  assert.equal(h.disk.has(legacyKey), false);
+  assert.equal(h.disk.has(priceKey), false);
+  assert.equal(h.disk.has('pipwise.legacy-owner.v2'), false);
+  assert.deepEqual(await h.restoreWorkspace(h.a), savedA);
+  assert.equal((await h.restoreWorkspace('demo')).prices, null);
+});
+
 test('scope keys are collision-free and private learning data survives switching until only its owner deletes it', async () => {
   const h = fixture();
   const ids = ['demo', 'learner.A', 'learner.A.1', 'learner.A%2E1', 'ዝ', '🎯'];

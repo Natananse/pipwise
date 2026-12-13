@@ -115,6 +115,14 @@ export function aggregateCandles(candles: readonly Candle[], timeframe: MarketTi
 
 export const sampleAsOf = Date.UTC(2026, 9, 30, 16, 23, 30);
 
+/** Shared scale for the seeded candles and subsequent one-second price walk.
+ * A coarse quote (e.g. WTI at $0.01 precision) needs room for 60 rounded
+ * steps. The minimum keeps a new minute comparable to its initial history. */
+export function syntheticMinuteScale(asset: Asset, moving: boolean) {
+  const scale = asset.price * (asset.category === 'Crypto' ? 0.0008 : 0.0003);
+  return moving ? Math.max(scale, 12 * 10 ** -asset.precision) : scale;
+}
+
 /** Build one price path backwards from the executable quote. Aggregate each
  * overlapping window and synthesize only the older, non-overlapping prefix.
  * This avoids generating 120 days of minute bars at app startup. */
@@ -133,7 +141,7 @@ export function syntheticHistory(asset: Asset, options?: { asOf: number; limit: 
     const anchor = Math.floor(asOf / span) * span;
     // Include the whole oldest parent bucket before trimming this timeframe.
     const start = Math.max(0, Math.floor((anchor - (limit - 1) * span) / nextSpan) * nextSpan);
-    const volatility = asset.price * (asset.category === 'Crypto' ? 0.0008 : 0.0003) * Math.sqrt(span / 60000);
+    const volatility = syntheticMinuteScale(asset, !!options) * Math.sqrt(span / 60000);
     const prefix: Candle[] = [];
     let close = bars[0]?.open ?? asset.price;
     for (let time = bars.length ? bars[0].time - span : anchor; time >= start; time -= span) {

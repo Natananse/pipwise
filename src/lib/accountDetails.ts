@@ -19,7 +19,7 @@ function endpoint(): string {
   const fallback = process.env.EXPO_PUBLIC_NATIVE_AUTH_RETURN_URL;
   try {
     const url = new URL(configured || fallback || '');
-    if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) throw new Error();
     return `${url.origin}/api/account-details`;
   } catch {
     throw new Error('Account profile storage is not connected. Please try again after the app service is configured.');
@@ -42,7 +42,7 @@ async function requestDetails(method: 'GET' | 'PUT', details?: AccountDetails, e
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
       const response = await fetch(url, {
-        method, signal: controller.signal,
+        method, signal: controller.signal, redirect: 'error',
         headers: { Accept: 'application/json', Authorization: `Bearer ${credentials.token}`, 'X-Pipwise-Session': credentials.sessionToken, ...(method === 'PUT' ? { 'Content-Type': 'application/json' } : {}) },
         ...(method === 'PUT' ? { body: JSON.stringify(details) } : {}),
       });
@@ -105,7 +105,12 @@ export function stageRegistrationDetails(email: string, details: AccountDetails)
     const normalizedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 254) throw new Error('Enter a valid email address.');
     const draft: Draft = { email: normalizedEmail, details: normalizeRegistrationDetails(details), expiresAt: Date.now() + draftLifetime, id: `${Date.now()}-${Math.random().toString(36).slice(2)}` };
-    if (Platform.OS !== 'web') await (await loadSecureStore()).setItemAsync(pendingKey, JSON.stringify(draft));
+    if (Platform.OS !== 'web') {
+      const storage = await loadSecureStore();
+      await storage.setItemAsync(pendingKey, JSON.stringify(draft), {
+        keychainAccessible: storage.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+      });
+    }
     pending = draft;
   });
 }

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createDemoMarket, demoMarket } from './demoMarket';
@@ -12,6 +12,13 @@ const missingPricesMessage = 'Saved demo prices are missing for your open positi
 const enqueueSave = createPersistenceQueue(true);
 let currentScope: string | undefined;
 const priceKey = (scope?: string) => scope === undefined ? storageKey : scopedKey(scope, 'prices.v1');
+const inForeground = () => AppState.currentState === 'active';
+function subscribeToVisibility(notify: () => void) {
+  const subscription = AppState.addEventListener('change', notify);
+  return () => subscription.remove();
+}
+const skipUpdates = () => () => {};
+
 export function persistDemoMarket(scope?: string) {
   if (scope !== currentScope) return Promise.reject(new Error('Your practice account has changed.'));
   const key = priceKey(scope);
@@ -32,7 +39,10 @@ type DemoMarketProps = {
 export function DemoMarketProvider({ children, storageScope, restored }: DemoMarketProps) {
   const [paused, setPaused] = useState(false);
   const [activeViews, setActiveViews] = useState(0);
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  // Re-check the current state after subscribing. Startup can finish between
+  // the first render and the native visibility listener being attached.
+  const foreground = useSyncExternalStore(subscribeToVisibility, inForeground, () => false);
+  const hasConsumers = activeViews > 0;
   const [loadedScope, setLoadedScope] = useState<string | null | undefined>(null);
   const waiting = restored === null;
   const restoredPrices = restored?.prices;
@@ -82,24 +92,22 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
     return () => { mounted = false; };
   }, [initializationAttempt, restoredPrices, restoredWorkspace, storageScope, waiting]);
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => setForeground(state === 'active'));
-    return () => subscription.remove();
-  }, []);
-  useEffect(() => {
     if (!ready) return;
     const save = () => {
       void persistDemoMarket(storageScope).then(() => setStorageError('')).catch(() => {
         setStorageError('Demo prices could not be saved on this device.');
       });
     };
-    if (paused || !foreground || !activeViews) { save(); return; }
+    if (paused || !foreground || !hasConsumers) { save(); return; }
+    // Keep one continuous interval when a second screen or a challenge
+    // subscribes. Replacing it on each handoff can keep postponing a tick.
     let running = true;
     const timer = setInterval(() => {
-      if (running && currentScope === storageScope) demoMarket.tick();
+      if (running && inForeground() && currentScope === storageScope) demoMarket.tick();
     }, 1000);
     const persistence = setInterval(save, 15000);
     return () => { running = false; clearInterval(timer); clearInterval(persistence); save(); };
-  }, [paused, foreground, activeViews, ready, storageScope]);
+  }, [paused, foreground, hasConsumers, ready, storageScope]);
   const value = useMemo(() => ({ paused, setPaused, ready, storageError, initializationError, retryInitialization, activate }), [paused, ready, storageError, initializationError, retryInitialization, activate]);
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }
@@ -123,8 +131,11 @@ export function useDemoMarket({ active = false }: { active?: boolean } = {}) {
   const context = useContext(DemoContext);
   if (!context) throw new Error('DemoMarketProvider is missing.');
   const { activate } = context;
+  const focused = useIsFocused();
   useFocusEffect(useCallback(() => active ? activate() : undefined, [active, activate]));
-  const snapshot = useSyncExternalStore(demoMarket.subscribe, demoMarket.getSnapshot, demoMarket.getSnapshot);
+  // An exposed challenge can keep the feed running while Trade is hidden.
+  // Read the current snapshot on focus without rebuilding hidden charts.
+  const snapshot = useSyncExternalStore(focused ? demoMarket.subscribe : skipUpdates, demoMarket.getSnapshot, demoMarket.getSnapshot);
   const quotes = useMemo<Record<string, number>>(() => context.ready ? Object.fromEntries(Object.entries(snapshot.quotes).map(([symbol, quote]) => [symbol, quote.price])) : {}, [context.ready, snapshot]);
   return { market: demoMarket, snapshot, quotes, paused: context.paused, setPaused: context.setPaused, ready: context.ready, storageError: context.storageError };
 }

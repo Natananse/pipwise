@@ -51,7 +51,13 @@ export default function DeleteAccount() {
         setMessage('Your previous account was deleted. Your current account and local data have been preserved.');
         return;
       }
-      if (cause instanceof AccountAccessError && cause.code === 'EMAIL_NOT_VERIFIED') setVerification(true);
+      if (cause instanceof AccountAccessError && cause.code === 'EMAIL_NOT_VERIFIED') {
+        setVerification(true);
+        setRecovery(false);
+        setCode('');
+        setMessage('Check your inbox and spam folder for the latest email verification code, or request a new one.');
+        return;
+      }
       if (cause && typeof cause === 'object' && 'code' in cause && cause.code === 'REAUTHENTICATION_REQUIRED') {
         setReauthentication(true); setConfirmation(''); setEmail(session?.user.email || '');
       }
@@ -76,7 +82,7 @@ export default function DeleteAccount() {
   const requestRecovery = () => run(async () => {
     await withStartupTimeout(requestPasswordReset(address(), { reusePendingCode: true }), 'The recovery request took too long. Please try again.');
     setRecovery(true); setVerification(false); setPassword(''); setCode('');
-    setMessage('If the account can use password recovery, check its email for the latest code. Enter the code and a new password below.');
+    setMessage('If the account can use password recovery, check its inbox and spam folder for the latest code. Enter the code and a new password below.');
   });
   const recover = () => run(async () => {
     if (!code.trim()) throw new Error('Enter the recovery code from your email.');
@@ -116,7 +122,7 @@ export default function DeleteAccount() {
   return <LegalPage title="Delete your PipWise account" subtitle="Use this page without installing PipWise. Sign in to verify ownership, then confirm permanent deletion.">
     <LegalSection title="What deletion removes">
       <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, and account-linked AI review usage are permanently deleted from the active service.</LegalText>
-      <LegalText>Deletion also clears this account’s local practice records in the current app or browser. Demo records and other accounts stay separate. Clear local records on other devices there. Independently shared files and app-store subscriptions remain under your control. Cancel any subscription through your store account.</LegalText>
+      <LegalText>Deletion also clears this account’s local practice records in the current app or browser. Demo records and other accounts stay separate. To remove practice records on another device, clear PipWise storage on that device. Files you shared elsewhere remain under your control.</LegalText>
       <LegalText>Backup and provider security-log retention is described in the privacy policy. This page never asks for payment information or a new account.</LegalText>
       <LegalText>If you cannot sign in, email {legalDetails.contactEmail} from your account email address with the subject “PipWise account deletion”. We verify ownership and complete account-data deletion within 30 days. Feedback is kept for up to 12 months unless your account is deleted sooner.</LegalText>
       <AppButton label="Email a deletion request" variant="secondary" onPress={() => { void run(async () => { await Linking.openURL(`mailto:${legalDetails.contactEmail}?subject=PipWise%20account%20deletion`); }); }} />
@@ -135,12 +141,19 @@ export default function DeleteAccount() {
         <AppInput label="Account email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} autoComplete="email" keyboardType="email-address" editable={!busy} />
         <AppInput label={recovery ? 'New password' : 'Account password'} value={password} onChangeText={setPassword} secureTextEntry autoComplete={recovery ? 'new-password' : 'current-password'} editable={!busy} />
         {(verification || recovery) && <AppInput label={recovery ? 'Recovery code' : 'Verification code'} value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" editable={!busy} />}
-        {recovery ? <><AppButton label="Reset password and sign in" busy={busy} onPress={() => { void recover(); }} /><AppButton label="Back to sign in" variant="ghost" disabled={busy} onPress={() => { setRecovery(false); setPassword(''); setCode(''); }} /></> : <>
+        {recovery || verification ? <>
+          {recovery
+            ? <AppButton label="Reset password and sign in" busy={busy} onPress={() => { void recover(); }} />
+            : <AppButton label="Verify email" busy={busy} onPress={() => { void confirmEmail(); }} />}
+          {verification && <AppButton label="Resend verification code" variant="ghost" disabled={busy} onPress={() => { void run(async () => { await resendVerification(address()); setMessage('Check your email for the verification code.'); }); }} />}
+          <AppButton label="Back to sign in" variant="ghost" disabled={busy} onPress={() => {
+            setRecovery(false); setVerification(false); setPassword(''); setCode(''); setMessage(''); setError('');
+          }} />
+        </> : <>
           <AppButton label="Sign in to manage deletion" busy={busy} onPress={() => { void login(); }} />
           {googleAuthEnabled && <AppButton label="Continue with Google" variant="secondary" disabled={busy} onPress={() => { void google(); }} />}
           <AppButton label="Send password recovery code" variant="ghost" disabled={busy} onPress={() => { void requestRecovery(); }} />
         </>}
-        {verification && <><AppButton label="Verify email" variant="secondary" disabled={busy} onPress={() => { void confirmEmail(); }} /><AppButton label="Resend verification code" variant="ghost" disabled={busy} onPress={() => { void run(async () => { await resendVerification(address()); setMessage('Check your email for the verification code.'); }); }} /></>}
       </>}
       {!!session && !reauthentication && <>
         <LegalText>Signed in as {session.user.email || session.user.name || 'your PipWise account'}. Review this identity before continuing.</LegalText>

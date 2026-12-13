@@ -11,9 +11,13 @@
 | Next run | **11 November 2026, 04:17 Africa/Addis_Ababa** / `01:17Z` |
 | Database identity | Production `retention_job`; both injected DB defaults explicitly replaced with that scoped login |
 
-The deployed count-only request returned **eligible: 0**. Missing/wrong check secrets and public scheduled calls, including a forged native trigger header, returned **401**. A genuine separate **count-only** Neon tick succeeded at **12:09 Addis on 10 November**; it had no usable database credentials or deletion path. Its temporary function and trigger were deleted and verified absent at **12:09:36**. That proof establishes scheduled delivery and the protected count request, not a scheduled purge. **The first actual nightly deletion run has not occurred yet; no production feedback was deleted during this setup.** Monitor the next run as described below.
+The deployed count-only request returned **eligible: 0**. Missing/wrong check secrets and public scheduled calls, including a forged native trigger header, returned **401**. A genuine separate **count-only** Neon tick succeeded at **12:09 Addis on 10 November**; it had no usable database credentials or deletion path. Its temporary function and trigger were deleted and verified absent at **12:09:36**. That proof establishes scheduled delivery and the protected count request, not a scheduled purge. No production feedback was deleted during setup. See the later execution records below.
 
 The ignored mode-0600 `.env.retention` now contains the scoped connection, private count-check secret, native function origin and `PIPWISE_RETENTION_SCHEDULE_ENABLED=1`. Keep values private. The app's London project remains the maintained database/Auth project; it is not the Functions deployment target.
+
+## Read-only verification on 13 December 2026
+
+The live trigger was enabled with the same route and schedule. Its next recorded run was 14 December at 04:17 Addis. A seven-day query for the `neon-function/retention` service returned one `feedback-retention` event per day from 7 through 13 December. Each recorded `ok: true`, `mode: execute`, an invocation ID and zero removals. The latest was at `2026-12-13T01:17:02.633Z`. No additional cleanup was invoked. This confirms execution during that week. It does not establish the first run date. A separate local PostgreSQL test with synthetic records confirmed that expired feedback was removed and recent feedback was retained.
 
 ## Historical Actions failures — 7–10 November 2026
 

@@ -44,27 +44,26 @@ export function TradeHeroQuote({ asset, quote, paused, compact = false }: { asse
   const previous = useRef({ symbol: asset.symbol, price: asset.price });
   const [move, setMove] = useState(0);
   const [glow] = useState(() => new Animated.Value(0));
-  const [reveal] = useState(() => new Animated.Value(1));
   useEffect(() => {
     const before = previous.current;
     previous.current = { symbol: asset.symbol, price: asset.price };
     const delta = before.symbol === asset.symbol ? Math.sign(asset.price - before.price) : 0;
     setMove(delta);
-    if (reducedMotion !== false) { glow.setValue(0); reveal.setValue(1); return; }
-    if (!delta && before.symbol === asset.symbol) return;
-    reveal.setValue(0);
-    glow.setValue(delta ? 0.8 : 0);
-    const animation = Animated.parallel([
-      Animated.timing(reveal, { toValue: 1, duration: 180, useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
-      Animated.timing(glow, { toValue: 0, duration: 260, useNativeDriver: Platform.OS !== 'web', isInteraction: false }),
-    ]);
+    if (reducedMotion !== false || !delta || paused) { glow.setValue(0); return; }
+    // Never hide the executable price on a new tick. Only the direction indicator changes.
+    glow.setValue(1);
+    const animation = Animated.timing(glow, { toValue: 0, duration: 280, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
     animation.start();
     return () => animation.stop();
-  }, [asset.price, asset.symbol, glow, reducedMotion, reveal]);
+  }, [asset.price, asset.symbol, glow, paused, reducedMotion]);
   const positive = asset.change >= 0;
   return <View style={styles.hero}>
-    <Animated.View pointerEvents="none" style={[styles.glow, { backgroundColor: move < 0 ? c.negativeTint : c.positiveTint, opacity: glow }]} />
-    <Animated.Text accessibilityLabel={`Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 34, lineHeight: 44, letterSpacing: -1 }, { opacity: reveal, transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [3, 0] }) }] }]}>{quote}</Animated.Text>
+    <View style={{ flexDirection: 'row', gap: s.xs, alignItems: 'center' }}>
+      <Text accessibilityLabel={`Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 32, lineHeight: 40, letterSpacing: -1 }]}>{quote}</Text>
+      <Animated.View pointerEvents="none" aria-hidden style={{ opacity: glow }}>
+        <Ionicons name={move < 0 ? 'arrow-down' : 'arrow-up'} size={22} color={move < 0 ? c.down : c.up} />
+      </Animated.View>
+    </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s.xs, flexWrap: 'wrap' }}>
       <Text style={[styles.change, { color: positive ? c.up : c.down }]}>{positive ? '↗ +' : '↘ '}{asset.change.toFixed(2)}%</Text>
       {paused && <Text accessibilityLiveRegion="polite" style={styles.caption}>Paused</Text>}
@@ -102,9 +101,8 @@ const styles = StyleSheet.create({
   infoButton: { width: 44, height: 44, borderRadius: r.pill, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
   assetTile: { width: 152, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: r.control, overflow: 'hidden' },
   selectedTile: { backgroundColor: c.positiveTint, borderColor: c.text, borderWidth: 2 },
-  hero: { paddingHorizontal: s.md, paddingVertical: s.xs, gap: 4 },
-  heroPrice: { color: c.text, fontFamily: fonts.extraBold, fontSize: t.hero, lineHeight: 68, letterSpacing: -1.8, fontVariant: ['tabular-nums'] },
-  glow: { position: 'absolute', left: s.sm, right: s.md, top: 0, height: 80, borderRadius: r.pill },
+  hero: { paddingHorizontal: s.md, paddingBottom: 12, gap: 2 },
+  heroPrice: { flexShrink: 1, color: c.text, fontFamily: fonts.extraBold, fontSize: 42, lineHeight: 52, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
   change: { fontFamily: fonts.semibold, fontSize: t.body, lineHeight: 22 },
   chartCard: { marginHorizontal: s.sm, padding: s.sm, borderWidth: 1, borderColor: c.border, borderRadius: r.card, backgroundColor: c.surface },
   footer: { position: 'absolute', bottom: 0, paddingHorizontal: s.md, paddingTop: s.xs, backgroundColor: c.bg },

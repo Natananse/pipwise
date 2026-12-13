@@ -10,12 +10,13 @@ import {
 } from 'react-native-gesture-handler';
 import { cancelAnimation, ReduceMotion, useAnimatedReaction, useSharedValue, withDecay, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnUI } from 'react-native-worklets';
-import { clampViewport, panViewport, reprojectInspection, zoomViewport, type ChartViewport } from '../lib/chartViewport';
+import { clampViewport, panPriceScale, panViewport, reprojectInspection, zoomViewport, type ChartViewport } from '../lib/chartViewport';
 import type { Candle } from '../lib/market';
 
 export type ChartCrosshair = { active: boolean; x: number; y: number };
 type Options = {
   viewport: SharedValue<ChartViewport>;
+  priceOffset?: SharedValue<number>;
   candles: SharedValue<readonly Candle[]>;
   crosshair: SharedValue<ChartCrosshair>;
   interacting: SharedValue<boolean>;
@@ -34,7 +35,7 @@ function ratioAt(x: number, left: number, width: number) {
 }
 
 /** The current GH3 hooks keep viewport updates and deceleration on the UI thread. */
-export function useChartGestures({ viewport, candles, crosshair, interacting, plotWidth, plotHeight = 0, left = 8, top = 0, enabled, reducedMotion }: Options) {
+export function useChartGestures({ viewport, priceOffset, candles, crosshair, interacting, plotWidth, plotHeight = 0, left = 8, top = 0, enabled, reducedMotion }: Options) {
   const focused = useIsFocused();
   const validLayout = Number.isFinite(plotWidth) && plotWidth > 0 && Number.isFinite(left);
   const gestureEnabled = useSharedValue(enabled && focused && validLayout);
@@ -148,8 +149,11 @@ export function useChartGestures({ viewport, candles, crosshair, interacting, pl
     // single-finger frames below can actually pan or start momentum.
     maxPointers: 2,
     averageTouches: true,
-    activeOffsetX: [-6, 6],
-    failOffsetY: [-10, 10],
+    // The embedded chart leaves vertical scrolling to its page. The full-screen
+    // workspace has no scrolling parent and accepts drags along either axis.
+    activeOffsetX: priceOffset ? undefined : [-6, 6],
+    failOffsetY: priceOffset ? undefined : [-10, 10],
+    minDistance: priceOffset ? 6 : undefined,
     cancelsJSResponder: true,
     cancelsTouchesInView: true,
     onBegin: event => {
@@ -182,7 +186,8 @@ export function useChartGestures({ viewport, candles, crosshair, interacting, pl
       }
       // changeX belongs to this frame, so a live-history shift or the end of a
       // simultaneous pinch cannot resurrect an obsolete gesture-start viewport.
-      viewport.set(panViewport(viewport.get(), event.changeX, plotWidth, candles.get().length));
+      if (priceOffset) priceOffset.set(panPriceScale(priceOffset.get(), event.changeY, plotHeight));
+      if (event.changeX) viewport.set(panViewport(viewport.get(), event.changeX, plotWidth, candles.get().length));
     },
     onDeactivate: event => {
       'worklet';

@@ -22,7 +22,8 @@ function mount({ status = service, configured = true, signedIn = true, failure =
   react.default = react;
   const imports = {
     react, 'react-native': { View: 'View' }, './design': { Label: 'Label', AppButton: 'Button' },
-    '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'member' } } : null, plan: 'free' }) },
+    './CoachReport': { CoachReport: 'CoachReport' },
+    '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'member' } } : null }) },
     '../lib/startupTasks': { withStartupTimeout: (task, message, ms) => { bounds.push(ms); return task; } },
     '../lib/chartCoachClient': {
       hasCoachEndpoint: () => configured,
@@ -46,7 +47,8 @@ function mount({ status = service, configured = true, signedIn = true, failure =
   const render = () => { cursor = 0; return nodes(module.exports.TradeCoach({ facts })); };
   const action = label => render().find(node => node.label === label)?.onPress;
   const labels = () => render().filter(node => node.type === 'Label').map(node => node.children.join('')).join(' ');
-  return { action, labels, calls, bounds, checked: () => checked, unmount: () => effects.forEach(cleanup => cleanup()) };
+  return { action, labels, calls, bounds, report: () => render().find(node => node.type === 'CoachReport'),
+    checked: () => checked, unmount: () => effects.forEach(cleanup => cleanup()) };
 }
 
 test('demo and disconnected installs have no AI control, and an availability check sends no trade data', async () => {
@@ -56,13 +58,18 @@ test('demo and disconnected installs have no AI control, and an availability che
     assert.equal(h.checked(), 0);
     assert.equal(h.calls.length, 0);
   }
-  for (const status of [{ ...service, available: false }, { ...service, supportsTradeReview: false }, { ...service, provider: 'gemini', requiresSubscription: true }]) {
+  for (const status of [
+    { ...service, available: false }, { ...service, supportsTradeReview: false },
+    { ...service, provider: 'gemini' }, { ...service, requiresSubscription: true },
+  ]) {
     const h = mount({ status });
     await h.action('Check AI availability')();
     assert.equal(h.checked(), 1);
     assert.equal(h.calls.length, 0);
     assert.equal(h.action('I agree · Send once to OpenAI'), undefined);
-    assert.match(h.labels(), /unavailable|requires Pro/);
+    assert.equal(h.action('I agree · Send once to Google Gemini'), undefined);
+    assert.match(h.labels(), /unavailable/);
+    assert.doesNotMatch(h.labels(), /\bPro\b|Elite|subscription/i);
   }
 });
 
@@ -87,6 +94,8 @@ test('optional AI preview, decline, double tap, timeout protection and offline f
     assert.deepEqual(h.bounds, [8000, 8000, 75000]);
     assert.doesNotMatch(h.labels(), /Unsupported provider data/);
     assert.match(h.labels(), failure ? /local explanation is unchanged/ : /include both fees/);
+    assert.equal(h.report()?.surface, failure ? undefined : 'Trade explanation');
+    if (!failure) assert.deepEqual(Object.keys(h.report()).sort(), ['accountId','children','key','surface','type']);
     h.unmount();
   }
 });

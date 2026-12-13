@@ -1,8 +1,8 @@
-# Android release artifact verification — 10 November 2026
+# Android release verification archive — 10 November 2026
 
-Latest artifacts verified on **10 November 2026 (Africa/Addis_Ababa)**. These checks establish selected properties of the downloaded artifacts; they do not approve a production release. See [FINAL_RELEASE_STATUS.md](FINAL_RELEASE_STATUS.md) for deployment prerequisites and current device acceptance.
+This archive covers pre-December builds. For the free release, see [current Android verification and remaining checks](FINAL_RELEASE_STATUS.md).
 
-## Current preview APK — build 10
+## November preview APK — build 10
 
 EAS reports [build d0b9c653-b346-42bf-be36-850f96c0014d](https://expo.dev/accounts/natananse/projects/pipwise/builds/d0b9c653-b346-42bf-be36-850f96c0014d) as **FINISHED**, completed **10 November 2026, 11:51:56 Africa/Addis_Ababa** (`2026-11-10T08:51:56.403Z`). Download the [preview APK](https://expo.dev/artifacts/eas/SiUgkTm_wLmFtk8UiLlSHfjqQpph_-J_Mclhy3VDofg.apk).
 
@@ -43,7 +43,7 @@ The submitted-source record preserves these selected file SHA-256 values:
 
 Local evidence is recorded in `/tmp/pipwise-preview10-audit.json` and `/tmp/pipwise-preview10-source.json`. These static checks do **not** establish that APK 10 is installed, accepted on an emulator or phone, compatible with a completed backend cutover, or approved for Play. The earlier emulator smoke test applies only to APK 8.
 
-## Current production candidate AAB — build 11
+## November production candidate AAB — build 11
 
 EAS reports [build 56b3c615-4c57-4b4c-88b8-a07bed13ef6a](https://expo.dev/accounts/natananse/projects/pipwise/builds/56b3c615-4c57-4b4c-88b8-a07bed13ef6a) as **FINISHED**, completed **10 November 2026, 12:06:47 Africa/Addis_Ababa** (`2026-11-10T09:06:47.328Z`). Download the [production candidate AAB](https://expo.dev/artifacts/eas/6uYDi2HwfOdQiqdsDUXiJ8AE6PngqpC96LSkNZ1JAdI.aab).
 

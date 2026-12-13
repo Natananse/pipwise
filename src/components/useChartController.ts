@@ -56,6 +56,7 @@ export function useChartController({ candles, identity, initialCount, forming = 
   const sharedCandles = useSharedValue(candles);
   const prepared = useSharedValue(preparedData);
   const viewport = useSharedValue(initialViewport(candles.length, initialCount));
+  const priceOffset = useSharedValue(0);
   const crosshair = useSharedValue({ active: false, x: 0, y: 0 });
   const interacting = useSharedValue(false);
   const seriesIdentity = useSharedValue(identity);
@@ -96,16 +97,19 @@ export function useChartController({ candles, identity, initialCount, forming = 
       viewport.value = next;
       seriesIdentity.value = identity;
       if (changedSeries || !candles.length) {
+        priceOffset.value = 0;
         crosshair.value = { active: false, x: 0, y: 0 };
         interacting.value = false;
       }
     });
-  }, [candles, preparedData, identity, initialCount, sharedCandles, prepared, viewport, seriesIdentity, crosshair, interacting]);
+  }, [candles, preparedData, identity, initialCount, sharedCandles, prepared, viewport, priceOffset, seriesIdentity, crosshair, interacting]);
 
   const zoom = useCallback((scale: number) => {
     scheduleOnUI(() => {
       'worklet';
-      viewport.value = zoomViewport(viewport.value, scale, 0.5, sharedCandles.value.length);
+      const length = sharedCandles.value.length;
+      const atLatest = viewport.value.start + viewport.value.count >= length - epsilon;
+      viewport.value = zoomViewport(viewport.value, scale, atLatest ? 1 : 0.5, length);
       crosshair.value = { active: false, x: 0, y: 0 };
     });
   }, [viewport, sharedCandles, crosshair]);
@@ -125,10 +129,11 @@ export function useChartController({ candles, identity, initialCount, forming = 
     scheduleOnUI(() => {
       'worklet';
       viewport.value = initialViewport(sharedCandles.value.length, initialCount);
+      priceOffset.value = 0;
       crosshair.value = { active: false, x: 0, y: 0 };
       interacting.value = false;
     });
-  }, [viewport, sharedCandles, initialCount, crosshair, interacting]);
+  }, [viewport, priceOffset, sharedCandles, initialCount, crosshair, interacting]);
 
-  return { candles: sharedCandles, prepared, viewport, crosshair, interacting, controls, zoomIn, zoomOut, panEarlier, panLater, reset };
+  return { candles: sharedCandles, prepared, viewport, priceOffset, crosshair, interacting, controls, zoomIn, zoomOut, panEarlier, panLater, reset };
 }

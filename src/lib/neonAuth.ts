@@ -84,16 +84,6 @@ export function lockAuthForAccountDeletion(expectedAccountId?: string): () => vo
   return () => { accountDeletionCleanup = false; };
 }
 
-/** Account creation succeeded; retry delivery rather than creating another account. */
-export class AccountVerificationError extends AccountAccessError {
-  readonly accountCreated = true;
-
-  constructor() {
-    super({ code: 'VERIFICATION_DELIVERY_FAILED', message: 'Your account was created, but the confirmation code could not be sent. Use Resend confirmation email to try again.' });
-    this.name = 'AccountVerificationError';
-  }
-}
-
 function check(error: { message?: string; code?: string } | null | undefined) {
   if (error) throw new AccountAccessError(error);
 }
@@ -314,17 +304,41 @@ export async function clearAuthAfterAccountDeletion() {
   currentAuthAccountId = undefined;
   // The server removed A's sessions. An invalid HttpOnly browser cookie cannot
   // authorize requests; issuing signOut here could instead target a new B cookie.
-  await queueCookieWrite(() => persistCookie(null));
-  await nativeOAuth?.clear();
+  const cleared = await Promise.allSettled([
+    queueCookieWrite(() => persistCookie(null)),
+    nativeOAuth?.clear(),
+  ]);
+  if (cleared.some(result => result.status === 'rejected'))
+    throw new Error('Could not clear saved sign-in data. Please retry.');
   nativeOAuth = null;
 }
 
 export function publishAccountDeletion() { notify(null); }
 
+function isUnverifiedSignIn(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  // Neon can reject the promise with a normalized code and the original
+  // Better Auth response in .error. Prefer the server's specific code.
+  const raw = 'error' in error ? error.error : null;
+  const code = raw && typeof raw === 'object' && 'code' in raw && typeof raw.code === 'string'
+    ? raw.code : 'code' in error ? error.code : undefined;
+  return code === 'EMAIL_NOT_VERIFIED' || code === 'email_not_confirmed';
+}
+
 export async function signIn(email: string, password: string) {
   const generation = clientGeneration;
-  const result = await (await getClient()).signIn.email({ email: email.trim(), password }, { timeout: 10000 });
+  const client = await getClient();
+  let result;
+  try {
+    result = await client.signIn.email({ email: email.trim(), password }, { timeout: 10000 });
+  } catch (cause) {
+    assertAuthGeneration(generation);
+    if (!isUnverifiedSignIn(cause)) throw cause;
+    throw new AccountAccessError({ code: 'EMAIL_NOT_VERIFIED', message: 'Confirm your email to finish signing in.' });
+  }
   assertAuthGeneration(generation);
+  if (isUnverifiedSignIn(result.error))
+    throw new AccountAccessError({ code: 'EMAIL_NOT_VERIFIED', message: result.error?.message });
   check(result.error);
   if (result.data?.user?.emailVerified === false)
     throw new AccountAccessError({ code: 'EMAIL_NOT_VERIFIED', message: 'Confirm your email to finish signing in.' });
@@ -342,10 +356,9 @@ export async function signUp(email: string, password: string, displayName: strin
   assertAuthGeneration(generation);
   check(result.error);
   if (result.data?.user.emailVerified !== true) {
-    // Verification is sent explicitly by this app. Managed Auth's automatic
-    // signup/sign-in email flags stay off to avoid replacing this code twice.
-    try { await resendVerification(email); }
-    catch { throw new AccountVerificationError(); }
+    // Managed Auth's required OTP flow issues the first code during signup.
+    // An explicit send here creates a second code before the first is entered.
+    verificationSentAt.set(codeKey('verification', email), Date.now());
     return null;
   }
   const session = await getAuthSession({ timeout: 10000, expectedEmail: email });
@@ -421,11 +434,17 @@ async function requestCode(purpose: CodePurpose, email: string, reusePendingCode
   const generation = clientGeneration;
   const request = (async () => {
     const client = await getClient();
-    const result = purpose === 'recovery'
-      ? await client.emailOtp.requestPasswordReset({ email: address }, { timeout: 10000 })
-      : await client.emailOtp.sendVerificationOtp({ email: address, type: 'email-verification' }, { timeout: 10000 });
+    try {
+      const result = purpose === 'recovery'
+        ? await client.emailOtp.requestPasswordReset({ email: address }, { timeout: 10000 })
+        : await client.emailOtp.sendVerificationOtp({ email: address, type: 'email-verification' }, { timeout: 10000 });
+      check(result.error);
+    } catch (cause) {
+      assertAuthGeneration(generation);
+      if (purpose === 'recovery') throw cause;
+      throw new AccountAccessError({ code: 'VERIFICATION_DELIVERY_FAILED', message: 'The confirmation email could not be sent. Check your connection and try again.' });
+    }
     assertAuthGeneration(generation);
-    check(result.error);
     // A failed send remains immediately retryable; success alone starts cooldown.
     verificationSentAt.set(key, Date.now());
   })();

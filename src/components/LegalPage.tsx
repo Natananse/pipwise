@@ -5,6 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { fonts, ThemeSurface } from '../lib/theme';
 import { ScreenSystemBars } from './ScreenSystemBars';
 import { responsiveLayout } from '../lib/responsiveLayout';
+import { privacySections } from '../lib/legal';
 
 export function LegalSection({ title, children }: { title: string; children: React.ReactNode }) {
   return <View style={styles.section}><Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>{children}</View>;
@@ -14,8 +15,14 @@ export function LegalText({ children }: { children: React.ReactNode }) {
   return <Text selectable style={styles.body}>{children}</Text>;
 }
 
+export function PrivacySections() {
+  return <>{privacySections.map(section => <LegalSection key={section.title} title={section.title}>
+    {section.paragraphs.map(paragraph => <LegalText key={paragraph}>{paragraph}</LegalText>)}
+  </LegalSection>)}</>;
+}
+
 /** Public legal pages do not depend on workspace, session or onboarding readiness. */
-export function LegalPage({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+export function LegalPage({ title, subtitle, children, showOpenApp = true }: { title: string; subtitle: string; children: React.ReactNode; showOpenApp?: boolean }) {
   const compact = responsiveLayout({ ...useWindowDimensions(), insets: useSafeAreaInsets() }).compactHeight;
   return <ThemeSurface tone="light"><SafeAreaView style={styles.screen}>
     <ScreenSystemBars style="dark" backgroundColor="#F4F6F1" />
@@ -28,7 +35,7 @@ export function LegalPage({ title, subtitle, children }: { title: string; subtit
       <View style={styles.footer}>
         <Link href="/privacy-policy" style={styles.link}>Privacy policy</Link>
         <Link href="/delete-account" style={styles.link}>Delete account</Link>
-        <Link href="/" style={styles.link}>Open PipWise</Link>
+        {showOpenApp && <Link href="/" style={styles.link}>Open PipWise</Link>}
       </View>
     </ScrollView>
     </KeyboardAvoidingView>

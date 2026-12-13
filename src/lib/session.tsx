@@ -1,22 +1,20 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
-import Purchases from 'react-native-purchases';
+import { AppState } from 'react-native';
 import { authConfigured, getAuthSession, publishAccountDeletion, signOut as accountSignOut, subscribeAuth, type AuthSession } from './neonAuth';
 import { StartupTimeoutError, withStartupTimeout } from './startupTasks';
 import { SecureStorageUnavailableError } from './secureStorage';
 import { syncPendingRegistrationDetails } from './accountDetails';
 
-export type Plan = 'free' | 'pro' | 'elite';
-export const planRank: Record<Plan, number> = { free: 0, pro: 1, elite: 2 };
-const rcKey = Platform.OS === 'ios' ? process.env.EXPO_PUBLIC_RC_IOS_KEY : process.env.EXPO_PUBLIC_RC_ANDROID_KEY;
+type RecoveryInput = { email: string } | { token: string };
 
 type Ctx = {
-  ready: boolean; initializationError: string; retryInitialization: () => void; session: AuthSession | null; plan: Plan; authConfigured: boolean; onboardingPreviewActive: boolean;
+  ready: boolean; initializationError: string; retryInitialization: () => void; session: AuthSession | null; authConfigured: boolean; onboardingPreviewActive: boolean;
   canContinueOffline: boolean; continueOffline: () => void; restoredAccountId?: string | null;
   disclaimerAccepted: boolean; onboarded: boolean; demo: boolean; startDemo: () => Promise<void>; leaveDemo: () => Promise<void>; signOut: () => Promise<void>; resetOnboarding: () => Promise<void>;
-  acceptDisclaimer: () => Promise<void>; finishOnboarding: () => Promise<void>; refreshPlan: () => Promise<void>; preparePurchases: () => Promise<void>;
-  passwordRecovery: boolean; beginPasswordRecovery: () => void; clearPasswordRecovery: () => void;
+  acceptDisclaimer: () => Promise<void>; finishOnboarding: () => Promise<void>;
+  passwordRecovery: boolean; beginPasswordRecovery: (input?: RecoveryInput) => void;
+  takePasswordRecovery: () => RecoveryInput | null; clearPasswordRecovery: () => void;
   accountDetailsError: string; retryAccountDetails: () => Promise<void>;
   finishAccountDeletion: (expectedAccountId?: string) => Promise<void>; accountDataVersion: number;
 };
@@ -41,11 +39,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const [restoredAccountId, setRestoredAccountId] = useState<string | null | undefined>(undefined);
   const sessionRevision = useRef(0);
   const pauseRefresh = useRef(true);
-  const [accountPlan, setAccountPlan] = useState<{ accountId?: string; plan: Plan }>({ plan: 'free' });
-  const plan = session && accountPlan.accountId === session.user.id ? accountPlan.plan : 'free';
-  const billingQueue = useRef<Promise<void>>(Promise.resolve());
-  const billingVersion = useRef(0);
-  const billingAccount = useRef<string | undefined>(undefined);
   const [accountDetailsError, setAccountDetailsError] = useState('');
   const currentAccount = useRef<string | undefined>(undefined);
   const canContinueOffline = ready && !localError && !!authError && !session;
@@ -75,65 +68,39 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   );
   const [disclaimerAccepted, setD] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
-  const beginPasswordRecovery = useCallback(() => setPasswordRecovery(true), []);
-  const clearPasswordRecovery = useCallback(() => setPasswordRecovery(false), []);
+  // The next reset screen consumes this once. Never persist an address or
+  // recovery secret in router params, browser history or device storage.
+  const recoveryInput = useRef<RecoveryInput | null>(null);
+  const beginPasswordRecovery = useCallback((input?: RecoveryInput) => {
+    recoveryInput.current = input ?? null;
+    // An ordinary signed-out email code does not lock navigation to this form.
+    setPasswordRecovery(!input || 'token' in input);
+  }, []);
+  const takePasswordRecovery = useCallback(() => {
+    const pending = recoveryInput.current;
+    recoveryInput.current = null;
+    return pending;
+  }, []);
+  const clearPasswordRecovery = useCallback(() => {
+    recoveryInput.current = null;
+    setPasswordRecovery(false);
+  }, []);
   const [onboarded, setO] = useState(false);
-
-  const preparePurchases = useCallback(async () => {
-    const accountId = currentAccount.current;
-    const version = billingVersion.current;
-    if (!accountId) throw new Error('Sign in before subscribing or restoring purchases.');
-    if (!rcKey || Platform.OS === 'web') throw new Error('Store purchases are not connected on this device.');
-    const operation = billingQueue.current.then(async () => {
-      const changed = () => currentAccount.current !== accountId || billingVersion.current !== version;
-      if (changed()) throw new Error('Your account changed. Reopen the membership screen and try again.');
-      if (billingAccount.current !== accountId) {
-        billingAccount.current = undefined;
-        try { await Purchases.logIn(accountId); }
-        catch { throw new Error('Purchases could not connect to your account. Check your connection and try again.'); }
-        billingAccount.current = accountId;
-      }
-      if (changed()) throw new Error('Your account changed. Reopen the membership screen and try again.');
-    });
-    billingQueue.current = operation.catch(() => undefined);
-    await operation;
-  }, []);
-
-  // Entitlement ids must match RevenueCat: "pro" and "elite". Offline or unconfigured = free.
-  const refreshPlan = useCallback(async () => {
-    const accountId = currentAccount.current;
-    const version = billingVersion.current;
-    if (!rcKey || !accountId) return;
-    // Purchase/restore can finish while identity is changing. Read only after
-    // the SDK has settled on this account, and discard results from older runs.
-    await billingQueue.current;
-    if (currentAccount.current !== accountId || billingAccount.current !== accountId || billingVersion.current !== version) return;
-    try {
-      const { entitlements } = await Purchases.getCustomerInfo();
-      if (currentAccount.current === accountId && billingVersion.current === version)
-        setAccountPlan({ accountId, plan: entitlements.active.elite ? 'elite' : entitlements.active.pro ? 'pro' : 'free' });
-    } catch { /* A temporary refresh failure does not revoke a verified entitlement. */ }
-  }, []);
 
   useEffect(() => {
     let active = true;
     let authChanged = false;
     pauseRefresh.current = true;
-    if (rcKey) {
-      try { Purchases.configure({ apiKey: rcKey }); }
-      catch {}
-    }
     const unsubscribe = subscribeAuth(nextSession => {
       authChanged = true;
       if (!active) return;
       sessionRevision.current++;
       pauseRefresh.current = false;
-      if (currentAccount.current !== nextSession?.user.id) setAccountPlan({ plan: 'free' });
+      if (!nextSession || currentAccount.current !== nextSession.user.id) clearPasswordRecovery();
       currentAccount.current = nextSession?.user.id;
       setSession(nextSession);
       setAuthError('');
       setDemo(false);
-      if (!nextSession) setPasswordRecovery(false);
     });
     void (async () => {
       const [localResult, authResult] = await Promise.allSettled([
@@ -176,7 +143,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       setReady(true);
     })();
     return () => { active = false; unsubscribe(); };
-  }, [initializationAttempt]);
+  }, [clearPasswordRecovery, initializationAttempt]);
 
   useEffect(() => {
     if (!authConfigured) return;
@@ -188,47 +155,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       void withStartupTimeout(getAuthSession({ restoring: true, timeout: 10000 }), 'Session refresh took too long.')
         .then(nextSession => {
           if (!active || revision !== sessionRevision.current) return;
-          if (currentAccount.current !== nextSession?.user.id) setAccountPlan({ plan: 'free' });
+          if (currentAccount.current !== nextSession?.user.id) clearPasswordRecovery();
           currentAccount.current = nextSession?.user.id;
           setSession(nextSession);
-          if (!nextSession) setPasswordRecovery(false);
         }).catch(() => undefined);
     };
     // The initial restore already runs above. Refresh after returning from the
     // background; each protected request obtains a fresh Neon bearer token.
     const subscription = AppState.addEventListener('change', refreshWhenActive);
     return () => { active = false; subscription.remove(); };
-  }, []);
+  }, [clearPasswordRecovery]);
 
   useEffect(() => { currentAccount.current = session?.user.id; }, [session?.user.id]);
-
-  useEffect(() => {
-    let active = true;
-    const accountId = session?.user.id;
-    const version = ++billingVersion.current;
-    // A restored session needs the same billing identity sync as a new login.
-    // Serialize SDK identity changes so a slow previous login cannot win later.
-    const operation = billingQueue.current.then(async () => {
-      if (!active || !ready || !rcKey) return;
-      billingAccount.current = undefined;
-      if (!accountId) {
-        try { await Purchases.logOut(); } catch { /* The SDK may already be anonymous. */ }
-        return;
-      }
-      try {
-        await Purchases.logIn(accountId);
-        billingAccount.current = accountId;
-        if (!active) return;
-        const { entitlements } = await Purchases.getCustomerInfo();
-        if (active && currentAccount.current === accountId && billingVersion.current === version)
-          setAccountPlan({ accountId, plan: entitlements.active.elite ? 'elite' : entitlements.active.pro ? 'pro' : 'free' });
-      } catch {
-        if (active && currentAccount.current === accountId && billingVersion.current === version) setAccountPlan({ accountId, plan: 'free' });
-      }
-    });
-    billingQueue.current = operation.catch(() => undefined);
-    return () => { active = false; billingVersion.current = version + 1; };
-  }, [ready, session?.user.id]);
 
   useEffect(() => {
     let active = true;
@@ -260,7 +198,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     await accountSignOut();
     await withStartupTimeout(AsyncStorage.removeItem('demo'), 'Saving took too long. Please try again.');
     setDemo(false);
-    setPasswordRecovery(false);
+    clearPasswordRecovery();
   };
   const finishAccountDeletion = async (expectedAccountId?: string) => {
     const accountId = expectedAccountId ?? currentAccount.current;
@@ -270,17 +208,21 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     if (previous && previous.accountId !== accountId && previous.pending) throw changed();
     let operation = previous && previous.accountId === accountId ? previous.promise : undefined;
     if (!operation) {
+      // The server has revoked this session. A foreground refresh returning
+      // null would unmount Settings and lose its cleanup retry while writes
+      // are paused. A published deletion or a new login resumes refreshes.
+      const revision = ++sessionRevision.current;
+      const wasPaused = pauseRefresh.current;
+      pauseRefresh.current = true;
       const promise = (async () => {
         const { clearDeletedAccountLocalData } = await import('./accountDeletion');
         if (accountId && currentAccount.current && currentAccount.current !== accountId) throw changed();
         await clearDeletedAccountLocalData(accountId);
         currentAccount.current = undefined;
-        billingAccount.current = undefined;
         sessionRevision.current++;
         setSession(null);
         setRestoredAccountId(undefined);
-        setAccountPlan({ plan: 'free' });
-        setDemo(false); setD(false); setO(false); setPasswordRecovery(false);
+        setDemo(false); setD(false); setO(false); clearPasswordRecovery();
         setOnboardingPreviewActive(false);
         setAccountDetailsError('');
         setAccountDataVersion(value => value + 1);
@@ -288,7 +230,13 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       })();
       const current: { accountId?: string; promise: Promise<void>; pending: boolean } = { accountId, promise, pending: true };
       deletionCleanup.current = current;
-      void promise.then(() => { current.pending = false; }, () => { if (deletionCleanup.current === current) deletionCleanup.current = null; });
+      void promise.then(() => { current.pending = false; }, error => {
+        if (deletionCleanup.current === current) deletionCleanup.current = null;
+        // A different account can acquire the native session before the
+        // provider sees it. In that case cleanup never paused persistence.
+        if (error?.code === 'DELETED_ACCOUNT_CHANGED' && revision === sessionRevision.current)
+          pauseRefresh.current = wasPaused;
+      });
       operation = promise;
     }
     await withStartupTimeout(operation, 'Your account was deleted, but clearing this device took too long. Please retry.');
@@ -303,5 +251,5 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setOnboardingPreviewActive(false);
   };
 
-  return <SessionCtx.Provider value={{ demo, startDemo, leaveDemo, signOut, resetOnboarding, ready, initializationError, retryInitialization, canContinueOffline, continueOffline, restoredAccountId, session, plan, authConfigured, onboardingPreviewActive, disclaimerAccepted, onboarded, acceptDisclaimer, finishOnboarding, refreshPlan, preparePurchases, passwordRecovery, beginPasswordRecovery, clearPasswordRecovery, accountDetailsError, retryAccountDetails, finishAccountDeletion, accountDataVersion }}>{children}</SessionCtx.Provider>;
+  return <SessionCtx.Provider value={{ demo, startDemo, leaveDemo, signOut, resetOnboarding, ready, initializationError, retryInitialization, canContinueOffline, continueOffline, restoredAccountId, session, authConfigured, onboardingPreviewActive, disclaimerAccepted, onboarded, acceptDisclaimer, finishOnboarding, passwordRecovery, beginPasswordRecovery, takePasswordRecovery, clearPasswordRecovery, accountDetailsError, retryAccountDetails, finishAccountDeletion, accountDataVersion }}>{children}</SessionCtx.Provider>;
 }

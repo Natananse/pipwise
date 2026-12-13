@@ -19,6 +19,42 @@ const navigation = load('src/lib/navigation.ts');
 const marketTypes = load('src/lib/marketTypes.ts', { './market': realMarket });
 const { createDemoMarket } = load('src/lib/demoMarket.ts', { './market': realMarket, './marketTypes': marketTypes });
 
+test('Market desk opens usable, labeled charts without a configured feed and keeps provider data separate', () => {
+  const { local } = require('./support/local.cjs');
+  for (const marketApiUrl of [null, '/api/market', 'https://example.test/api/market']) {
+    const sample = marketApiUrl !== 'https://example.test/api/market';
+    const react = {
+      useState: value => [typeof value === 'function' ? value() : value, () => {}],
+      useMemo: compute => compute(), useEffect() {},
+      createElement: (type, props, ...children) => typeof type === 'function'
+        ? type({ ...props, children }) : { type, ...props, children },
+    };
+    react.default = react;
+    const requests = [];
+    const { MarketDesk } = local({
+      react, 'expo-router': { useIsFocused: () => true }, 'expo-web-browser': {},
+      'react-native': { StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 360, height: 800 }) },
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
+      '../lib/workspace': { useWorkspace: () => ({ favorites: [] }) },
+      '../lib/marketProvider': {
+        marketApiUrl, marketApiConfigured: !!marketApiUrl,
+        useMarketResource(kind, symbol, timeframe, enabled) {
+          if (enabled) requests.push([kind, symbol, timeframe]);
+          return { data: null, state: 'idle' };
+        },
+      },
+      './ScreenSystemBars': {}, './MarketBadge': {}, './TradingChart': { TradingChart: 'TradingChart' }, './design': {},
+    })('src/components/MarketDesk');
+    const rendered = JSON.stringify(MarketDesk());
+    assert.equal(rendered.includes('Provider data'), !!marketApiUrl);
+    assert.equal(rendered.includes('SAMPLE DATA'), sample);
+    assert.equal(rendered.includes('SAMPLE OUTLOOK'), sample);
+    assert.equal(rendered.includes('PipWise synthetic sample'), sample);
+    assert.equal((rendered.match(/SIMULATED/g) || []).length, sample ? realMarket.assets.length : 0);
+    assert.equal(requests.length === 0, sample);
+  }
+});
+
 /** Small React hook renderer executes the actual route and its screen components. */
 function fixture(initialParams = {}, { appState = 'active', focused = true, providerError = false, standalone = false, serverRendering = false } = {}) {
   let params = { ...initialParams };

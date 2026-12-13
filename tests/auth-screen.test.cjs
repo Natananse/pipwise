@@ -28,7 +28,7 @@ const market = load('src/lib/market.ts');
 const simulator = load('src/lib/simulator.ts', { './market': market });
 const profile = load('src/lib/accountProfile.ts', {});
 const registration = load('src/lib/registrationDetails.ts', {});
-const { AccountAccessError, AccountVerificationError } = load('src/lib/neonAuth.ts', {
+const { AccountAccessError } = load('src/lib/neonAuth.ts', {
   'react-native-url-polyfill/auto': {},
   'react-native': native,
   './neonCookies': {},
@@ -43,6 +43,7 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   let tree;
   let verified = false;
   const calls = [];
+  const recovery = [];
   const detailWrites = [];
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
@@ -60,13 +61,15 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   const { default: Auth } = load('src/app/auth.tsx', {
     react,
     'react-native': { ...native, Platform: { OS: platform } },
-    'expo-router': { router: { push: ({ pathname, params }) => calls.push({ action: 'navigate', pathname, email: params.email }) } },
+    'expo-router': { router: { push: pathname => calls.push({ action: 'navigate', pathname }) } },
     '../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../components/AppLogo': { AppLogo: 'AppLogo' },
     '../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
-    '../components/design': { Icon: 'Icon', Label: 'Label' },
-    '../lib/session': { useSession: () => ({ authConfigured: true, startDemo: async () => { calls.push({ action: 'demo' }); } }) },
+    '../components/design': { Icon: 'Icon', Label: 'Label', Sheet: 'Sheet' },
+    '../components/LegalPage': { PrivacySections: 'PrivacySections' },
+    '../lib/legal': load('src/lib/legal.ts', {}),
+    '../lib/session': { useSession: () => ({ authConfigured: true, beginPasswordRecovery: input => recovery.push({ ...input }), startDemo: async () => { calls.push({ action: 'demo' }); } }) },
     '../lib/market': market, '../lib/simulator': simulator,
     '../lib/workspace': { useWorkspace: () => ({ wallet, storageScope, loaded: true, language: 'en', t: value => value }) },
     '../lib/languages': { languages: [{ code: 'en' }] },
@@ -79,7 +82,6 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
     '../lib/accountDetails': { stageRegistrationDetails: async (email, details) => detailWrites.push({ email, details }), syncPendingRegistrationDetails: async () => {} },
     '../lib/neonAuth': {
       AccountAccessError,
-      AccountVerificationError,
       googleAuthEnabled: socialEnabled,
       appleAuthEnabled: socialEnabled,
       async signInWithGoogle(callbackURL) { calls.push({ action: 'google', callbackURL }); },
@@ -92,8 +94,8 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
       },
       async requestPasswordReset(email) { calls.push({ action: 'requestPasswordReset', email }); },
       async verifyEmail(email, otp) { calls.push({ action: 'verifyEmail', email, otp }); verified = true; },
-      async resendVerification(email) { calls.push({ action: 'resendVerification', email }); },
-      async signUp(email, password, name) { calls.push({ action: 'signUp', email, password, name }); if (deliveryFailure) throw new AccountVerificationError(); return null; },
+      async resendVerification(email) { calls.push({ action: 'resendVerification', email }); if (deliveryFailure) throw new Error('The confirmation email could not be sent.'); },
+      async signUp(email, password, name) { calls.push({ action: 'signUp', email, password, name }); return null; },
     },
   });
   const render = () => { index = 0; tree = Auth(); };
@@ -112,14 +114,35 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   }
   render();
   return {
-    calls, detailWrites, find,
+    calls, detailWrites, recovery, find,
     details(countryCode, phoneNumber = '') { const field = allNodes().find(node => node.type === 'RegistrationFields'); assert.ok(field); field.props.onCountryChange(countryCode); field.props.onPhoneChange(phoneNumber); render(); },
     enter(label, value) { required(label).props.onChangeText(value); render(); },
     async press(label) { await required(label, 'button').props.onPress(); render(); },
+    closePrivacy() { allNodes().find(node => node.type === 'Sheet').props.onClose(); render(); },
     tab(label) { required(label, 'tab').props.onPress(); render(); },
     text: () => JSON.stringify(tree),
   };
 }
+
+test('privacy is available before registration and viewing it keeps all entries local and intact', async () => {
+  const fixture = screen();
+  assert.ok(fixture.find('Privacy policy', 'button'));
+  fixture.tab('Create account');
+  fixture.enter('Full name', 'Test Learner');
+  fixture.enter('Email address', 'test@example.test');
+  fixture.enter('Password', 'placeholder-password');
+  fixture.details('ET');
+  assert.match(fixture.text(), /optional phone number/);
+  await fixture.press('Privacy policy');
+  assert.match(fixture.text(), /PrivacySections/);
+  assert.ok(fixture.text().includes(load('src/lib/legal.ts', {}).legalDetails.effectiveDate));
+  fixture.closePrivacy();
+  assert.doesNotMatch(fixture.text(), /PrivacySections/);
+  assert.equal(fixture.find('Email address').props.value, 'test@example.test');
+  assert.equal(fixture.find('Password').props.value, 'placeholder-password');
+  assert.deepEqual(fixture.calls, []);
+  assert.deepEqual(fixture.detailWrites, []);
+});
 
 test('password recovery resumes an existing code after a restart without issuing a replacement', async () => {
   const email = 'member@example.test';
@@ -128,14 +151,16 @@ test('password recovery resumes an existing code after a restart without issuing
   first.enter('Password', 'stale-password');
   await first.press('Forgot password?');
   await first.press('Reset password');
-  const destination = { action: 'navigate', pathname: '/reset-password', email };
+  const destination = { action: 'navigate', pathname: '/reset-password' };
   assert.deepEqual(first.calls, [{ action: 'requestPasswordReset', email }, destination]);
+  assert.deepEqual(first.recovery, [{ email }]);
   assert.equal(first.find('Password').props.value, '');
   const restarted = screen();
   restarted.enter('Email address', email);
   await restarted.press('Forgot password?');
   await restarted.press('I have a recovery code');
   assert.deepEqual(restarted.calls, [destination]);
+  assert.deepEqual(restarted.recovery, [{ email }]);
 });
 
 test('network failure after successful verification leaves sign-in editable and removes the consumed code', async () => {
@@ -231,7 +256,7 @@ test('signup requires country and validates a supplied contact phone before crea
   assert.equal(fixture.detailWrites[0].details.phoneNumber, null);
 });
 
-test('an account created before email delivery failed keeps resend available and prevents duplicate registration', async () => {
+test('signup points to spam and a failed manual resend keeps confirmation open without duplicate registration', async () => {
   const fixture = screen({ deliveryFailure: true });
   fixture.tab('Create account');
   fixture.enter('Full name', 'New member');
@@ -240,12 +265,15 @@ test('an account created before email delivery failed keeps resend available and
   fixture.details('ET');
   await fixture.press('Create account');
   assert.ok(fixture.find('Email confirmation code'));
-  assert.match(fixture.text(), /Your account was created/);
+  assert.match(fixture.text(), /spam folder/);
   assert.equal(fixture.find('Create account', 'button').props.disabled, true);
   await fixture.press('Create account');
   assert.equal(fixture.calls.filter(item => item.action === 'signUp').length, 1);
   await fixture.press('Resend confirmation email');
   assert.equal(fixture.calls.at(-1).action, 'resendVerification');
+  assert.match(fixture.text(), /could not be sent/);
+  assert.ok(fixture.find('Email confirmation code'));
+  assert.equal(fixture.find('Create account', 'button').props.disabled, true);
 });
 
 test('invalid credentials show their error without opening email verification controls', async () => {

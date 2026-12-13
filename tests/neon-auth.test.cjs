@@ -91,7 +91,7 @@ function harness({ platform = 'web', savedCookie, socialEnabled = false, secureS
         await storeBehavior.beforeWrite?.(key, value);
         storage.set(key, value);
       },
-      deleteItemAsync: async key => { storage.delete(key); },
+      deleteItemAsync: async key => { await storeBehavior.beforeDelete?.(key); storage.delete(key); },
     },
   }, {}, name => moduleLoads.push(name));
   const api = load('src/lib/neonAuth.ts', {
@@ -229,6 +229,21 @@ test('a late session refresh cannot resurrect an account after local deletion', 
   assert.deepEqual(changes, [null]);
 });
 
+test('failed cookie cleanup still clears the OAuth attempt and retry erases the remaining credential', async () => {
+  const h = harness({ platform: 'android' });
+  await h.api.getAuthSession();
+  h.storage.set(h.storageKey, 'disposable credential');
+  h.storeBehavior.beforeDelete = async () => { throw new Error('private secure store error'); };
+  const unlock = h.api.lockAuthForAccountDeletion(user.id);
+  try {
+    await assert.rejects(h.api.clearAuthAfterAccountDeletion(), /Could not clear saved sign-in data/);
+    assert.equal(h.native.attemptId(), null);
+    h.storeBehavior.beforeDelete = null;
+    await h.api.clearAuthAfterAccountDeletion();
+    assert.equal(h.storage.has(h.storageKey), false);
+  } finally { unlock(); }
+});
+
 test('physical account cleanup blocks new sign-in and never signs out a browser cookie', async () => {
   const h = harness();
   await h.api.getAuthSession();
@@ -286,6 +301,10 @@ test('unconfirmed sign-up retains the chosen name without publishing an authenti
   h.api.subscribeAuth(session => changes.push(session));
   assert.equal(await h.api.signUp(user.email, 'test-password', 'Cher'), null);
   assert.equal(h.signUpRequests[0].name, 'Cher');
+  assert.equal(h.verificationRequests.length, 0, 'the service sends the initial code on signup');
+  await assert.rejects(h.api.resendVerification(user.email), error => error.code === 'VERIFICATION_RATE_LIMITED');
+  h.advanceTime(60000);
+  await h.api.resendVerification(user.email);
   assert.equal(h.verificationRequests.length, 1);
   assert.equal(h.verificationRequests[0].email, user.email);
   assert.equal(h.verificationRequests[0].type, 'email-verification');
@@ -302,7 +321,7 @@ test('unverified server sessions never enter the app, even when verification was
   }
 });
 
-test('created accounts remain on the confirmation flow when OTP delivery fails and can retry immediately', async () => {
+test('a failed OTP resend can be retried without registering twice or exposing mailer errors', async () => {
   for (const throws of [false, true]) {
     const h = harness();
     h.signupResult({ data: { user: { ...user, emailVerified: false } }, error: null });
@@ -311,9 +330,11 @@ test('created accounts remain on the confirmation flow when OTP delivery fails a
       if (throws) throw new Error('private SMTP details');
       return { error: { message: 'private SMTP details', code: 'FAILED_TO_SEND_EMAIL' } };
     };
-    await assert.rejects(h.api.signUp(user.email, 'test-password', 'Tester'), error =>
-      error instanceof h.api.AccountVerificationError && error.accountCreated === true
-        && error.code === 'VERIFICATION_DELIVERY_FAILED' && !error.message.includes('private SMTP'));
+    assert.equal(await h.api.signUp(user.email, 'test-password', 'Tester'), null);
+    h.advanceTime(60000);
+    await assert.rejects(h.api.resendVerification(user.email), error =>
+      error instanceof h.api.AccountAccessError && error.code === 'VERIFICATION_DELIVERY_FAILED'
+        && !error.message.includes('private SMTP'));
     h.client.emailOtp.sendVerificationOtp = send;
     await h.api.resendVerification(user.email);
     assert.equal(h.signUpRequests.length, 1, 'delivery retry must not create a second account');

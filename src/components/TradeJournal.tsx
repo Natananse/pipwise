@@ -72,7 +72,8 @@ function duration(seconds: number | null) {
   if (seconds === null) return 'Unavailable';
   return (seconds >= 3600 ? Math.floor(seconds / 3600) + 'h ' : '') + Math.floor(seconds / 60) % 60 + 'm ' + seconds % 60 + 's';
 }
-const precise = (value: number) => Number(value.toPrecision(12)).toString();
+// Limit subtraction noise in the explanation without rounding sub-cent amounts to zero.
+const precise = (value: number) => Number(value.toPrecision(10)).toString();
 function Arithmetic({ position: p }: { position: Position }) {
   const [expanded, setExpanded] = useState(false);
   const { gross, consistent } = tradeExplanation(p);

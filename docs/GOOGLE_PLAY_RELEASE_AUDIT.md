@@ -1,8 +1,10 @@
 # PipWise release implementation report
 
-## Current status — 9 November 2026
+For the free Android release, use [build 14 verification](FINAL_RELEASE_STATUS.md) and the [Play Console guide](GOOGLE_PLAY_RELEASE_CONTENT.md). The November deployments, retention results and release instructions below are historical.
 
-**Current release source: `9a9496e`, with app code unchanged from `331c1aa`, Trade UI: Rotate 1. Android artifacts are verified; production release is not certified.** Use [FINAL_RELEASE_STATUS.md](FINAL_RELEASE_STATUS.md) for the current ordered release checklist, [ANDROID_RELEASE_VERIFICATION.md](ANDROID_RELEASE_VERIFICATION.md) for downloaded-artifact checks and [TRADING_ROTATION.md](TRADING_ROTATION.md) for native acceptance. The dated sections below retain historical implementation/deployment evidence.
+## Archived status for 9 November 2026
+
+**November release source: `9a9496e`, with app code unchanged from `331c1aa`, Trade UI: Rotate 1. Android artifacts are verified; production release is not certified.** Use [FINAL_RELEASE_STATUS.md](FINAL_RELEASE_STATUS.md) for the current ordered release checklist, [ANDROID_RELEASE_VERIFICATION.md](ANDROID_RELEASE_VERIFICATION.md) for downloaded-artifact checks and [TRADING_ROTATION.md](TRADING_ROTATION.md) for native acceptance. The dated sections below retain historical implementation/deployment evidence.
 
 - On 9 November, `pnpm lint`, `pnpm typecheck`, all **81 test files**, **20/20 Expo Doctor checks**, and local Android preview/production preflights passed again. Android/iOS bundle exports passed during the previous session. These checks do not establish phone behavior or a live backend cutover.
 - EAS build access was reconfirmed on 9 November. Previous-session environment evidence: the remote mobile **production** environment had five project-scoped `EXPO_PUBLIC_` variables and no account-scoped variables were returned. Actual remote values passed the preview/production Android configuration checks without printing their values. This does not validate the separate private hosting/email/retention environments.
@@ -65,7 +67,7 @@ Public release URLs:
 - Privacy: `https://pipwise--beta.expo.app/privacy-policy`
 - Account deletion: `https://pipwise--beta.expo.app/delete-account`
 
-Final deployment **x8i6pooefs** is live at the maintained beta alias (immutable deployment: `https://pipwise--x8i6pooefs.expo.app`). Privacy/deletion/OAuth return pages return 200 for normal and Googlebot diagnostic requests; privacy HTML includes the supplied operator/contact and Auth photo/IP disclosures. Deployed client assets match the final export SHA-256. Unauthenticated deletion/account-details requests return 401; deletion CORS preflight returns 204 with required headers; automatic photo reviews remain disabled. No production account deletion or email was triggered by these probes. A successful web/API deployment does not update an already installed APK; build and reinstall the new native release.
+Deployment **x8i6pooefs** was live at the beta alias during this audit (immutable deployment: `https://pipwise--x8i6pooefs.expo.app`). Privacy/deletion/OAuth return pages return 200 for normal and Googlebot diagnostic requests; privacy HTML includes the supplied operator/contact and Auth photo/IP disclosures. Deployed client assets match the final export SHA-256. Unauthenticated deletion/account-details requests return 401; deletion CORS preflight returns 204 with required headers; automatic photo reviews remain disabled. No production account deletion or email was triggered by these probes. A successful web/API deployment does not update an already installed APK; build and reinstall the new native release.
 
 ## Build and install without a development server
 

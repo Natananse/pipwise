@@ -17,7 +17,7 @@ function fixture() {
   const react = { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }), useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }) };
   react.default = react;
   const imports = {
-    react, 'expo-router': { router: { push() {}, replace() {} } },
+    react, 'expo-router': { router: { push(path) { calls.push(['push', path]); }, replace() {} } },
     'react-native': { Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View' },
     '../components/design': Object.fromEntries(['AppButton', 'AppInput', 'ConfirmationDialog', 'Label', 'Sheet'].map(name => [name, name])),
     '../components/BuildIdentity': { BuildIdentity: 'BuildIdentity' },
@@ -43,6 +43,13 @@ function fixture() {
     nativeError(message) { nativeError = message; render(); },
   };
 }
+
+test('Settings opens the public deletion instructions within the app even in demo mode', () => {
+  const h = fixture();
+  h.button('Account deletion instructions').props.onPress();
+  assert.deepEqual(h.calls, [['push', '/delete-account']]);
+  assert.equal(h.button('Delete account'), undefined);
+});
 
 test('Settings presents accessible rotation choices and the durable immersive preference', async () => {
   const h = fixture();

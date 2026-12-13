@@ -5,6 +5,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Te
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppButton, AppInput, Badge, Chip, ErrorState, GlassCard, Icon, Label, Row } from '../components/design';
 import { TradingChart } from '../components/TradingChart';
+import { CoachReport } from '../components/CoachReport';
 import { ScreenSystemBars } from '../components/ScreenSystemBars';
 import { getCoachStatus, reviewChartPhoto, type CoachStatus } from '../lib/chartCoachClient';
 import { buildChartCoachHandoff } from '../lib/chartCoachHandoff';
@@ -19,6 +20,11 @@ import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 8 });
 
+type Study = {
+  symbol: string; timeframe: MarketTimeframe; strategy: ReviewStrategy; context: string;
+  upload: ChartUpload | null; text: string; paste: boolean; example: boolean;
+};
+
 export default function ChartCoach() {
   const { session } = useSession();
   return <ThemeSurface tone="light"><CoachScreen key={session?.user.id ?? 'demo'} /></ThemeSurface>;
@@ -26,46 +32,30 @@ export default function ChartCoach() {
 
 function CoachScreen() {
   const layout = responsiveLayout({ ...useWindowDimensions(), insets: useSafeAreaInsets() });
-  const { plan, session } = useSession();
-  const premium = plan === 'pro' || plan === 'elite';
-  const [symbol, setSymbol] = useState('EUR/USD');
-  const [timeframe, setTimeframe] = useState<MarketTimeframe>('1h');
-  const [strategy, setStrategy] = useState<ReviewStrategy>('SMC');
-  const [context, setContext] = useState('');
-  const [upload, setUpload] = useState<ChartUpload | null>(null);
-  const [uploadRevision, setUploadRevision] = useState(0);
-  const [text, setText] = useState('');
-  const [paste, setPaste] = useState(false);
-  const [example, setExample] = useState(false);
+  const { session } = useSession();
+  const [studyInput, setStudyInput] = useState<Study & { revision: number }>({
+    symbol: 'EUR/USD', timeframe: '1h', strategy: 'SMC', context: '',
+    upload: null, text: '', paste: false, example: false, revision: 0,
+  });
+  const { symbol, timeframe, strategy, context, upload, text, paste, example, revision: studyKey } = studyInput;
   const [candles, setCandles] = useState<Candle[]>([]);
-  const studyKey = JSON.stringify([symbol, timeframe, strategy, context, uploadRevision, upload?.name, text, session?.user.id]);
-  const [storedReport, storeReport] = useState<{ key: string; value: FileReview } | null>(null);
-  const report = storedReport?.key === studyKey ? storedReport.value : null;
-  const setReport = (value: FileReview | null) => storeReport(value ? { key: studyKey, value } : null);
+  const [report, setReport] = useState<FileReview | null>(null);
   type PhotoReport = { review: string; source: string; generatedAt: number };
-  const [storedPhotoReport, storePhotoReport] = useState<{ key: string; value: PhotoReport } | null>(null);
-  const photoReport = storedPhotoReport?.key === studyKey ? storedPhotoReport.value : null;
-  const setPhotoReport = (value: PhotoReport | null) => storePhotoReport(value ? { key: studyKey, value } : null);
+  const [photoReport, setPhotoReport] = useState<PhotoReport | null>(null);
   const [status, setStatus] = useState<CoachStatus | null>(null);
-  const [storedError, storeError] = useState({ key: '', value: '' });
+  const [storedError, storeError] = useState({ key: 0, value: '' });
   const error = storedError.key === studyKey ? storedError.value : '';
   const setError = (value: string) => storeError({ key: studyKey, value });
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const busy = busyKey === studyKey;
-  const setBusy = (value: boolean) => setBusyKey(value ? studyKey : null);
+  const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [consentKey, setConsentKey] = useState<string | null>(null);
-  const consent = consentKey === studyKey;
-  const [handoffState, setHandoffState] = useState<{ key: string; prompt: string; notice: string } | null>(null);
-  const handoff = handoffState?.key === studyKey ? handoffState : null;
+  const [consent, setConsent] = useState(false);
+  const [handoff, setHandoff] = useState<{ prompt: string; notice: string } | null>(null);
   const [sharing, setSharing] = useState(false);
   const request = useRef<AbortController | null>(null);
-  const revision = useRef(0);
   const mounted = useRef(true);
   const image = !!upload?.base64;
   const accountId = session?.user.id;
-  const connectedPhotoAccess = !!accountId && !!status?.available && !!status.provider && (!status.requiresSubscription || premium);
-  const photoProviderName = status?.provider === 'openai' ? 'OpenAI' : 'Google Gemini';
+  const connectedPhotoAccess = !!accountId && !!status?.available && status.provider === 'openai' && status.requiresSubscription === false;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; request.current?.abort(); }; }, []);
   useEffect(() => {
@@ -77,11 +67,21 @@ function CoachScreen() {
       .finally(() => clearTimeout(timer));
     return () => { clearTimeout(timer); controller.abort(); };
   }, [accountId]);
-  useEffect(() => {
-    // A report belongs to the input and account that requested it.
-    revision.current++;
+  const cancelReview = () => {
     request.current?.abort();
-  }, [studyKey]);
+    request.current = null;
+    setBusy(false);
+  };
+  // Invalidate the previous study before an edit, even if the user later
+  // restores the original values. Consent covers one request only.
+  const editStudy = (patch: Partial<Study>) => {
+    cancelReview();
+    setConsent(false);
+    setPhotoReport(null);
+    setReport(null);
+    setHandoff(null);
+    setStudyInput(previous => ({ ...previous, ...patch, revision: previous.revision + 1 }));
+  };
 
   const choose = async () => {
     if (picking) return;
@@ -89,7 +89,7 @@ function CoachScreen() {
     try {
       const selected = await pickChartUpload({ allowImages: connectedPhotoAccess });
       if (!selected || !mounted.current) return;
-      setUploadRevision(value => value + 1); setUpload(selected); setText(selected.text || ''); setExample(false); setConsentKey(null); setPaste(false);
+      editStudy({ upload: selected, text: selected.text || '', example: false, paste: false });
     } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'The file could not be opened.'); }
     finally { if (mounted.current) setPicking(false); }
   };
@@ -98,7 +98,7 @@ function CoachScreen() {
     // Freeze only completed candles. A paused partial bar cannot become a
     // final close while the user edits the notes or prepares a prompt.
     const data = series.candles.filter(bar => bar.time + timeframeMilliseconds[frame] <= series.receivedAt);
-    setText(JSON.stringify(data)); setUpload(null); setExample(true); setPaste(false); setConsentKey(null);
+    editStudy({ symbol: market, timeframe: frame, text: JSON.stringify(data), upload: null, example: true, paste: false });
   };
   const prepareHandoff = () => {
     setError('');
@@ -111,13 +111,13 @@ function CoachScreen() {
         study = reviewCandles(values, input, example ? 'PipWise simulated example' : upload?.name || 'Pasted OHLC data');
         setCandles(values); setReport(study);
       }
-      setHandoffState({ key: studyKey, prompt: buildChartCoachHandoff({ input, report: study, candles: values, simulated: example, photo: image }), notice: '' });
+      setHandoff({ prompt: buildChartCoachHandoff({ input, report: study, candles: values, simulated: example, photo: image }), notice: '' });
     } catch (error) { setError(error instanceof Error ? error.message : 'Your study prompt could not be prepared.'); }
   };
   const shareHandoff = async () => {
     if (!handoff || sharing) return;
     setSharing(true);
-    const notice = (value: string) => setHandoffState(current => current?.key === studyKey ? { ...current, notice: value } : current);
+    const notice = (value: string) => setHandoff(current => current === handoff ? { ...current, notice: value } : current);
     try {
       const result = await Share.share({ title: 'PipWise chart study', message: handoff.prompt });
       if (result?.action !== Share.dismissedAction) notice('Text prepared for sharing. Paste it into your ChatGPT conversation; attach any image or original file yourself.');
@@ -129,8 +129,8 @@ function CoachScreen() {
     catch { setError('ChatGPT could not be opened. Open https://chatgpt.com/ in your browser and paste the prepared prompt.'); }
   };
   const analyze = async () => {
+    if (request.current || !mounted.current) return;
     setError(''); setReport(null); setPhotoReport(null);
-    const id = ++revision.current;
     let input;
     try { input = validateReviewInput({ symbol, timeframe, strategy, context }); }
     catch (error) { setError((error as Error).message); return; }
@@ -146,13 +146,27 @@ function CoachScreen() {
     if (!session || !connectedPhotoAccess || !status?.provider) { setError('Use the manual ChatGPT steps below to study this image.'); return; }
     if (!consent) { setError('Confirm that your chart may be sent for AI review.'); return; }
     const controller = new AbortController(); request.current = controller;
-    const timeout = setTimeout(() => controller.abort(), 60000); setBusy(true);
+    setConsent(false);
+    setBusy(true);
+    const timeout = setTimeout(() => {
+      if (mounted.current && request.current === controller) {
+        cancelReview();
+        setError('Review timed out. No complete review was returned.');
+      }
+    }, 60000);
+    controller.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true });
     try {
       const result = await reviewChartPhoto(input, upload!, controller.signal, session.user.id, status.provider);
-      if (mounted.current && id === revision.current) setPhotoReport(result);
+      if (mounted.current && request.current === controller) setPhotoReport(result);
     } catch (error) {
-      if (mounted.current && id === revision.current) setError(controller.signal.aborted ? 'Review canceled or timed out. No complete review was returned.' : error instanceof Error ? error.message : 'Photo review failed.');
-    } finally { clearTimeout(timeout); if (mounted.current && id === revision.current) setBusy(false); }
+      if (mounted.current && request.current === controller) setError(error instanceof Error ? error.message : 'Photo review failed.');
+    } finally {
+      clearTimeout(timeout);
+      if (mounted.current && request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
   };
 
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F7FA' }} edges={['top', 'left', 'right', 'bottom']}>
@@ -165,31 +179,31 @@ function CoachScreen() {
         <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>Your chart study</Label></Row>
         <Label muted size={13}>CSV and JSON studies run on your device for free.{connectedPhotoAccess ? ' You can also preview a photo before deciding whether to send it for review.' : ''}</Label>
         <AppButton label={picking ? 'Opening files…' : connectedPhotoAccess ? 'Choose chart photo or candle file' : 'Choose candle file'} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
-        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => { setUpload(null); setText(''); setExample(false); setPaste(true); }} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={() => sample(symbol, timeframe)} /></Row>
-        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => { setUpload(null); setText(''); setConsentKey(null); }} /></Row>}
+        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => editStudy({ upload: null, text: '', example: false, paste: true })} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={() => sample(symbol, timeframe)} /></Row>
+        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => editStudy({ upload: null, text: '' })} /></Row>}
         {image && <Image source={{ uri: upload!.uri }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
-        {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={setText} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
+        {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={value => editStudy({ text: value })} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
         {example && <Label bold size={12} color="#836200">Simulated example selected. These candles are generated practice data.</Label>}
         <Label bold size={12}>Market shown in your file</Label>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>{assets.map(asset => <Chip key={asset.symbol} label={asset.symbol} selected={symbol === asset.symbol} onPress={() => { setSymbol(asset.symbol); if (example) sample(asset.symbol, timeframe); }} />)}</ScrollView>
-        <Label bold size={12}>Candle timeframe</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { setTimeframe(value); if (example) sample(symbol, value); }} />)}</Row>
-        <Label bold size={12}>Study method</Label><Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>{reviewStrategies.map(value => <Chip key={value} label={value} selected={strategy === value} onPress={() => setStrategy(value)} />)}</Row>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>{assets.map(asset => <Chip key={asset.symbol} label={asset.symbol} selected={symbol === asset.symbol} onPress={() => { if (example) sample(asset.symbol, timeframe); else if (symbol !== asset.symbol) editStudy({ symbol: asset.symbol }); }} />)}</ScrollView>
+        <Label bold size={12}>Candle timeframe</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { if (example) sample(symbol, value); else if (timeframe !== value) editStudy({ timeframe: value }); }} />)}</Row>
+        <Label bold size={12}>Study method</Label><Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>{reviewStrategies.map(value => <Chip key={value} label={value} selected={strategy === value} onPress={() => { if (strategy !== value) editStudy({ strategy: value }); }} />)}</Row>
         <Label muted size={11}>{strategy === 'MSNR' ? 'MSNR-inspired: support/resistance and confirmed swing points.' : `${strategy}-inspired: structure, range liquidity sweeps and three-bar price gaps.`} These are basic educational rules, not an official or validated strategy system.</Label>
-        <AppInput label="Fundamental notes (optional)" value={context} onChangeText={setContext} multiline maxLength={2000} placeholder="Add an event, date and source you want to consider." />
+        <AppInput label="Fundamental notes (optional)" value={context} onChangeText={value => editStudy({ context: value })} multiline maxLength={2000} placeholder="Add an event, date and source you want to consider." />
         <Label muted size={11}>No verified current news is attached. Your notes are treated as unverified context.</Label>
         {image && connectedPhotoAccess && status && <>
-          <Label size={13} muted>{photoProviderName} can review this chart separately from your personal ChatGPT conversations. The manual prompt below does not use this service.</Label>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsentKey(consent ? null : studyKey)} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={13} style={{ flex: 1 }}>I agree to send this chart, selected market, timeframe, study method and notes to {photoProviderName} for review. I have removed personal information.</Label></Pressable>
-          <Label muted size={12}>PipWise does not retain images or reports in its database. {photoProviderName}’s processing terms apply. Up to {status.monthlyLimit} attempts per account per UTC month, subject to shared capacity. Failed AI attempts also count.</Label>
+          <Label size={13} muted>OpenAI can review this chart separately from your personal ChatGPT conversations. The manual prompt below does not use this service.</Label>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: busy }} disabled={busy} onPress={() => setConsent(!consent)} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={13} style={{ flex: 1 }}>I agree to send this chart, selected market, timeframe, study method and notes to OpenAI for one review. I have removed personal information.</Label></Pressable>
+          <Label muted size={12}>PipWise does not store the photo or AI reply in its database. OpenAI’s processing terms apply. Photo and trade reviews share a limit of {status.monthlyLimit} attempts per account per UTC month, subject to shared capacity. Failed AI attempts also count.</Label>
         </>}
         {!!error && <ErrorState message={error} />}
         {(!image || connectedPhotoAccess) && <AppButton label={image ? 'Request connected photo review' : 'Analyze candle file · free'} icon="sparkles-outline" disabled={picking || (image ? !consent : !text.trim())} busy={busy} onPress={() => { void analyze(); }} />}
-        {busy && <AppButton label="Cancel review" variant="ghost" onPress={() => { revision.current++; request.current?.abort(); setBusy(false); }} />}
+        {busy && <AppButton label="Cancel review" variant="ghost" onPress={cancelReview} />}
       </GlassCard>
       <GlassCard>
         <Badge>YOUR OWN CHATGPT CONVERSATION</Badge>
         <Label bold size={20}>Take this study to ChatGPT</Label>
-        <Label muted size={12}>PipWise cannot access your ChatGPT conversations or run ChatGPT in the background. This manual workflow needs no PipWise subscription. ChatGPT sign-in, uploads and usage limits depend on your own account.</Label>
+        <Label muted size={12}>PipWise cannot access your ChatGPT conversations or run ChatGPT in the background. ChatGPT sign-in, uploads and usage limits depend on your own account.</Label>
         <Label size={12}>1. Prepare the prompt, then share its text or select and copy it below.</Label>
         <Label size={12}>2. Open ChatGPT and paste the prompt. Attach your chart photo or original candle file yourself if needed.</Label>
         <Label muted size={11}>The text includes your selected market, timeframe, method and notes. After a file study, it also includes the local report and up to 60 completed candles. Review it before sharing. Opening ChatGPT sends no prompt or image.</Label>
@@ -207,7 +221,12 @@ function CoachScreen() {
         <GlassCard><Label size={20} bold>Conditional scenarios</Label>{report.scenarios.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
         <GlassCard><Label bold>What this review cannot tell you</Label>{report.limitations.map(value => <Label key={value} muted size={12}>{value}</Label>)}</GlassCard>
       </>}
-      {photoReport && <GlassCard><Badge>AI INTERPRETATION · VERIFY THE DETAILS</Badge><Label muted size={11}>{photoReport.source} · {new Date(photoReport.generatedAt).toLocaleString()}</Label><Label>{photoReport.review}</Label></GlassCard>}
+      {photoReport && accountId && <GlassCard>
+        <Badge>AI INTERPRETATION · VERIFY THE DETAILS</Badge>
+        <Label muted size={11}>{photoReport.source} · {new Date(photoReport.generatedAt).toLocaleString()}</Label>
+        <Label>{photoReport.review}</Label>
+        <CoachReport key={photoReport.generatedAt} accountId={accountId} surface="Chart photo" />
+      </GlassCard>}
       <Label muted size={11}>Educational practice only. Chart patterns and AI interpretations do not reliably predict future prices or guarantee returns. Review the assumptions and use virtual funds to test your ideas.</Label>
     </ScrollView>
     </KeyboardAvoidingView>

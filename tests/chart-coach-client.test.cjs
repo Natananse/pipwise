@@ -7,7 +7,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const member = { user: { id: 'member-a' } };
 const input = { symbol: 'EUR/USD', timeframe: '1h', strategy: 'SMC', context: '' };
 const upload = { name: 'chart.png', mimeType: 'image/png', base64: 'aW1hZ2U=', uri: 'data:image/png;base64,aW1hZ2U=', size: 5 };
-const review = { review: 'Observable chart details and conditional scenarios.', source: 'Google Gemini', generatedAt: 1800000000000 };
+const review = { review: 'Observable chart details and conditional scenarios.', source: 'OpenAI', generatedAt: 1800000000000 };
 
 function harness({ platform = 'android', env = { EXPO_PUBLIC_NATIVE_AUTH_RETURN_URL: 'https://pipwise.example/native-auth.html' } } = {}) {
   let session = member;
@@ -41,7 +41,7 @@ function harness({ platform = 'android', env = { EXPO_PUBLIC_NATIVE_AUTH_RETURN_
   });
   return { api: module.exports, requests, listeners, setToken: value => { token = value; }, setReply: value => { reply = value; },
     emit(next) { session = next; listeners.forEach(listener => listener(next)); },
-    call: (signal = new AbortController().signal) => module.exports.reviewChartPhoto(input, upload, signal, member.user.id, 'gemini'),
+    call: (signal = new AbortController().signal) => module.exports.reviewChartPhoto(input, upload, signal, member.user.id, 'openai'),
   };
 }
 
@@ -51,10 +51,19 @@ test('photo requests bind to the initiating account and send consent and only im
     assert.deepEqual(JSON.parse(JSON.stringify(await h.call())), review);
     assert.equal(h.requests[0].url, platform === 'web' ? '/api/chart-coach' : 'https://pipwise.example/api/chart-coach');
     assert.equal(h.requests[0].options.headers.Authorization, 'Bearer signed-token');
+    assert.equal(h.requests[0].options.redirect, 'error');
     assert.equal(h.requests[0].options.headers['X-Pipwise-Session'], 'SESSION_PROOF_PLACEHOLDER');
-    assert.deepEqual(JSON.parse(h.requests[0].options.body), { input, image: { mimeType: upload.mimeType, base64: upload.base64 }, consent: true, provider: 'gemini' });
+    assert.deepEqual(JSON.parse(h.requests[0].options.body), { input, image: { mimeType: upload.mimeType, base64: upload.base64 }, consent: true, provider: 'openai' });
     assert.equal(h.listeners.size, 0);
   }
+});
+
+test('photo reviews reject a paid provider before upload and reject a mismatched reply', async () => {
+  const h = harness();
+  await assert.rejects(h.api.reviewChartPhoto(input, upload, new AbortController().signal, member.user.id, 'gemini'), /unavailable/);
+  assert.equal(h.requests.length, 0);
+  h.setReply(async () => ({ ok: true, json: async () => ({ ...review, source: 'Google Gemini' }) }));
+  await assert.rejects(h.call(), /provider could not be verified/);
 });
 
 test('switching accounts or canceling during token acquisition never uploads the previous image', async () => {
@@ -122,20 +131,28 @@ test('provider status explicitly distinguishes owner-funded OpenAI from subscrip
   for (const [provider, requiresSubscription] of [['openai', false], ['gemini', true]]) {
     const h = harness(); const status = { available: true, provider, requiresSubscription, monthlyLimit: 10, message: 'Connected' };
     h.setReply(async () => ({ ok: true, json: async () => status }));
-    assert.deepEqual(JSON.parse(JSON.stringify(await h.api.getCoachStatus(new AbortController().signal))), status);
+    const visible = await h.api.getCoachStatus(new AbortController().signal);
+    if (requiresSubscription) {
+      assert.equal(visible.available, false);
+      assert.equal(visible.provider, null);
+      assert.notEqual(visible.message, status.message);
+    } else assert.deepEqual(JSON.parse(JSON.stringify(visible)), status);
     h.setReply(async () => ({ ok: true, json: async () => ({ ...status, requiresSubscription: !requiresSubscription }) }));
     await assert.rejects(h.api.getCoachStatus(new AbortController().signal), /connection could not be checked/);
   }
 });
 
 const facts = { result: 'fees-reversed-gain', side: 'buy' };
-const service = { provider: 'gemini', available: true, supportsTradeReview: true, requiresSubscription: true, monthlyLimit: 10, message: 'Online' };
+const service = { provider: 'openai', available: true, supportsTradeReview: true, requiresSubscription: false, monthlyLimit: 10, message: 'Online' };
 const copy = { summary: 'Costs outweighed a positive move and left a net loss.', question: 'What would the result have been with no price movement?' };
 test('trade preview matches the exact body and unavailable, malformed or unapproved requests never connect', async () => {
   const h = harness();
   const send = (input, status, consent) => h.api.reviewTrade(input, status, consent, new AbortController().signal, member.user.id);
   await assert.rejects(send(facts, service, false), /consent/);
   await assert.rejects(send(facts, { ...service, available: false }, true), /unavailable/);
+  await assert.rejects(send(facts, { ...service, requiresSubscription: true }, true), /unavailable/);
+  await assert.rejects(send(facts, { ...service, requiresSubscription: undefined }, true), /unavailable/);
+  await assert.rejects(send(facts, { ...service, provider: 'gemini' }, true), /unavailable/);
   await assert.rejects(send(facts, { ...service, supportsTradeReview: undefined }, true), /unavailable/);
   await assert.rejects(send({ ...facts, note: 'private' }, service, true), /unavailable/);
   assert.equal(h.requests.length, 0);
@@ -143,7 +160,7 @@ test('trade preview matches the exact body and unavailable, malformed or unappro
   const preview = h.api.tradeReviewPayload(facts, service);
   assert.deepEqual(JSON.parse(JSON.stringify(await send(facts, service, true))), copy);
   assert.equal(h.requests[0].options.body, JSON.stringify(preview));
-  assert.deepEqual(JSON.parse(h.requests[0].options.body), { kind: 'trade', provider: 'gemini', consent: true, input: facts });
+  assert.deepEqual(JSON.parse(h.requests[0].options.body), { kind: 'trade', provider: 'openai', consent: true, input: facts });
 });
 
 test('client rejects unsupported model replies even on HTTP success and cancels requests across account changes', async () => {
@@ -152,7 +169,7 @@ test('client rejects unsupported model replies even on HTTP success and cancels 
   for (const invalid of [
     { review: JSON.stringify({ ...copy, summary: 'The result stayed positive after costs.' }) },
     { review: JSON.stringify({ ...copy, question: 'Sell now?' }) },
-    { review: JSON.stringify(copy), source: 'OpenAI' }, { review: '{"summary":"$500"}' },
+    { review: JSON.stringify(copy), source: 'Google Gemini' }, { review: '{"summary":"$500"}' },
   ]) {
     h.setReply(async () => ({ ok: true, json: async () => ({ ...review, ...invalid }) }));
     await assert.rejects(send(), /verified/);

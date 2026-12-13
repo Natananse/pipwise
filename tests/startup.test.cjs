@@ -29,6 +29,7 @@ const completeAnswers = {
 function redirectWithAnswers(preferences, overrides = {}) {
   return startupRedirect({
     onboarded: true,
+    disclaimerAccepted: true,
     answersComplete: hasCompleteOnboardingAnswers(preferences),
     authenticated: true,
     top: undefined,
@@ -44,6 +45,56 @@ test('first-time users must finish onboarding even when opening a tab directly',
     }
   }
   assert.equal(startupRedirect({ onboarded: false, answersComplete: false, authenticated: false, top: 'onboarding' }), null);
+});
+
+test('new installs show the trading disclaimer once after setup, with a route to free practice', () => {
+  assert.doesNotMatch(fs.readFileSync('src/app/onboarding.tsx', 'utf8'), /acceptDisclaimer/);
+  for (const authenticated of [false, true]) {
+    for (const top of ['onboarding', 'auth', '(tabs)', 'settings']) {
+      assert.equal(redirectWithAnswers(completeAnswers, { top, authenticated, disclaimerAccepted: false }), '/disclaimer');
+    }
+    for (const top of ['disclaimer', 'auth-callback', 'reset-password', 'privacy-policy', 'delete-account']) {
+      assert.equal(redirectWithAnswers(completeAnswers, { top, authenticated, disclaimerAccepted: false }), null);
+    }
+    assert.equal(redirectWithAnswers(completeAnswers, { top: 'auth', authenticated }), authenticated ? '/practice' : null);
+  }
+});
+
+test('acknowledgement is saved on the disclaimer screen before navigation and only once', async () => {
+  const { local } = require('./support/local.cjs');
+  for (const account of ['guest', 'signed in', 'demo']) {
+    const calls = [];
+    let fail = true;
+    const session = {
+      demo: account === 'demo', session: account === 'signed in' ? { user: { id: 'a' } } : null,
+      disclaimerAccepted: false,
+      async acceptDisclaimer() {
+        calls.push('accept');
+        if (fail) throw new Error('Storage offline');
+        session.disclaimerAccepted = true;
+      },
+    };
+    const react = { createElement: (type, props, ...children) => ({ type, props, children }), useState: value => [value, () => {}] };
+    react.default = react;
+    const { default: Disclaimer } = local({
+      react, 'expo-router': { router: { replace: route => calls.push(route) } },
+      '../lib/session': { useSession: () => session },
+      '../components/design': { AppButton: 'AppButton', Label: 'Label' },
+      '../components/LegalPage': { LegalPage: 'LegalPage', LegalSection: 'LegalSection', LegalText: 'LegalText' },
+    })('src/app/disclaimer');
+    const button = () => Disclaimer().children.find(child => child.type === 'AppButton').props;
+    assert.equal(button().label, 'I understand · Continue');
+    assert.deepEqual(calls, []);
+    await button().onPress();
+    assert.deepEqual(calls, ['accept']);
+    fail = false;
+    await button().onPress();
+    const next = account === 'guest' ? '/auth' : '/practice';
+    assert.deepEqual(calls, ['accept', 'accept', next]);
+    assert.equal(button().label, 'Continue');
+    await button().onPress();
+    assert.deepEqual(calls, ['accept', 'accept', next, next]);
+  }
 });
 
 test('a legacy completion flag cannot hide any unanswered question', () => {
@@ -97,7 +148,7 @@ test('returning signed-in or demo users with complete answers go straight to tra
   for (const top of [undefined, 'auth', 'onboarding']) {
     assert.equal(redirectWithAnswers(completeAnswers, { top }), '/practice');
   }
-  for (const top of ['(tabs)', 'settings', 'paywall']) {
+  for (const top of ['(tabs)', 'settings', 'portfolio']) {
     assert.equal(redirectWithAnswers(completeAnswers, { top }), null);
   }
 });
@@ -134,6 +185,6 @@ test('recovery sessions reach the password form before ordinary app navigation',
     for (const onboarded of [false, true]) {
       assert.equal(startupRedirect({ onboarded, answersComplete: onboarded, authenticated: true, passwordRecovery: true, top }), '/reset-password');
     }
-    assert.equal(startupRedirect({ onboarded: true, answersComplete: true, authenticated: false, passwordRecovery: true, top }), top === 'auth' ? null : '/auth');
+    assert.equal(startupRedirect({ onboarded: true, answersComplete: true, disclaimerAccepted: true, authenticated: false, passwordRecovery: true, top }), top === 'auth' ? null : '/auth');
   }
 });

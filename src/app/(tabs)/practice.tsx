@@ -15,7 +15,7 @@ import { lightHaptic } from '../../lib/haptics';
 import { useDemoMarket } from '../../lib/demoMarketProvider';
 import { Asset, assets, money } from '../../lib/market';
 import { marketVisual } from '../../lib/marketVisuals';
-import { marketTimeframes, MarketTimeframe } from '../../lib/marketTypes';
+import { marketTimeframes, MarketTimeframe, timeframeMilliseconds } from '../../lib/marketTypes';
 import { navigationLayout, tabBarClearance } from '../../lib/navigation';
 import { Direction, summary } from '../../lib/simulator';
 import { ThemeSurface } from '../../lib/theme';
@@ -72,6 +72,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const marketRail = useRef<React.ElementRef<typeof ScrollView>>(null);
   const asset = market.getAsset(selectedSymbol);
   const series = market.getSeries(selectedSymbol, timeframe);
+  const lastBar = series.candles.at(-1);
+  const remaining = lastBar ? (lastBar.time + timeframeMilliseconds[timeframe] - series.asOf) / 1000 : 0;
+  const toggleClock = () => { lightHaptic(); setPaused(!paused); };
   const levels = market.getLevels(selectedSymbol, timeframe);
   const equity = summary(wallet, quotes).equity;
   const equityText = equity === null ? 'Price unavailable' : money(equity);
@@ -112,6 +115,13 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const openSelector = () => { setDetailsOpen(false); setMarketInfo(true); };
 
   const openPortfolio = () => router.push('/portfolio');
+  const guidance = showGuide && <Row style={{ paddingHorizontal: 4, flexWrap: 'wrap' }}>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}>
+          <AppButton compact label={suggested === 'guide' ? `Try ${asset.symbol} step by step` : suggested === 'replay' ? 'Open decision replay' : 'Open my journal'} onPress={() => router.push(suggested === 'guide' ? '/walkthrough' : suggested === 'replay' ? '/replay' : { pathname: '/portfolio', params: { section: 'journal' } })} />
+          <Label muted size={11}>{suggested === 'guide' ? 'Try your chosen market in a separate tutorial wallet.' : 'Practice your process with your saved goal.'}</Label>
+        </View>
+        <AppButton variant="ghost" label="Skip" onPress={() => update({ dismissedGuide: true })} />
+      </Row>;
   const marketHeader = <>
       {landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={0} equity={equityText} onInfo={() => setDetailsOpen(true)} />}
       {visibleMarkets.length ? <ScrollView ref={marketRail} horizontal snapToInterval={160} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
@@ -119,14 +129,14 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           const current = market.getAsset(item.symbol);
           const selected = current.symbol === asset.symbol;
           return <TradeAssetTile key={item.symbol} selected={selected}>
-            <Pressable accessibilityRole="tab" accessibilityLabel={`${item.symbol}, ${marketVisual(item).label}`} accessibilityState={{ selected }} aria-selected={selected} onPress={() => selectMarket(item)} style={({ pressed }) => ({ padding: 16, minHeight: 80, justifyContent: 'center', gap: 4, opacity: pressed ? 0.65 : 1 })}>
+            <Pressable accessibilityRole="tab" accessibilityLabel={`${item.symbol}, ${marketVisual(item).label}`} accessibilityState={{ selected }} aria-selected={selected} onPress={() => selectMarket(item)} style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, minHeight: 66, justifyContent: 'center', gap: 4, opacity: pressed ? 0.65 : 1 })}>
               <Label bold={selected} size={14}>{item.symbol}</Label>
               <Row style={{ gap: 4 }}><Label size={11} style={{ flex: 1 }}>{formatQuote(current)}</Label><TradeSparkline candles={market.getSeries(item.symbol, '1m').candles} positive={current.change >= 0} /></Row>
             </Pressable>
           </TradeAssetTile>;
         })}
       </ScrollView> : <View style={{ paddingHorizontal: 24, gap: 8 }}><Label bold>Your watchlist is empty</Label><Label muted size={12}>Save a market in Markets and watchlist.</Label><AppButton label="Browse all markets" variant="secondary" onPress={() => changeMarketList('all')} /></View>}
-      <Row style={{ paddingHorizontal: 20, flexWrap: 'wrap', columnGap: 10, rowGap: 2 }}>
+      <Row style={{ paddingHorizontal: 20, flexWrap: 'wrap', columnGap: 6, rowGap: 2 }}>
         <View style={{ flexGrow: 1 }}>
           <Label bold size={14}>{asset.symbol}</Label>
           <Label muted size={11}>Practice money · Simulated prices</Label>
@@ -134,16 +144,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Price went up. Did I profit?"
           onPress={() => router.push({ pathname: '/puzzle', params: { code: 'PW21' } })}
           style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
-          <Label bold size={13} color="#10633D">Price went up. Did I profit? →</Label>
+          <Label bold size={13} color="#10633D">{width / fontScale < 407 ? 'Fee challenge →' : 'Price went up. Did I profit? →'}</Label>
         </Pressable>
       </Row>
-      {showGuide && <Row style={{ paddingHorizontal: 20, flexWrap: 'wrap' }}>
-        <View style={{ flexGrow: 1, flexBasis: 200 }}>
-          <AppButton compact label={suggested === 'guide' ? `Try ${asset.symbol} step by step` : suggested === 'replay' ? 'Open decision replay' : 'Open my journal'} onPress={() => router.push(suggested === 'guide' ? '/walkthrough' : suggested === 'replay' ? '/replay' : { pathname: '/portfolio', params: { section: 'journal' } })} />
-          <Label muted size={11}>{suggested === 'guide' ? 'Try your chosen market in a separate tutorial wallet.' : 'Practice your process with your saved goal.'}</Label>
-        </View>
-        <AppButton variant="ghost" label="Skip" onPress={() => update({ dismissedGuide: true })} />
-      </Row>}
       <TradeHeroQuote asset={asset} quote={formatQuote(asset)} paused={paused} compact={landscape} />
   </>;
 
@@ -157,9 +160,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           scrollOffset.current = next;
         }} contentContainerStyle={{ width: '100%', maxWidth: fullScreen ? undefined : 1600, alignSelf: 'center', flexDirection: landscape || fullScreen ? 'row' : 'column', height: landscape || fullScreen ? paneHeight : undefined, paddingTop: fullScreen ? 0 : 8, paddingBottom: landscape || fullScreen ? 0 : 16 }}>
           <View style={{ width: fullScreen ? '100%' : landscape ? layout.chartWidth : '100%', height: landscape || fullScreen ? '100%' : undefined }}>
-            <View style={{ display: landscape || fullScreen ? 'none' : 'flex', gap: 16 }}>{!landscape && !fullScreen && marketHeader}</View>
+            <View style={{ display: landscape || fullScreen ? 'none' : 'flex', gap: 6 }}>{!landscape && !fullScreen && marketHeader}</View>
             <TradeChartCard style={landscape || fullScreen ? { flex: 1, marginHorizontal: fullScreen ? 0 : 8, padding: fullScreen ? 8 : 12, borderRadius: fullScreen ? 0 : 28 } : undefined}>
-              <TradingChart key={`${asset.symbol}-${timeframe}`} asset={asset} presentation="trade" referenceUI fullScreen={fullScreen} onFullScreenChange={next => { if (next) Keyboard.dismiss(); tradeChrome.reveal(); setFullScreen(next); }} fill={landscape || fullScreen} plotHeight={wide ? 380 : Math.max(230, Math.min(320, height - 540))} external={{ candles: series.candles, timeframe, loading: false, error: '', sample: true, moving: true, onRetry: () => {}, onTimeframeChange: next => { if (marketTimeframes.includes(next as MarketTimeframe)) setTimeframe(next as MarketTimeframe); } }} keyLevels={levels} />
+              <TradingChart key={`${asset.symbol}-${timeframe}`} asset={asset} presentation="trade" referenceUI fullScreen={fullScreen} onFullScreenChange={next => { if (next) Keyboard.dismiss(); tradeChrome.reveal(); setFullScreen(next); }} fill={landscape || fullScreen} fillHeight={fullScreen ? paneHeight - 18 : landscape ? paneHeight - 26 : undefined} plotHeight={wide ? 380 : Math.max(212, Math.min(336, height - 501))} external={{ candles: series.candles, timeframe, loading: false, error: '', sample: true, moving: true, clock: { paused, remaining, toggle: toggleClock }, onRetry: () => {}, onTimeframeChange: next => { if (marketTimeframes.includes(next as MarketTimeframe)) setTimeframe(next as MarketTimeframe); } }} keyLevels={levels} />
             </TradeChartCard>
           </View>
           <View onLayout={event => { orderPaneTop.current = event.nativeEvent.layout.y; }} style={{ display: fullScreen ? 'none' : 'flex', width: landscape ? layout.panelWidth : '100%', height: landscape ? '100%' : panelHeight }}>
@@ -170,6 +173,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
             }} onContentSizeChange={(_width, next) => { if (next > 0) setPanelHeight(previous => Math.abs(previous - next) > 1 ? next : previous); }} contentContainerStyle={{ gap: 16, paddingBottom: 24 }}>
               <View style={{ display: landscape ? 'flex' : 'none' }}>{landscape && marketHeader}</View>
               <View onLayout={event => { orderContentTop.current = event.nativeEvent.layout.y; }} style={{ paddingHorizontal: landscape ? 12 : 24, gap: 16 }}>
+                {guidance}
                 {storageError ? <ErrorState message={storageError} /> : null}
                 {demoStorageError ? <ErrorState message={demoStorageError} /> : null}
                 <Row style={{ gap: 8 }}><TradeActionButton direction="sell" selected={direction === 'sell'} onPress={() => { lightHaptic(); setDirection('sell'); }} /><TradeActionButton direction="buy" selected={direction !== 'sell'} onPress={() => { lightHaptic(); setDirection('buy'); }} /></Row>
@@ -186,13 +190,13 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
       <Label bold size={18}>Moving simulated prices</Label>
       <Label muted size={13}>SIMULATED · No live market feed. Seven simulated markets update once a second. Quotes, candles and virtual orders use the same price source. The demo pauses in the background and when you leave demo screens unless a virtual challenge has open positions in the foreground. Its clock freezes too. There are no invented candles while away.</Label>
       <AppButton label="Markets and watchlist" icon="search-outline" variant="secondary" onPress={openSelector} />
-      <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Resume simulated market' : 'Pause simulated market'} onPress={() => { lightHaptic(); setPaused(!paused); }} style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.65 : 1 })}><Icon name={paused ? 'play' : 'pause'} /><Label bold>{paused ? 'Resume simulated market' : 'Pause simulated market'}</Label></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Resume simulated market' : 'Pause simulated market'} onPress={toggleClock} style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.65 : 1 })}><Icon name={paused ? 'play' : 'pause'} /><Label bold>{paused ? 'Resume simulated market' : 'Pause simulated market'}</Label></Pressable>
       <AppButton label="Guided first trade" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/walkthrough'); }} />
       <AppButton label="Virtual challenge · No real funding" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/virtual-challenge'); }} />
       <AppButton label="Change goals" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/settings'); }} />
       <Label bold>Reading this chart</Label>
-      <Label muted size={13}>Pinch to zoom, drag sideways to pan, double-tap to zoom in, or hold and drag to inspect a candle. Chart tools provide zoom, pan, reset and moving-average controls. The percentage change compares this market with its demo starting price; it is not your return.</Label>
-      <Label muted size={13}>The 7-period moving average smooths closing prices. Support and resistance use the previous 20 completed bars; the pivot uses the previous bar. These references exclude the forming candle and are not forecasts. Candle timestamps are UTC opening times; daily bars use a UTC date anchor.</Label>
+      <Label muted size={13}>Pinch or double-tap to zoom, drag sideways to pan, or hold to inspect. In full screen, drag up and down to move the price scale. Use Latest to catch up or Chart tools to reset the view, show levels or add a moving average. The percentage compares this market with its initial simulated price.</Label>
+      <Label muted size={13}>The timer counts down to the next simulated candle. The 7-period moving average smooths closing prices. Support and resistance use the previous 20 completed bars. The pivot uses the previous bar. These references exclude the forming candle and are not forecasts. Candle timestamps are UTC opening times; daily bars use a UTC date anchor.</Label>
       <Label bold>Virtual orders</Label>
       <Label muted size={13}>Orders reserve full collateral at 1:1, with no leverage or spread. Entry and closing each incur a 0.02% simulated fee. Stop-loss and take-profit levels are saved practice targets, not automatic exits. Close positions manually in Portfolio. Prices can move during order review.</Label>
       <AppButton label="Portfolio and trade history" icon="wallet-outline" variant="secondary" onPress={() => { setDetailsOpen(false); openPortfolio(); }} />

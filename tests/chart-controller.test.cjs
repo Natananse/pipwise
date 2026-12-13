@@ -188,3 +188,17 @@ test('gesture motion publishes controls only when a boundary flag changes', () =
   assert.equal(h.publications, before + 1);
   assert.equal(h.value.controls.canEarlier, false);
 });
+
+test('zoom tools keep the live edge in view through a minute rollover and reset recenters the price', () => {
+  const h = fixture({ initialCount: 28 });
+  h.invoke('zoomIn');
+  const after = h.read().viewport;
+  assert.ok(after.count < 28);
+  assert.equal(after.start + after.count, 120);
+  h.write(v => { v.priceOffset.value = .24; });
+  h.update({candles:series(1)});
+  assert.equal(h.read().viewport.start + h.read().viewport.count,120);
+  h.invoke('reset');
+  h.write(v => assert.equal(v.priceOffset.value, 0));
+  assert.deepEqual(h.read().viewport, {start:92,count:28});
+});

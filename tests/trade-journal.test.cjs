@@ -140,6 +140,19 @@ function mount(p = position) {
   return { action, render, saves, text, routes, fail: value => { fail = value; } };
 }
 
+test('expanded arithmetic keeps sub-cent losses and both fees without floating-point noise', () => {
+  const entry = 1.08485, exit = 1.08480, quantity = 100;
+  const fee = entry * quantity * .0002, exitFee = exit * quantity * .0002;
+  const pnl = (exit - entry) * quantity - fee - exitFee;
+  const trade = Object.freeze({ ...position, entryPlan: undefined, entry, exit, quantity, fee, exitFee, pnl });
+  const h = mount(trade);
+  h.action('Show arithmetic')();
+  const lines = h.render().filter(node => node.type === 'Label').map(node => node.children.join(''));
+  assert.ok(lines.includes('(1.0848 − 1.08485) × 100 ≈ -0.005'));
+  assert.ok(lines.includes('-0.005 − 0.021697 − 0.021696 ≈ -0.048393 USD'));
+  assert.equal(tradeNumbers(trade).net, pnl);
+});
+
 test('a real journal entry shows offline receipt, arithmetic, learning route and safe editable reflection without automatic trades', async () => {
   const h = mount();
   assert.match(h.text(), /Actual exit 1.08520/);

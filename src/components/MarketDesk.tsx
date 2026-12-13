@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { type Asset, assets } from '../lib/market';
 import { analyzeMarket, type MarketAnalysis } from '../lib/marketAnalysis';
-import { useMarketResource } from '../lib/marketProvider';
+import { marketApiConfigured, marketApiUrl, useMarketResource } from '../lib/marketProvider';
 import { sampleMarket } from '../lib/marketSample';
 import { completedAtCapture, type MarketArticle, type MarketResource, type MarketTimeframe, marketTimeframes } from '../lib/marketTypes';
 import { useWorkspace } from '../lib/workspace';
@@ -30,7 +30,8 @@ export function MarketDesk() {
   const { favorites, toggle, storageError } = useWorkspace();
   const [symbol, setSymbol] = useState('EUR/USD');
   const [timeframe, setTimeframe] = useState<MarketTimeframe>('1h');
-  const [mode, setMode] = useState<'provider' | 'sample'>('provider');
+  // The web fallback route can exist without a connected data provider.
+  const [mode, setMode] = useState<'provider' | 'sample'>(marketApiConfigured && marketApiUrl !== '/api/market' ? 'provider' : 'sample');
   const [filter, setFilter] = useState<'all' | 'watchlist'>('all');
   const [linkError, setLinkError] = useState('');
   const [now, setNow] = useState(() => Date.now());
@@ -68,14 +69,14 @@ export function MarketDesk() {
       <Row style={s.header}>
         <Action label="Back to practice" icon="arrow-back" onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/practice')} />
         <View style={{ flex: 1 }}><Label bold size={19} color={c.ink}>Market desk</Label><Label size={10} color={c.sub}>Prices, context &amp; conditional outlooks</Label></View>
-        <Action label={sample ? 'Sample data is fixed' : 'Refresh selected market'} icon="refresh" disabled={sample || busy} onPress={refresh} />
+        {!sample && <Action label="Refresh selected market" icon="refresh" disabled={busy} onPress={refresh} />}
       </Row>
     </View>
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ width: '100%', maxWidth: 1180, alignSelf: 'center', padding: 18, paddingBottom: insets.bottom + 36, gap: 18 }}>
-      <Row style={{ flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' }}>
+      {marketApiConfigured && <Row style={{ flexWrap: 'wrap', gap: 8, justifyContent: 'flex-start' }}>
         <Pill label="Provider data" selected={!sample} onPress={() => setMode('provider')} />
         <Pill label="Try sample data" selected={sample} onPress={() => setMode('sample')} />
-      </Row>
+      </Row>}
       {sample ? <Notice title="SAMPLE DATA" detail="Synthetic prices and candles for testing the tools. These are fixed examples from October 2026, with no real news feed." color={c.gold} />
         : <Notice title={quote.data || candles.data ? 'PROVIDER DATA' : busy ? 'CHECKING FEEDS' : 'PROVIDER DATA UNAVAILABLE'} detail={quote.data || candles.data ? 'Each feed shows its own source and timestamp. Saved or delayed prices may differ from the current market.' : busy ? 'Checking the selected provider and instrument.' : 'Prices are unavailable. Try sample data to explore simulated candles offline.'} color={c.mint} />}
       {storageError && <Notice title="Watchlist storage" detail={storageError} color={c.coral} />}
@@ -116,8 +117,8 @@ export function MarketDesk() {
       <Outlook analysis={analysis} asset={asset} sample={sample} cached={!sample && candles.fromCache} stale={!sample && candles.state === 'stale'} />
 
       <View style={s.card}>
-        <SectionTitle eyebrow="FUNDAMENTAL CONTEXT" title="News behind the market" icon="newspaper-outline" />
-        <Label size={12} color={c.sub}>{sample ? 'Sample mode has no news. Switch to Provider data to check for connected coverage.' : articles.length ? `${articles.length} related headline${articles.length === 1 ? '' : 's'} from the past 72 hours. News is context; it does not establish price direction or cause.` : 'No recent coverage is available. Missing news is not neutral sentiment.'}</Label>
+        <SectionTitle eyebrow="FUNDAMENTAL CONTEXT" title={sample ? 'What can move a market?' : 'News behind the market'} icon="newspaper-outline" />
+        {!sample && <Label size={12} color={c.sub}>{articles.length ? `${articles.length} related headline${articles.length === 1 ? '' : 's'} from the past 72 hours. News provides context but cannot establish price direction or cause.` : 'No recent coverage is available. Missing news is not neutral sentiment.'}</Label>}
         {!sample && <FeedStatus label="News" resource={news} />}
         {articles.map(article => <Pressable key={article.id} accessibilityRole="link" accessibilityLabel={`Read ${article.title} from ${article.source}`} onPress={() => { void openArticle(article); }} style={({ pressed }) => [s.article, { opacity: pressed ? 0.65 : 1 }]}>
           <Label size={10} color={c.sub}>{article.source} · {utc(article.publishedAt)}</Label><Row style={{ gap: 10 }}><Label bold size={14} color={c.ink} style={{ flex: 1 }}>{article.title}</Label><Icon name="open-outline" size={18} color={c.mint} /></Row>

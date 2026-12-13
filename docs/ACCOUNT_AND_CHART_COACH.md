@@ -4,12 +4,20 @@
 
 Neon Managed Auth remains the identity provider. New email accounts must verify
 their address with an email code before the app publishes a signed-in session.
-The app explicitly requests the OTP after registration. Neon automatic signup
-and sign-in sending remain disabled to avoid two codes invalidating each other.
-Successful sends have a 60-second resend cooldown. A delivery failure preserves
-the already-created account and offers the code/resend step, rather than asking
-the user to register the same account again. Existing unverified accounts can
-resume verification from Sign in.
+With required OTP verification, the [managed signup flow](https://neon.com/docs/auth/guides/email-verification)
+issues the first code. On 13 December the service produced a verification record
+at signup even with both separate email-on-signup and email-on-sign-in switches
+off. A second explicit request produced a second record and two messages in the
+test mailbox. The app now reserves the explicit request for manual resend after
+60 seconds. A failed resend keeps the confirmation form available. Check the spam
+folder and use the newest code.
+
+The installed Neon SDK can reject an unverified login with
+`email_not_confirmed` and a nested `EMAIL_NOT_VERIFIED` response. PipWise
+normalizes this specific error for both sign-in and account deletion. A wrong
+password leaves verification controls hidden. After a provider or SDK change,
+recheck a fresh signup, manual resend, interrupted verification, recovery and
+the public deletion flow with disposable accounts.
 
 OTP delivery is configured through the PipWise email relay (2026-11-05).
 The existing Auth application name is **PipWise**. Its `send.otp` webhook points
@@ -66,9 +74,18 @@ an eight-second total SMTP deadline. Only the approved templates are accepted.
 Google accepted the dedicated mailbox credentials both locally and from the
 Free hosted relay without sending email. Signature, forwarding, template,
 transport and concurrency checks passed. Temporary health endpoints, tokens and
-diagnostic deployments were removed. A real owner-authorized OTP/inbox check is
-still needed; SMTP acceptance alone does not prove inbox delivery or rendering.
-Gmail and Free-tier quotas still apply; no paid plan or payment method was added.
+diagnostic deployments were removed.
+
+On 13 December 2026, a disposable account received both types of code through
+the live service. Gmail placed the verification email in Spam and delivered
+the recovery message outside Spam. The owner entered the verification code in
+the public deletion form. Sign-in, password reset, automatic sign-in with the new
+password and deletion succeeded. The test account and its sessions were
+confirmed absent. The form now shows
+**Verify email** as the primary action while a code is pending. **Back to sign
+in** clears the attempt. Check delivery with additional mailbox providers before
+rollout. Gmail and Free-tier quotas still apply. No paid plan or payment method
+was added.
 
 Emergency rollback restores Neon's shared OTP delivery (and its branding):
 
@@ -161,12 +178,15 @@ shared app quota in Postgres before calling a model. Defaults are 10 attempts
 per account and 50 across the app per UTC month. The shared cap works across
 server workers; existing monthly attempts are included when it is introduced.
 Failed provider attempts count. Requests have size, duration and output limits.
-No screenshots, notes or reports are retained in our database. The selected
+The review service does not store screenshots, notes or replies in our database.
+Users can separately flag a reply with **Report AI response**. PipWise stores the
+reason, rating and optional description as private feedback. It attaches no
+model input or output. The selected
 provider's processing/retention terms apply. Crop personal information first.
 
 An optional OpenAI configuration uses the Responses API with `store: false`,
 low-detail image input and bounded output. Verified free PipWise accounts can
-use this owner-funded service without a RevenueCat subscription. The server
+use this owner-funded service within the shared review limit. The server
 never reuses ChatGPT/Codex session credentials and never falls back to another
 provider when a credit/spending limit is reached. Quotas bound attempts, not
 dollar spending; the owner must verify the API organization's billing controls.
@@ -190,21 +210,10 @@ owners may have an API-credit benefit, but eligibility/activation must be
 confirmed in their own billing account. Do not buy a plan, add a payment method
 or enable auto-recharge to make this beta work.
 
-The legacy Gemini adapter remains optional. It additionally verifies a real
-Pro/Elite RevenueCat entitlement for the Neon user ID:
-
-```dotenv
-CHART_COACH_ENABLED=0
-CHART_COACH_PROVIDER=gemini
-GEMINI_API_KEY=
-GEMINI_MODEL=
-REVENUECAT_SECRET_KEY=
-```
-
-For Gemini, verify any free-tier eligibility, quotas, processing terms and
-entitlement IDs (`pro`, `elite`) before enabling it. Neither provider is enabled
-by these code changes. Never prefix private keys with `EXPO_PUBLIC_`. Neon AI
-Gateway is not provisioned.
+Automatic reviews default to off. The API requires the explicit OpenAI
+provider, model, key, runtime database and enable flag. It never checks paid
+entitlements. The client rejects legacy responses requiring a subscription.
+The release leaves the provider off. Never prefix private keys with `EXPO_PUBLIC_`.
 
 No verified current news feed is configured. Fundamental notes are user-supplied,
 unverified context. Neither the local rules nor a screenshot model can verify
@@ -217,11 +226,10 @@ The file picker adds native code. Install the newly rebuilt Android test APK;
 Metro reload alone cannot add its module. Older installations fail gracefully
 with a rebuild message and still offer pasted CSV analysis.
 
-Run `pnpm lint`, `pnpm typecheck`, `node --test tests/*.test.cjs` and Expo exports
-for Android and web. Unit tests inject clocks, storage, JWTs, billing and AI
-responses; they make no paid calls. Physical Android picker/gesture checks,
-real inbox arrival, and a real premium AI-provider round trip must be checked
-before offering these features as publicly available subscription benefits.
+Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and Expo exports for Android and web.
+Check the picker, consent, cancellation and reporting on a physical device.
+Before enabling connected reviews, test moderation and confirm that the
+developer receives reports and removes them on account deletion.
 
 The 2026-11-05 release passed lint, TypeScript, 45 regression test files, all 20
 Expo Doctor checks and Android/web exports. Feedback now uses the existing
@@ -233,7 +241,4 @@ isolated Neon copy, which was deleted afterwards. No model requests were made.
 References: [Expo 58 DocumentPicker](https://docs.expo.dev/versions/v58.0.0/sdk/document-picker/),
 [OpenAI image inputs](https://developers.openai.com/api/docs/guides/images-vision),
 [OpenAI API-credit eligibility](https://developers.openai.com/api/docs/guides/chatgpt-api-credits),
-[GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna),
-[Gemini API reference](https://aistudio.google.com/api-reference/generate-content),
-[Gemini pricing](https://aistudio.google.com/docs/pricing),
-[RevenueCat customer API](https://www.revenuecat.com/docs/api-v1/customers).
+[GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna).

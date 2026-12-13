@@ -131,7 +131,7 @@ function profileHarness() {
     '../../lib/market': { money: value => `$${value}` },
     '../../lib/neonAuth': { updateDisplayName: async name => { requests.push(name); return save(name); } },
     '../../lib/profileIdentity': { resolveProfileIdentity },
-    '../../lib/session': { useSession: () => ({ session, demo: false, plan: 'free', accountDetailsError: '', retryAccountDetails: async () => {} }) },
+    '../../lib/session': { useSession: () => ({ session, demo: false, accountDetailsError: '', retryAccountDetails: async () => {} }) },
     '../../lib/startupTasks': { withStartupTimeout: (promise, _message, timeoutMs) => { deadlines.push(timeoutMs); return promise; } },
     '../../lib/simulator': { initialWallet: { cash: 10000 }, summary: () => ({ equity: 10000 }), pnl: () => 0 },
     '../../lib/theme': { fonts: {}, ThemeSurface: ({ children }) => children },
@@ -319,10 +319,11 @@ test('profile closed and winning trade links request the matching portfolio view
   assert.ok(h.routes.every(r => r.pathname === '/portfolio'));
 });
 
-test('free Profile keeps membership restoration available without an unverified Pro offer', () => {
+test('profile has no offers, membership controls or purchase links', () => {
   const h = profileHarness();
   const tree = h.render();
   assert.equal(find(tree, n => n.props.accessibilityLabel === 'Explore Pro'), null);
-  find(tree, n => n.props.accessibilityLabel === 'Membership and restore purchases').props.onPress();
-  assert.deepEqual(h.routes, ['/paywall']);
+  assert.equal(find(tree, n => /membership|purchase|subscribe/i.test(n.props.accessibilityLabel)), null);
+  assert.doesNotMatch(texts(tree), /membership|purchase|subscribe/i);
+  assert.ok(find(tree, n => n.props.accessibilityLabel === 'Profile settings'));
 });

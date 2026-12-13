@@ -356,3 +356,18 @@ test('a decay completion cannot overwrite controller timestamp preservation duri
   near(h.options.viewport.get().start, preserved.start);
   assert.equal(h.options.interacting.get(), false);
 });
+
+test('expanded charts accept bounded vertical dragging with no need to move along the time axis', () => {
+  let offset = 0;
+  const priceOffset = {get:()=>offset, set:v=>{offset=v;}};
+  const h = harness({priceOffset, plotHeight:200});
+  assert.equal(h.find('pan').config.failOffsetY,undefined);
+  assert.equal(h.find('pan').config.minDistance,6);
+  const before = h.options.viewport.get();
+  h.beginPan();
+  const drag = changeY => h.fire('pan','onUpdate',{numberOfPointers:1,changeX:0,changeY});
+  drag(30); near(offset,.15);
+  drag(-50); near(offset,-.1);
+  drag(4000); near(offset,.35);
+  assert.equal(h.options.viewport.get(),before);
+});

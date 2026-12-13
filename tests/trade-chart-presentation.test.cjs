@@ -81,6 +81,28 @@ function fixture(presentation = 'trade', externalOverrides = {}) {
 const find = (tree, type) => walk(tree, node => node.type === type)[0];
 const outsideSheets = (node, ancestors) => ancestors.every(parent => parent.type !== 'Sheet');
 
+test('Trade adapts to measured width and switches between the candle timer and Latest', () => {
+  const clock = { remaining: 59.5, paused: false, toggle() { clock.paused = !clock.paused; } };
+  const h = fixture('trade', { clock });
+  h.controller.controls.canLater = false;
+  const button = (tree, label) => walk(tree, node => node.props.accessibilityLabel === label)[0];
+  const toolbar = tree => walk(tree, node => node.type === 'Row' && node.props.style?.justifyContent === 'space-between')[0];
+  let tree = h.render();
+  assert.equal(toolbar(tree).props.style.gap, 4);
+  const pause = button(tree, 'Pause simulated market');
+  assert.equal(pause.props.accessibilityValue.text, '01:00 until this candle closes');
+  pause.props.onPress();
+  walk(tree, node => node.props.accessibilityLabel?.includes('Pinch to zoom'))[0].props.onLayout({ nativeEvent: { layout: { width: 390 } } });
+  tree = h.render();
+  assert.equal(toolbar(tree).props.style.gap, tokens.tradeSpace.xs);
+  assert.equal(button(tree, 'Resume simulated market').props.accessibilityValue.text, 'Paused');
+  h.controller.controls.canLater = true;
+  tree = h.render();
+  assert.equal(button(tree, 'Resume simulated market'), undefined);
+  button(tree, 'Return to latest simulated price').props.onPress();
+  assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'reset']);
+});
+
 test('Trade chart forces its light paint over legacy terminal and asset accents without altering shared defaults', () => {
   const h = fixture();
   const tree = h.render();

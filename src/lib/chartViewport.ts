@@ -82,6 +82,21 @@ export function panViewport(viewport: ChartViewport, translationX: number, plotW
   return clampViewport({ start: current.start - translationX / plotWidth * Math.max(0, current.count - 1), count: current.count }, length);
 }
 
+/** A fraction of the plot height. Keep room to recover the chart with a short drag. */
+export function panPriceScale(offset: number, changeY: number, height: number): number {
+  'worklet';
+  return bound(finite(offset, 0) + (Number.isFinite(height) && height > 0 ? finite(changeY, 0) / height : 0), -0.35, 0.35);
+}
+
+/** Use candle centers inside the clamped viewport for inspection and labels.
+ * Allow the same rounding tolerance as the chart's live-edge controls. */
+export function visibleCandleIndex(view: ChartViewport, ratio: number): number {
+  'worklet';
+  if (!view.count) return -1;
+  const span = view.count - 1;
+  return bound(Math.round(view.start + ratio * span), Math.ceil(view.start - 1e-6), Math.floor(view.start + span + 1e-6));
+}
+
 /** Inclusive start / exclusive end, with neighboring points for clipped lines. */
 export function visibleWindow(viewport: ChartViewport, length: number, overscan = 2): { start: number; end: number } {
   'worklet';
@@ -205,7 +220,7 @@ function orderedSamples(first: number, minimum: number, maximum: number, last: n
  * At most budget OHLC bars and 4 * budget points per continuous line are emitted;
  * exact cached interval aggregation avoids rescanning the full source on frames.
  */
-export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartViewport, inputLayout: ChartLayout, average: boolean, budget = 160): ChartGeometry {
+export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartViewport, inputLayout: ChartLayout, average: boolean, budget = 160, priceOffset = 0): ChartGeometry {
   'worklet';
   const length = prepared.candles.length;
   const current = clampViewport(viewport, length);
@@ -223,11 +238,22 @@ export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartV
   if (!length || !layout.width || !layout.height) return result;
   const range = rangeBucket(prepared, source.start, source.end);
   const span = Math.max(range.high - range.low, Math.pow(10, -layout.precision) * 4);
-  result.low = range.low - span * 0.08;
-  result.high = range.high + span * 0.08;
+  // Equal or nearly equal prices still need distinct, correctly rounded axis ticks.
+  const center = (range.high + range.low) / 2;
+  result.low = center - span * 0.58;
+  result.high = center + span * 0.58;
   // The continuity window includes a neighbor outside a fractional right edge.
   // Mark the final candle center actually inside the viewport, not that neighbor.
-  const lastIndex = bound(Math.floor(current.start + current.count - 1), 0, length - 1);
+  const lastIndex = visibleCandleIndex(current, 1);
+  if (priceOffset) {
+    // Shift every layer through the same scale. Never lose the last price offscreen.
+    const last = prepared.candles[lastIndex].close;
+    const extent = result.high - result.low;
+    const shift = bound(panPriceScale(priceOffset, 0, 1) * extent,
+      last - result.high + 0.06 * extent, last - result.low - 0.06 * extent);
+    result.low += shift;
+    result.high += shift;
+  }
   result.lastIndex = lastIndex;
   result.lastX = projectX(lastIndex, current, layout);
   result.lastY = projectY(prepared.candles[lastIndex].close, result.low, result.high, layout);
@@ -253,8 +279,10 @@ export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartV
     const lowY = coordinate(projectY(bucket.low, result.low, result.high, layout));
     const left = coordinate(x - result.candleWidth / 2);
     const right = coordinate(x + result.candleWidth / 2);
-    const top = Math.min(openY, closeY);
-    const bottom = Math.max(top + Math.min(1.5, layout.height), Math.max(openY, closeY));
+    // Thin bodies and dojis straddle their actual price instead of extending below it.
+    const half = Math.max(Math.min(0.65, layout.height / 2), Math.abs(openY - closeY) / 2);
+    const top = coordinate((openY + closeY) / 2 - half);
+    const bottom = coordinate((openY + closeY) / 2 + half);
     const body = `M${left},${top}L${right},${top}L${right},${bottom}L${left},${bottom}Z`;
     const wick = `M${x},${highY}L${x},${lowY}`;
     if (bucket.close >= bucket.open) { result.upBodyPath += body; result.upWickPath += wick; }

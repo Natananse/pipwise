@@ -30,7 +30,7 @@ export default function Profile() {
 }
 
 function ProfileWorkspace() {
-  const { session, demo, plan, accountDetailsError, retryAccountDetails } = useSession();
+  const { session, demo, accountDetailsError, retryAccountDetails } = useSession();
   const { wallet, completed, profile, preferences, language, update, storageError } = useWorkspace();
   const identity = resolveProfileIdentity(session, profile);
   const { width, height } = useWindowDimensions();
@@ -196,8 +196,6 @@ function ProfileWorkspace() {
             {!!contactDetails?.phoneNumber && <Label size={11} color={c.muted}>Contact only · not verified by SMS</Label>}
             {!!(detailsError || accountDetailsError) && <View accessibilityRole="alert" style={{ gap: 4 }}><Label size={12} color={c.red}>{detailsError || accountDetailsError}</Label><Pressable accessibilityRole="button" accessibilityLabel="Retry account details" disabled={detailsLoading} onPress={() => { void retryAccountDetails(); setDetailsAttempt(value => value + 1); }} style={{ minHeight: 44, justifyContent: 'center' }}><Label bold size={12} color={c.blue}>Retry account details</Label></Pressable></View>}
           </>}
-          <InformationRow label="Membership" value={plan === 'free' ? 'Free' : plan === 'pro' ? 'Pro' : 'Elite'} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Membership and restore purchases" onPress={() => router.push('/paywall')} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}><Label size={13} bold color={c.blue}>Membership and restore purchases →</Label></Pressable>
           <View style={{ height: 1, backgroundColor: c.line, marginVertical: 2 }} />
           <Label bold size={13} color={c.ink}>Learning preferences</Label>
           <Label size={11} color={c.muted}>Saved on this device. Update these in Settings.</Label>

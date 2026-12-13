@@ -1,6 +1,6 @@
 # PipWise Privacy Policy
 
-Effective 6 November 2026
+Effective 13 December 2026
 
 ## Who operates PipWise
 
@@ -22,6 +22,8 @@ Our authentication and email services process the technical information needed t
 
 Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice records are not synced to our account database. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.
 
+The Android app requests that Android exclude local app data from cloud backup and automatic device transfer. Switching devices, uninstalling the app or clearing app storage may permanently remove your practice records.
+
 Tutorials, daily puzzles, challenge runs and archived reports also stay on this device. To show your progress, PipWise uses local records of starts, first answers, explanations viewed, retries, closed trades, reflections and whether the puzzle share sheet opened. Opening it does not confirm a share. These learning events are not sent to a remote analytics service.
 
 Signing out keeps local practice records. Demo practice and each signed-in account have separate wallets, notes and results. Language and setup answers can carry over when a new workspace is created. Anyone using demo mode on this device can see its entries and imported replay data. Keep private details out of shared demo records.
@@ -36,7 +38,9 @@ If you preview and choose to share your learning report, the text includes the n
 
 ## Feedback and support
 
-If you submit feedback while signed in, we store your account identifier, report identifier, rating, category, message, app version, platform, language and submission time. We use this information to investigate problems, provide support and improve PipWise. Feedback is private rather than a public community post. Avoid including passwords, payment information or other unnecessary sensitive details in a message.
+If you submit feedback while signed in, we store your account identifier, report identifier, rating, category, message, app version, platform, language and submission time. We use this information to investigate problems, provide support and improve PipWise. Your feedback goes privately to PipWise. Avoid including passwords, payment information or other unnecessary sensitive details in a message.
+
+If you choose Report AI response below a connected AI result, we receive the feature name, your reason, rating, optional description and the same account and app details as feedback. We use these private reports to review unsafe or misleading responses and improve our safeguards. The form attaches no reply, prompt, image, trade or journal entry. Include only details you want us to review. Reports follow the same retention and deletion rules as feedback.
 
 ## Charts, files and optional AI reviews
 
@@ -48,25 +52,25 @@ Preparing a manual ChatGPT prompt does not send text or an image to ChatGPT. You
 
 Optional AI trade explanations share only your simulated trade side and outcome category with the displayed provider after you preview and approve each request. Your journal text, plans, tags, trade amounts and screenshots stay on your device for this feature. Signed-in requests share the account checks, monthly counters and provider retention terms below.
 
-If automatic photo reviews are enabled, the app identifies the provider and asks for your consent before a selected image and study notes are sent through our server to OpenAI or Google Gemini. For both kinds of AI review your account is used to authorize access and enforce shared usage limits. Our database stores account-linked monthly attempt counts, including failed attempts. We do not intentionally store uploaded images, trade categories or generated replies on the server. The model provider may retain processing information under its own terms.
+If automatic photo reviews are enabled, the app identifies the provider and asks for your consent before a selected image and study notes are sent through our server to OpenAI. For both kinds of AI review your account is used to authorize access and enforce shared usage limits. Our database stores account-linked monthly attempt counts, including failed attempts. PipWise does not save uploaded images, trade categories or generated replies in its database as part of this review. You can separately submit a private report as described above. The model provider may retain processing information under its own terms.
 
-## Optional purchases and service providers
+## Service providers
 
-When mobile subscriptions are available, Google Play or the applicable app store and RevenueCat process purchase information and entitlements. RevenueCat associates entitlements with your PipWise account identifier when you sign in for purchases or restore. PipWise does not receive payment-card details. Manage subscription cancellation through your store account; account deletion must not be assumed to cancel store billing.
+PipWise is free to use. This version does not offer in-app purchases or collect payment details.
 
-Expo hosts the application and API routes. Neon provides account authentication and the account database. These hosting, database, authentication and email providers process information needed to deliver requested features and protect the service. Optional chart, model and purchase providers process the information described above. Information may be processed outside your country, in regions used by those providers.
+Expo hosts the application and API routes. Neon provides account authentication and the account database. These hosting, database, authentication and email providers process information needed to deliver requested features and protect the service. Optional chart and AI providers process the information described above. Information may be processed outside your country, in regions used by those providers.
 
 PipWise does not display third-party advertisements in this version. No standalone advertising, crash-reporting or behavioral analytics SDK is configured in the app source. Portfolio analytics are calculated from your local practice wallet.
 
 ## Security and retention
 
-Configured network services use HTTPS. Private account data is accessed through authenticated server routes; server credentials are not included in the app. No system can guarantee absolute security. Protect your account credentials and device access, and remember that local practice records are not encrypted by PipWise.
+Configured network services use HTTPS. PipWise requires authentication for private account data. Server credentials are kept outside the app. No system can guarantee absolute security. Protect your account credentials and device access, and remember that local practice records are not encrypted by PipWise.
 
 Account information is kept while your account is active. We complete account-data deletion within 30 days of a deletion request. Confirmed self-service requests normally delete active database records immediately. Feedback is kept for up to 12 months, or removed earlier when you delete your account. Account-linked review usage is removed with the account.
 
-Provider backups and security logs may persist until the provider’s retention schedule expires; account deletion does not immediately erase every infrastructure backup. Providers may retain limited operational records for security, fraud prevention or legal obligations under their published policies. Contact us for questions about a specific deletion request.
+Provider backups and security logs may persist until the provider’s retention schedule expires. Providers may retain limited operational records for security, fraud prevention or legal obligations under their published policies. Contact us for questions about a specific deletion request.
 
-The authentication email-delivery ledger stores delivery event and status metadata, not the recipient or verification code. Records older than 30 days are pruned when later email-delivery processing runs. Email, hosting, authentication and other providers may retain operational records under their own policies.
+The authentication email-delivery ledger records delivery events and status. It omits the recipient and verification code. Records older than 30 days are pruned when later email-delivery processing runs. Email, hosting, authentication and other providers may retain operational records under their own policies.
 
 ## Intended audience
 
@@ -76,6 +80,6 @@ PipWise is intended for adult learners aged 18 and over. It is not directed to c
 
 Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback and account-linked AI review usage from the active database.
 
-Deletion is permanent. It does not remove files you independently shared with another service or cancel an app-store subscription. Local-only records on other devices remain under your control as explained above. Aggregate counts that do not identify an account and provider security or backup records follow the retention terms above.
+Deletion is permanent. It does not remove files you independently shared with another service. Local-only records on other devices remain under your control as explained above. Aggregate counts that do not identify an account and provider security or backup records follow the retention terms above.
 
 Contact pipswise1@gmail.com to ask about access, correction, deletion or other applicable privacy rights, or if you cannot regain access to your account. If you believe a child supplied personal information, contact us so we can investigate and remove it as appropriate. We publish policy changes on this page and update the effective date when needed.

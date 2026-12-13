@@ -205,11 +205,24 @@ test('fractional windows use the same final visible candle for the price marker 
   const h = fixture();
   const badge = walk(h.axes.tree, node => node.type === 'Text' && node.props.fill === h.paint.onPrice)[0];
   assert.equal(text(badge), '213.00', 'The offscreen continuity neighbor at index 14 must not supply the price');
+  const times = walk(h.axes.tree, node => node.type === 'Text' && node.props.y === 292).map(text);
+  assert.equal(times[0], '11-04');
+  assert.equal(times.at(-1), '11-14', 'Time and price must refer to the same candle after a fractional pan');
   assert.match(text(h.readout.tree), /↗ 213\.00/);
   assert.match(text(h.readout.tree), /2026-11-14 00:00 UTC/);
   const priceLine = walk(h.plot.tree, node => node.type === 'Animated.Line' && node.props.stroke === h.paint.price)[0];
   const badgeRect = walk(h.axes.tree, node => node.type === 'Rect' && node.props.fill === h.paint.price)[0];
   assert.ok(Math.abs(badgeRect.props.y + 12 - priceLine.props.animatedProps.y1) < 1e-9);
+});
+
+test('rounding near the live edge keeps the marker, rightmost crosshair and readout on the latest bar', () => {
+  const h = fixture({ length: 40, viewport: { start: 12 - 1e-7, count: 28 } });
+  const point = walk(h.plot.tree, node => node.type === 'Animated.Circle')[0];
+  assert.match(text(h.readout.tree), /239\.00/);
+  h.frame(100, values => { values.crosshair.value = { active: true, x: 272, y: 80 }; });
+  const cursor = walk(h.plot.tree, node => node.type === 'Animated.Line' && node.props.stroke === h.paint.axis && node.props.y1 === 16)[0];
+  assert.equal(cursor.props.animatedProps.x1, point.props.animatedProps.cx);
+  assert.match(text(h.readout.tree), /Selected bar.*2026-12-10/);
 });
 
 test('the chart permits vertical browser scrolling and centers inspection on a single candle', () => {

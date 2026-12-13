@@ -58,8 +58,11 @@ async function legacySource(restoredAccountId?: string | null) {
   // Keep that copy untouched for the first successful online restore.
   if (raw !== null && recorded === null && !profileId && restoredAccountId === null)
     return { raw, owner: null };
-  const owner = recorded ?? learnerScope(raw === null ? undefined : profileId ?? restoredAccountId);
-  return { raw, owner, claim: raw !== null && recorded === null ? owner : undefined };
+  // A rollback to v1 can replace the original workspace without rewriting
+  // the v2 tag. An explicit profile in that copy is its current owner.
+  const owner = profileId !== undefined ? learnerScope(profileId)
+    : recorded ?? learnerScope(raw === null ? undefined : restoredAccountId ?? undefined);
+  return { raw, owner, claim: raw !== null && recorded !== owner ? owner : undefined };
 }
 
 /** Publish the new scope only after its workspace and executable marks both
@@ -117,7 +120,7 @@ export async function accountStorageKeys(keys: readonly string[], accountId: str
   const owned = keys.filter(key => key.startsWith(prefix + scope + '.'));
   const recorded = await AsyncStorage.getItem(ownerKey);
   let matches = recorded === scope;
-  if ((matches || recorded === null) && keys.includes(oldWorkspace)) {
+  if (keys.includes(oldWorkspace)) {
     const raw = await AsyncStorage.getItem(oldWorkspace);
     if (raw) {
       try {
@@ -128,7 +131,7 @@ export async function accountStorageKeys(keys: readonly string[], accountId: str
       } catch { matches = false; }
     }
   }
-  if (recorded === scope) owned.push(ownerKey);
+  if (recorded === scope || (matches && recorded !== null)) owned.push(ownerKey);
   if (matches) owned.push(oldWorkspace, oldPrices);
   return owned;
 }

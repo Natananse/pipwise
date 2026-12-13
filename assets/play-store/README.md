@@ -1,5 +1,7 @@
 # Google Play listing assets
 
+Use the [five Android build 14 screenshots](screenshots/build-14/) with the [current listing and suggested alt text](../../docs/GOOGLE_PLAY_RELEASE_CONTENT.md#screenshots-and-graphics). The images were captured on 13 December 2026 on an Android 17 emulator running local test splits generated from the production AAB. The synthetic demo shows Trade, order review, a bookmarked lesson, a fee challenge and decision replay. Each 1080 × 1920 capture was converted to 24-bit RGB PNG with no crop, overlay or pixel changes. All five passed a zero-difference image comparison.
+
 | File | Format | Source |
 | --- | --- | --- |
 | `feature-graphic.png` | 1024 × 500, 24-bit RGB PNG; no alpha | Original `feature-graphic.svg` below |
@@ -10,7 +12,9 @@ The feature graphic uses `#F7F5EF`, `#202622` and `#C8F169`. Text uses the insta
 
 The PNG was rendered from the SVG with `@resvg/resvg-js` 2.6.2, loading those two local font files with system fonts disabled. Its fully opaque RGBA output was exported as RGB PNG. Rendering tooling was installed only in `/tmp`; app dependencies and lockfiles were unchanged. See the renderer's [documented font-loading API](https://github.com/thx/resvg-js#nodejs).
 
-Upload the PNG, not the SVG, as the feature graphic. This is a promotional illustration and does **not** replace store screenshots. Capture at least two real app screenshots from the final release build, with no fabricated UI or unsupported claims. Google documents the [listing image and screenshot specifications](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
+Upload the PNG as the feature graphic. Google documents the [listing image and screenshot specifications](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en).
+
+## Historical November captures
 
 Native QA captures from APK **1.0.0 / code 8** are preserved in [qa/2026-11-09](qa/2026-11-09/), with original/saved SHA-256 values in [captures.json](qa/2026-11-09/captures.json). The 1080×2400 / 2400×1080 captures are for QA evidence, not Play upload. See the [native smoke-test report](../../docs/ANDROID_NATIVE_SMOKE_TEST.md) for observed results and remaining acceptance.
 

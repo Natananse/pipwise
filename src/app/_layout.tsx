@@ -30,7 +30,7 @@ import { OrientationCoordinator, OrientationScope, PortraitRouteGuard, PortraitS
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean; restoreError: string; retryRestore: () => void }) {
-  const { ready, initializationError, retryInitialization, canContinueOffline, continueOffline, session, demo, onboarded, onboardingPreviewActive, passwordRecovery } = useSession();
+  const { ready, initializationError, retryInitialization, canContinueOffline, continueOffline, session, demo, onboarded, disclaimerAccepted, onboardingPreviewActive, passwordRecovery } = useSession();
   const { loaded, language, preferences, onboardingVersion, initializationError: workspaceError, retryInitialization: retryWorkspace } = useWorkspace();
   const { ready: demoPricesReady, initializationError: demoPricesError, retryInitialization: retryDemoPrices } = useDemoMarketStatus();
   const [splashFinished, setSplashFinished] = useState(false);
@@ -44,7 +44,7 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   const offerDemo = canContinueOffline && loaded && demoPricesReady && !restoreError && !workspaceError && !demoPricesError;
   const hasCurrentSetup = onboardingVersion >= CURRENT_ONBOARDING_VERSION;
   const resourcesReady = fontsReady && ready && loaded && demoPricesReady && !error;
-  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), authenticated: !!session || demo, top, passwordRecovery }) : null;
+  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), disclaimerAccepted, authenticated: !!session || demo, top, passwordRecovery }) : null;
 
   useEffect(() => {
     if (top === 'puzzle' && (redirect || !resourcesReady)) rememberCode(code);

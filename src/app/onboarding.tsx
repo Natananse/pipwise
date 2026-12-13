@@ -31,7 +31,7 @@ export default function Onboarding() {
 function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
   const { start } = useLocalSearchParams<{ start?: string | string[] }>();
   const { language, preferences, onboardingDraft, persistOnboarding, persistOnboardingDraft } = useWorkspace();
-  const { finishOnboarding, acceptDisclaimer, session, leaveDemo } = useSession();
+  const { finishOnboarding, session, leaveDemo } = useSession();
   const { width } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
   const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -86,7 +86,6 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
       } else if (hasCompleteOnboardingAnswers(answers)) {
         // Completing setup offers account access before starting a new demo session.
         if (!session) await leaveDemo();
-        await acceptDisclaimer();
         await persistOnboarding(answers, draftLanguage);
         await finishOnboarding();
       } else {

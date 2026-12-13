@@ -50,10 +50,10 @@ test('photo and empty prompts require a manual attachment and never claim a char
 });
 
 const freeProvider = { available: true, provider: 'openai', requiresSubscription: false, monthlyLimit: 10, message: 'Connected' };
-const premiumProvider = { ...freeProvider, provider: 'gemini', requiresSubscription: true };
 
-function screen({ signedIn = false, plan = 'free', coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
+function screen({ signedIn = false, photoReview, coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
   const slots = [], effects = [], calls = [];
+  const timers = new Map();
   let cursor = 0, tree;
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
@@ -77,10 +77,14 @@ function screen({ signedIn = false, plan = 'free', coachStatus = { available: fa
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) },
     '../components/design': Object.fromEntries(['AppButton', 'AppInput', 'Badge', 'Chip', 'ErrorState', 'GlassCard', 'Icon', 'Label', 'Row'].map(value => [value, value])),
     '../components/TradingChart': { TradingChart: 'TradingChart' },
+    '../components/CoachReport': { CoachReport: 'CoachReport' },
     '../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     '../lib/chartCoachClient': {
       getCoachStatus: async () => coachStatus,
-      reviewChartPhoto: async (_input, _upload, _signal, account, provider) => { calls.push({ connectedReview: { account, provider } }); return { review: 'A completed study', source: 'OpenAI', generatedAt: now }; },
+      reviewChartPhoto: async (_input, _upload, signal, account, provider) => {
+        calls.push({ connectedReview: { account, provider } });
+        return photoReview ? photoReview(signal) : { review: 'A completed study', source: 'OpenAI', generatedAt: now };
+      },
     },
     '../lib/chartCoachHandoff': handoff,
     '../lib/chartReview': review,
@@ -96,11 +100,14 @@ function screen({ signedIn = false, plan = 'free', coachStatus = { available: fa
     } } },
     '../lib/market': { assets: [{ symbol: 'EUR/USD' }] },
     '../lib/marketTypes': types,
-    '../lib/session': { useSession: () => ({ plan, session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
+    '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
     '../lib/theme': { ThemeSurface: 'ThemeSurface' },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
   };
-  const app = load('src/app/chart-coach.tsx', imports, { setTimeout: () => 1, clearTimeout() {} });
+  const app = load('src/app/chart-coach.tsx', imports, {
+    setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+  });
   function expand(value) {
     if (Array.isArray(value)) return value.map(expand);
     if (!value || typeof value !== 'object') return value;
@@ -115,6 +122,8 @@ function screen({ signedIn = false, plan = 'free', coachStatus = { available: fa
   };
   render();
   return { calls,
+    timeout() { for (const [fn, ms] of timers) if (ms === 60000) fn(); render(); },
+    error: () => visit(tree, node => node.type === 'ErrorState')?.props.message,
     async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
     hasButton: label => !!visit(tree, node => node.type === 'AppButton' && node.props.label === label),
     buttonDisabled: label => visit(tree, node => node.type === 'AppButton' && node.props.label === label)?.props.disabled,
@@ -122,12 +131,14 @@ function screen({ signedIn = false, plan = 'free', coachStatus = { available: fa
       const input = visit(tree, node => node.type === 'AppInput' && node.props.label === 'Fundamental notes (optional)');
       input.props.onChangeText(value); render();
     },
-    async press(label) {
+    async press(label, taps = 1) {
       const button = visit(tree, node => node.type === 'AppButton' && node.props.label === label);
-      assert.ok(button, `Missing button ${label}`); assert.ok(!button.props.disabled);
-      button.props.onPress(); await new Promise(resolve => setImmediate(resolve)); render();
+      assert.ok(button, `Missing button ${label}`); assert.ok(!button.props.disabled && !button.props.busy);
+      for (let i = 0; i < taps; i++) button.props.onPress();
+      await new Promise(resolve => setImmediate(resolve)); render();
     },
     chart: () => visit(tree, node => node.type === 'TradingChart'),
+    report: () => visit(tree, node => node.type === 'CoachReport'),
     select(label) {
       const chip = visit(tree, node => node.type === 'Chip' && node.props.label === label);
       assert.ok(chip);
@@ -136,7 +147,7 @@ function screen({ signedIn = false, plan = 'free', coachStatus = { available: fa
     prompt: () => visit(tree, node => node.type === 'Text' && node.props.accessibilityLabel === 'ChatGPT study prompt'),
     consent() {
       const checkbox = visit(tree, node => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox');
-      assert.ok(checkbox, 'Provider consent must be shown'); checkbox.props.onPress(); render();
+      assert.ok(checkbox && !checkbox.props.disabled, 'Consent must be available'); checkbox.props.onPress(); render();
     },
   };
 }
@@ -164,13 +175,25 @@ test('a configured owner-funded OpenAI review is accessible to verified free acc
   await app.flush();
   await app.press('Choose chart photo or candle file');
   assert.equal(app.calls.length, 0);
+  assert.equal(app.report(), null);
   app.consent();
-  await app.press('Request connected photo review');
+  await app.press('Request connected photo review', 2);
   assert.deepEqual(app.calls, [{ connectedReview: { account: 'verified-free-account', provider: 'openai' } }]);
+  assert.equal(app.buttonDisabled('Request connected photo review'), true, 'consent is for one review');
+  assert.equal(app.report().props.surface, 'Chart photo');
+  assert.deepEqual(Object.keys(app.report().props).sort(), ['accountId', 'children', 'key', 'surface']);
+  app.changeNotes('new study');
+  assert.equal(app.report(), null);
+  app.changeNotes('');
+  assert.equal(app.report(), null, 'undo cannot revive a stale response');
 });
 
 test('demo, disabled and ineligible accounts keep local studies and text-only sharing without a photo picker', async () => {
-  for (const options of [{}, { signedIn: true }, { coachStatus: freeProvider }, { signedIn: true, coachStatus: premiumProvider }]) {
+  for (const options of [
+    {}, { signedIn: true }, { coachStatus: freeProvider },
+    { signedIn: true, coachStatus: { ...freeProvider, provider: 'gemini' } },
+    { signedIn: true, coachStatus: { ...freeProvider, requiresSubscription: true } },
+  ]) {
     const app = screen(options);
     await app.flush();
     assert.equal(app.hasButton('Choose chart photo or candle file'), false);
@@ -186,19 +209,58 @@ test('demo, disabled and ineligible accounts keep local studies and text-only sh
   }
 });
 
-test('eligible members retain connected photo review and changing notes invalidates consent', async () => {
-  for (const plan of ['pro', 'elite']) {
-    const app = screen({ signedIn: true, plan, coachStatus: premiumProvider });
-    await app.flush();
-    await app.press('Choose chart photo or candle file');
-    app.consent();
-    app.changeNotes('Changed notes');
-    assert.equal(app.buttonDisabled('Request connected photo review'), true);
-    assert.equal(app.calls.length, 0);
-    app.consent();
-    await app.press('Request connected photo review');
-    assert.equal(app.calls[0].connectedReview.provider, 'gemini');
-  }
+test('changing and restoring the study clears consent and discards late replies without interrupting a retry', async () => {
+  const pending = [];
+  const app = screen({ signedIn: true, coachStatus: freeProvider,
+    photoReview: signal => new Promise(resolve => pending.push({ signal, resolve })) });
+  await app.flush();
+  await app.press('Choose chart photo or candle file');
+  app.consent();
+  app.changeNotes('Changed notes');
+  app.changeNotes('');
+  assert.equal(app.buttonDisabled('Request connected photo review'), true);
+  assert.equal(app.calls.length, 0);
+  app.consent();
+  await app.press('Request connected photo review');
+  assert.ok(app.hasButton('Cancel review'));
+  app.select('1m');
+  app.select('1h');
+  assert.equal(pending[0].signal.aborted, true);
+  assert.equal(app.hasButton('Cancel review'), false);
+  assert.equal(app.buttonDisabled('Request connected photo review'), true);
+  app.consent();
+  await app.press('Request connected photo review');
+  pending[0].resolve({ review: 'old', source: 'OpenAI', generatedAt: now });
+  await app.flush();
+  assert.equal(app.report(), null);
+  assert.ok(app.hasButton('Cancel review'));
+  pending[1].resolve({ review: 'new', source: 'OpenAI', generatedAt: now + 1 });
+  await app.flush();
+  assert.equal(app.report().props.key, now + 1);
+  assert.equal(app.hasButton('Cancel review'), false);
+});
+
+test('cancel and timeout release the photo review even if the request ignores its abort signal', async () => {
+  const pending = [];
+  const app = screen({ signedIn: true, coachStatus: freeProvider,
+    photoReview: signal => new Promise(resolve => pending.push({ signal, resolve })) });
+  await app.flush();
+  await app.press('Choose chart photo or candle file');
+  app.consent();
+  await app.press('Request connected photo review');
+  await app.press('Cancel review');
+  assert.equal(pending[0].signal.aborted, true);
+  assert.equal(app.hasButton('Cancel review'), false);
+  app.consent();
+  await app.press('Request connected photo review');
+  app.timeout();
+  assert.equal(pending[1].signal.aborted, true);
+  assert.equal(app.hasButton('Cancel review'), false);
+  assert.match(app.error(), /timed out/);
+  for (const item of pending) item.resolve({ review: 'late', source: 'OpenAI', generatedAt: now });
+  await app.flush();
+  assert.equal(app.report(), null);
+  assert.equal(app.buttonDisabled('Request connected photo review'), true);
 });
 
 test('a simulated study follows timeframe selection and never promotes the paused forming bar', async () => {

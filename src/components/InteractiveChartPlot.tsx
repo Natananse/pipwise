@@ -4,7 +4,7 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import Animated, { cancelAnimation, ReduceMotion, useAnimatedProps, useAnimatedReaction, useDerivedValue, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, ClipPath, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
-import { buildChartGeometry, clampViewport, type ChartViewport, type PreparedChartData } from '../lib/chartViewport';
+import { buildChartGeometry, clampViewport, visibleCandleIndex, type ChartViewport, type PreparedChartData } from '../lib/chartViewport';
 import { fonts } from '../lib/theme';
 import { Label } from './design';
 import type { useChartGestures } from './useChartGestures';
@@ -24,15 +24,17 @@ type Layout = { width: number; height: number; plotW: number; precision: number 
 export type ChartPlotLevel = { label: string; price: number; color: string };
 
 /** A bounded number of SVG nodes; gesture updates only their native animated props. */
-export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, frame, mode, average, terminal, area, paint, levels, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
+export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, frame, mode, average, terminal, area, paint, levels, tradeStyle = false, priceOffset, verticalPan = false, showLevels = true, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
   gesture: ReturnType<typeof useChartGestures>['gesture'];
+  tradeStyle?: boolean; priceOffset?: SharedValue<number>; verticalPan?: boolean; showLevels?: boolean;
   frame: string; mode: string; average: boolean; terminal: boolean; area: boolean; paint: Paint; levels: ChartPlotLevel[]; axisFontSize?: number; averageColor?: string;
 }) {
   const id = useId().replace(/:/g, '');
   const top = 16;
   const bottom = height - 32;
   const layout = { left: 8, top, width: Math.max(1, plotW - 16), height: bottom - top, precision };
-  const geometry = useDerivedValue(() => buildChartGeometry(prepared.value, viewport.value, layout, average, Math.max(16, Math.min(180, Math.floor(plotW / 1.5)))));
+  const geometry = useDerivedValue(() => buildChartGeometry(prepared.value, viewport.value, layout, average, Math.max(16, Math.min(180, Math.floor(plotW / 1.5))), priceOffset?.value ?? 0));
+  const visibleLevels = showLevels ? levels : [];
   const lineProps = useAnimatedProps(() => ({ d: geometry.value.linePath }));
   const areaProps = useAnimatedProps(() => ({ d: geometry.value.areaPath }));
   const averageProps = useAnimatedProps(() => ({ d: geometry.value.averagePath }));
@@ -43,7 +45,7 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
   const priceLineProps = useAnimatedProps(() => ({ y1: geometry.value.lastY, y2: geometry.value.lastY, opacity: geometry.value.renderedBars ? 0.6 : 0 }));
   const crossXProps = useAnimatedProps(() => {
     const view = clampViewport(viewport.value, prepared.value.candles.length);
-    const index = Math.max(Math.ceil(view.start), Math.min(Math.floor(view.start + view.count - 1), Math.round(view.start + Math.max(0, Math.min(1, (crosshair.value.x - 8) / Math.max(1, plotW - 16))) * Math.max(0, view.count - 1))));
+    const index = visibleCandleIndex(view, (crosshair.value.x - 8) / Math.max(1, plotW - 16));
     const ratio = view.count > 1 ? (index - view.start) / (view.count - 1) : 0.5;
     const x = 8 + ratio * (plotW - 16);
     return { x1: x, x2: x, opacity: crosshair.value.active ? 1 : 0 };
@@ -52,10 +54,11 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
     const y = Math.max(top, Math.min(bottom, crosshair.value.y));
     return { y1: y, y2: y, opacity: crosshair.value.active ? 1 : 0 };
   });
-  const dotProps = useAnimatedProps(() => ({ cx: geometry.value.lastX, cy: geometry.value.lastY, opacity: geometry.value.renderedBars && mode === 'Line' ? 1 : 0 }));
+  const dotProps = useAnimatedProps(() => ({ cx: geometry.value.lastX, cy: geometry.value.lastY,
+    opacity: geometry.value.renderedBars && (mode === 'Line' || tradeStyle && geometry.value.lastIndex === prepared.value.candles.length - 1) ? 1 : 0 }));
 
   return <GestureHandlerRootView unstable_forceActive style={{ height, width: '100%' }}>
-    <GestureDetector gesture={gesture} touchAction="pan-y">
+    <GestureDetector gesture={gesture} touchAction={verticalPan ? 'none' : 'pan-y'}>
       <View collapsable={false} style={{ height }}>
         <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
           <Defs>
@@ -67,7 +70,7 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
             <Line x1={0} x2={plotW} y1={top + fraction * (bottom - top)} y2={top + fraction * (bottom - top)} stroke={paint.grid} strokeWidth={0.6} />
           </React.Fragment>)}
           <G clipPath={`url(#plot-${id})`}>
-            {levels.map(level => <ReferenceLevel key={level.label} level={level} geometry={geometry} viewport={viewport} prepared={prepared} plotW={plotW} top={top} bottom={bottom} />)}
+            {visibleLevels.map(level => <ReferenceLevel key={level.label} level={level} geometry={geometry} prepared={prepared} plotW={plotW} top={top} bottom={bottom} />)}
             {mode === 'Line' ? <>
               {area && <AnimatedPath animatedProps={areaProps} fill={`url(#fill-${id})`} />}
               {terminal && <AnimatedPath animatedProps={lineProps} stroke={paint.line} strokeOpacity={0.13} strokeWidth={8} fill="none" />}
@@ -75,28 +78,27 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
             </> : <>
               <AnimatedPath animatedProps={upWickProps} stroke={paint.up} strokeWidth={1} fill="none" />
               <AnimatedPath animatedProps={downWickProps} stroke={paint.down} strokeWidth={1} fill="none" />
-              <AnimatedPath animatedProps={upProps} stroke={paint.up} strokeWidth={0.8} fill="none" />
+              <AnimatedPath animatedProps={upProps} stroke={paint.up} strokeWidth={0.8} fill={tradeStyle ? paint.up : 'none'} />
               <AnimatedPath animatedProps={downProps} stroke={paint.down} strokeWidth={0.8} fill={paint.down} />
             </>}
             {average && <AnimatedPath animatedProps={averageProps} stroke={averageColor} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />}
-            <AnimatedLine animatedProps={priceLineProps} x1={0} x2={plotW} stroke={paint.price} strokeDasharray="4 4" strokeWidth={1} />
-            <AnimatedCircle animatedProps={dotProps} r={3.5} fill={paint.line} />
+            <AnimatedLine animatedProps={priceLineProps} x1={0} x2={plotW} stroke={tradeStyle ? paint.text : paint.price} strokeDasharray="4 4" strokeWidth={1} />
+            <AnimatedCircle animatedProps={dotProps} r={tradeStyle ? 3 : 3.5} stroke={tradeStyle ? paint.text : 'none'} strokeWidth={1.25} fill={tradeStyle ? paint.price : paint.line} />
             <AnimatedLine animatedProps={crossXProps} y1={top} y2={bottom} stroke={paint.axis} strokeDasharray="4 4" />
             <AnimatedLine animatedProps={crossYProps} x1={0} x2={plotW} stroke={paint.axis} strokeDasharray="4 4" />
           </G>
-          <ChartAxes prepared={prepared} viewport={viewport} crosshair={crosshair} geometry={geometry} width={width} height={height} plotW={plotW} precision={precision} frame={frame} paint={paint} levels={levels} clipId={`plot-${id}`} axisFontSize={axisFontSize} />
+          <ChartAxes prepared={prepared} viewport={viewport} crosshair={crosshair} geometry={geometry} width={width} height={height} plotW={plotW} precision={precision} frame={frame} paint={paint} levels={visibleLevels} clipId={`plot-${id}`} axisFontSize={axisFontSize} />
         </Svg>
       </View>
     </GestureDetector>
   </GestureHandlerRootView>;
 });
 
-function ReferenceLevel({ level, geometry, viewport, prepared, plotW, top, bottom }: { level: ChartPlotLevel; geometry: SharedValue<Geometry>; viewport: SharedValue<ChartViewport>; prepared: SharedValue<PreparedChartData>; plotW: number; top: number; bottom: number }) {
+function ReferenceLevel({ level, geometry, prepared, plotW, top, bottom }: { level: ChartPlotLevel; geometry: SharedValue<Geometry>; prepared: SharedValue<PreparedChartData>; plotW: number; top: number; bottom: number }) {
   const props = useAnimatedProps(() => {
     const g = geometry.value;
     const y = top + (g.high - level.price) / Math.max(Number.EPSILON, g.high - g.low) * (bottom - top);
-    const view = viewport.value;
-    const latest = view.start + view.count >= prepared.value.candles.length - 0.25;
+    const latest = g.lastIndex >= 0 && g.lastIndex === prepared.value.candles.length - 1;
     return { y1: y, y2: y, opacity: latest && level.price >= g.low && level.price <= g.high ? 0.6 : 0 };
   });
   return <AnimatedLine animatedProps={props} x1={0} x2={plotW} stroke={level.color} strokeDasharray={level.label.startsWith('Prior') ? '2 6' : '6 5'} strokeWidth={0.8} />;
@@ -112,10 +114,9 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
     const g = geometry.value;
     const view = clampViewport(viewport.value, prepared.value.candles.length);
     const candles = prepared.value.candles;
-    const index = (fraction: number) => Math.max(0, Math.min(candles.length - 1, Math.round(view.start + fraction * Math.max(0, view.count - 1))));
     const cursorY = Math.max(16, Math.min(height - 32, crosshair.value.y));
-    return { low: g.low, high: g.high, startTime: candles[index(0)]?.time ?? 0, midTime: candles[index(0.5)]?.time ?? 0, endTime: candles[index(1)]?.time ?? 0,
-      close: candles[g.lastIndex]?.close ?? 0, lastY: g.lastY, active: crosshair.value.active, cursorY, latest: view.start + view.count >= candles.length - 0.25,
+    return { low: g.low, high: g.high, startTime: candles[visibleCandleIndex(view, 0)]?.time ?? 0, midTime: candles[visibleCandleIndex(view, 0.5)]?.time ?? 0, endTime: candles[g.lastIndex]?.time ?? 0,
+      close: candles[g.lastIndex]?.close ?? 0, lastY: g.lastY, active: crosshair.value.active, cursorY, latest: g.lastIndex >= 0 && g.lastIndex === candles.length - 1,
       cursorPrice: g.high - (cursorY - 16) / Math.max(1, height - 48) * (g.high - g.low) };
   }, (next, previous) => {
     // Only text is sent to React at a bounded rate; plot geometry never crosses
@@ -140,7 +141,11 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   };
   return <>
     {snapshot.latest && <G clipPath={`url(#${clipId})`}>{levels.filter(level => !level.label.startsWith('Prior') && level.price >= snapshot.low && level.price <= snapshot.high).map(level => <SvgText key={level.label} x={7} y={Math.max(top + 8, top + (snapshot.high - level.price) / Math.max(Number.EPSILON, snapshot.high - snapshot.low) * (bottom - top) - 4)} fill={level.color} fontSize={8} fontFamily={fonts.medium}>{level.label.split(' · ')[0].toUpperCase()}</SvgText>)}</G>}
-    {[0, 0.25, 0.5, 0.75, 1].map(fraction => <SvgText key={fraction} x={plotW + 8} y={top + fraction * (bottom - top) + 3} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium}>{(snapshot.high - fraction * (snapshot.high - snapshot.low)).toFixed(precision)}</SvgText>)}
+    {[0, 0.25, 0.5, 0.75, 1].map(fraction => {
+      const y = top + fraction * (bottom - top);
+      const covered = Math.abs(y - markerY) < 14 + axisFontSize / 2;
+      return <SvgText key={fraction} x={plotW + 8} y={y + 3} opacity={covered ? 0 : 1} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium}>{(snapshot.high - fraction * (snapshot.high - snapshot.low)).toFixed(precision)}</SvgText>;
+    })}
     {[snapshot.startTime, snapshot.midTime, snapshot.endTime].map((value, index) => <SvgText key={index} x={8 + index / 2 * (plotW - 16)} y={height - 8} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{time(value)}</SvgText>)}
     <Rect x={plotW + 2} y={markerY - 12} width={width - plotW - 2} height={24} rx={5} fill={paint.price} />
     <SvgText x={plotW + (width - plotW) / 2} y={markerY + 3.5} fill={paint.onPrice} fontSize={axisFontSize} fontFamily={fonts.bold} textAnchor="middle">{(snapshot.active ? snapshot.cursorPrice : snapshot.close).toFixed(precision)}</SvgText>
@@ -156,9 +161,8 @@ export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, 
   useAnimatedReaction(() => {
     const candles = prepared.value.candles;
     const view = clampViewport(viewport.value, candles.length);
-    const ratio = Math.max(0, Math.min(1, (crosshair.value.x - 8) / Math.max(1, plotW - 16)));
-    const last = Math.floor(view.start + Math.max(0, view.count - 1));
-    const index = crosshair.value.active ? Math.max(Math.ceil(view.start), Math.min(last, Math.round(view.start + ratio * Math.max(0, view.count - 1)))) : last;
+    const ratio = crosshair.value.active ? (crosshair.value.x - 8) / Math.max(1, plotW - 16) : 1;
+    const index = visibleCandleIndex(view, ratio);
     return { candle: candles[index], active: crosshair.value.active };
   }, (next, previous) => {
     cancelAnimation(trailing);

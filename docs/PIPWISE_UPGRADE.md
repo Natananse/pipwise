@@ -1,6 +1,6 @@
 # PipWise implementation checklist
 
-See [screenshots and native PNGs](evidence/README.md), the [file inventory](evidence/CHANGED_FILES.md) and the [60-second demo](#60-second-demo).
+See [screenshots and native PNGs](evidence/README.md), the [file inventory](evidence/CHANGED_FILES.md) and the [60-second demo](#60-second-demo). For the later free release, [build 14 verification](FINAL_RELEASE_STATUS.md) supersedes the preliminary SDK, version, hosting and packaging checks below.
 
 The local starting point was main at 01cfb32. The branch already included shared simulated bars, per-side fees, manual exits, closed metrics and shuffled quiz choices. Remaining defects included an entry-price fallback for missing marks, fabricated flat history on resume, account-local storage gaps and incomplete review invalidation. Version fields, Android identity, signing and deployment settings stay unchanged.
 
@@ -13,14 +13,14 @@ The local starting point was main at 01cfb32. The branch already included shared
 - [x] Local sharing, links, captions and presentation.
 - [x] Run local verification and document remaining device checks, release limits and a five-person study plan.
 
-No production builds, publishing, live migrations, paid requests or real account changes. Tests use fixtures and disposable data.
+The original upgrade phase used fixtures and disposable data. See the [release guide](GOOGLE_PLAY_RELEASE_CONTENT.md) for later builds and hosting changes.
 
 ## Phase 1
 
 - `src/lib/simulator.ts`, `orderRisk.ts`, `OrderBottomSheet.tsx` and Portfolio distinguish missing marks from unchanged quotes. Cash and closed results stay available. `tests/simulator.test.cjs` uses independent USD fixtures with tolerance 1e-8. The order harness tests edits, side and instrument changes and double confirmation.
 - `demoMarket.ts` freezes on inactivity. All six UTC intervals and seven instruments, including pauses up to eight hours, passed local fixture checks. `marketClient.ts`, `marketAnalysis.ts` and the server use provider timestamps. No permitted provider feed was configured for a live check.
 - `src/lib/learnerStorage.ts` keeps legacy originals, stages an owned v2 copy, validates readback, then activates it. It retries pending migration and blocks damaged active wallets. Legacy owner priority is the saved profile ID, verified restored session without a demo flag, then demo. Only language and setup choices seed other scopes. Deletion covers the current scope and its owned legacy data. Regression cases cover missing legacy wallets, rollback of pending ownership, late writes across account changes and queued saves during deletion. A missing prior wallet cannot silently become a fresh $10,000 balance.
-- `PuzzlePlayer.tsx`, `puzzles.ts`, `practiceLog.ts`, `learnerRecord.ts` and `tests/puzzles.test.cjs` cover two simulated fee outcomes, displayed order, stable first answers, retry, write failure and restart. **Trade → Price went up. Did I profit?** and **Learn → Price went up. Did I profit?** open Analyse. For a specific exercise use **Analyse → More & codes → Challenge code → Open code** with PW21 or PW51. The compact layout reserves space for the tab bar. Feedback scrolls into view once per new answer. Reduced motion renders the breakdown immediately. Five candles retains existing answers and varies after a completed set. Free chart study and purchase restoration stay available. Unavailable payment and photo controls are hidden.
+- `PuzzlePlayer.tsx`, `puzzles.ts`, `practiceLog.ts`, `learnerRecord.ts` and `tests/puzzles.test.cjs` cover two simulated fee outcomes, displayed order, stable first answers, retry, write failure and restart. **Trade → Price went up. Did I profit?** and **Learn → Price went up. Did I profit?** open Analyse. For a specific exercise use **Analyse → More & codes → Challenge code → Open code** with PW21 or PW51. The compact layout reserves space for the tab bar. Feedback scrolls into view once per new answer. Reduced motion renders the breakdown immediately. Five candles retains existing answers and varies after a completed set. Local chart studies are free. Photo controls appear only when a free review provider is available for the signed-in account.
 
 ## Phase 2 and 3 checkpoints
 
@@ -39,7 +39,7 @@ No production builds, publishing, live migrations, paid requests or real account
 
 ## Phase 7 checks
 
-Local verification on 13 December 2026 used Expo SDK 58 and pnpm 11.20.0. The new packages are `expo-sharing` and `@expo-google-fonts/noto-sans-ethiopic`. No changes to the app ID, versions, EAS profiles or credentials. The local `EXPO_PUBLIC_RC_ANDROID_KEY` is empty. It is for RevenueCat subscriptions. The free practice paths work without it. See [beta settings](BETA_TESTING.md).
+Local verification on 13 December 2026 used Expo SDK 58 and pnpm 11.20.0. The new packages are `expo-sharing` and `@expo-google-fonts/noto-sans-ethiopic`. No changes to the app ID, versions, EAS profiles or credentials. A later update removed the mobile billing SDK and paywall. The table below records the earlier upgrade checks. See [beta settings](BETA_TESTING.md).
 
 | Check | Result |
 | --- | --- |
@@ -80,8 +80,8 @@ For each participant P1–P5 record the device, font size, completion times, fir
 
 - Repeat on physical hardware, including an inexpensive 360 dp Android device and a common larger phone at normal and large font scales, both orientations. Include keyboard, TalkBack order, reduced motion, Amharic wrapping, RTL navigation, safe areas, back gestures and restart during an order. Repeat file picker, cancellation, share sheet and dimension checks on Android and iOS devices.
 - Restore a prior signed-in installation and a demo installation with disposable records, then check account switching, cold launch offline, return from background across UTC midnight, wrong-password handling, verification and recovery while a puzzle link is pending. Validate owned data deletion in app and on the web in a disposable environment. Confirm native scheme registration, Expo project, signing and remote version state before building.
-- Verify purchases and restoration in a sandbox, access credentials for reviewers, rate limits, an authorized provider feed and source timestamps. Configure and verify production credentials separately. Check deployed privacy and deletion URLs, OAuth return page and Neon trusted domains. No live service was exercised.
-- Review store disclosures for account information, optional feedback, purchases, selected coach images and the optional trade category sent to the coach. Practice ledgers, parsed replay files, notes, learning events and preferences stay on this device in local storage. Public puzzle shares are fictional. Learning report sharing requires an explicit action. Review the unencrypted local storage wording, deletion and retention. Have a fluent reviewer check Amharic. Identify which languages cover navigation and which cover the course. Capture new installed-build screenshots with synthetic examples and no private data. Release decisions remain with the owner.
+- Verify access credentials for reviewers, rate limits, an authorized provider feed and source timestamps. Configure and verify production credentials separately. Check deployed privacy and deletion URLs, OAuth return page and Neon trusted domains. No live service was exercised.
+- Review store disclosures for account information, optional feedback, selected coach images and the optional trade category sent to the coach. Practice ledgers, parsed replay files, notes, learning events and preferences stay on this device in local storage. Public puzzle shares are fictional. Learning report sharing requires an explicit action. Review the unencrypted local storage wording, deletion and retention. Have a fluent reviewer check Amharic. Identify which languages cover navigation and which cover the course. Capture new installed-build screenshots with synthetic examples and no private data. Release decisions remain with the owner.
 
 ## 60-second demo
 

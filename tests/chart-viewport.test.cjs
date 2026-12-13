@@ -244,3 +244,23 @@ test('SMA7 uses completed closes only while the forming candle stays visible', (
   assert.equal(prepared.candles[8].close, 800);
   near(prepareChartData(fixture).averages[8], 858 / 7);
 });
+
+test('vertical panning keeps the last price on the shared scale and doji bodies centered', () => {
+  const flat = Array.from({length:28},(_,i)=>({time:i, open:11, close:11, low:11, high:11}));
+  const prepared = prepareChartData(flat);
+  const view = initialViewport(28,28);
+  for (const offset of [-.2, 0, .25]) {
+    const g=buildChartGeometry(prepared,view,layout,true,160,offset);
+    const y=layout.top+layout.height*(.5+offset);
+    near(g.lastY,y, .0001);
+    const body=points(g.upBodyPath);
+    near((body[0].y+body[2].y)/2,y,.001);
+    near(points(g.upWickPath)[0].y,y,.001);
+    near(points(g.averagePath)[0].y,y,.001);
+    assert.ok(g.candleWidth>=4);
+    assert.equal(new Set([0,.25,.5,.75,1].map(f=>(g.high-f*(g.high-g.low)).toFixed(layout.precision))).size,5);
+  }
+  const peak = prepareChartData([...flat, {time:28,open:11,high:14,low:11,close:14}]);
+  const shifted=buildChartGeometry(peak,initialViewport(29,28),layout,false,160,-.35);
+  assert.ok(shifted.lastY>layout.top);
+});

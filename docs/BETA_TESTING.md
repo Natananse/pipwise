@@ -2,11 +2,11 @@
 
 The current release target is **Android only**. Android testers receive a standalone APK install link; Google Play distribution uses a production build. Apple Developer membership and Apple sign-in are not required for this Android release. The optional iPhone/TestFlight instructions below are for a future iOS release.
 
-**Current release — 10 November 2026:** the [standalone preview APK](https://expo.dev/artifacts/eas/SiUgkTm_wLmFtk8UiLlSHfjqQpph_-J_Mclhy3VDofg.apk) is finished as **1.0.0 / code 10** and the [production AAB](https://expo.dev/artifacts/eas/6uYDi2HwfOdQiqdsDUXiJ8AE6PngqpC96LSkNZ1JAdI.aab) as **1.0.0 / code 11**. Both contain the latest chart/navigation fixes and pass their recorded static checks. The scoped database, compatible beta API/email deployment and approved nightly retention schedule are configured. **Trade UI: Rotate 1** remains the marker; confirm native build 10 on the phone. See [FINAL_RELEASE_STATUS.md](FINAL_RELEASE_STATUS.md) for evidence and remaining physical-device/account-flow acceptance. APK 8/AAB 9 and the dated builds below are historical. Nothing has been submitted to Play.
+**Free Android candidate, 13 December 2026.** EAS finished the [production app bundle for 1.0.0, code 14](https://expo.dev/accounts/natananse/projects/pipwise/builds/13872080-b736-4eef-91ee-7420f5000d8b). For acceptance, check the installed version code. Use the Play testing track once available or test splits generated from that AAB. An AAB cannot be installed directly. Build 14 supersedes build 13 and the earlier Android packages. It corrects email verification and rounds expanded trade calculations for display. See [verification and open checks](FINAL_RELEASE_STATUS.md) and [Play Console content](GOOGLE_PLAY_RELEASE_CONTENT.md). Nothing has been submitted to Play.
 
 These builds contain the JavaScript bundle and run without your computer, Metro, or port 8081. Development onboarding previews are disabled in both release profiles.
 
-The [least-privilege rollout](DATA_LAYER_VERIFICATION_2026_11_10.md) completed on 10 November; do not rerun its bootstrap against production. Use the [operator guide](DATA_LAYER_LEAST_PRIVILEGE.md) for future changes. All mobile profiles use the public-only EAS `production` environment; hosted server credentials stay in `preview`. Historical APK build 5 lacks the new live-session header; use APK 10 for current acceptance.
+The [least-privilege rollout](DATA_LAYER_VERIFICATION_2026_11_10.md) completed on 10 November. Do not rerun its bootstrap against production. Use the [operator guide](DATA_LAYER_LEAST_PRIVILEGE.md) for future changes. All mobile profiles use the public-only EAS `production` environment. Hosted server credentials stay in `preview`.
 
 Browser beta: **https://pipwise--beta.expo.app**. Local source changes do not update this website or an existing APK. Deploy the web export and create new native builds when preparing a release.
 
@@ -125,13 +125,17 @@ pnpm beta:check
 
 Repeat for the application API origin. Keep the same public configuration available to the hosted browser export and local testing, without copying server secrets into the mobile environment. Enable the provider flags only after completing the setup above.
 
-**Do not upload the whole `.env` file.** It contains private database credentials from Neon. Only the listed public settings and optional public RevenueCat platform keys belong in the client build environment. OAuth client secrets, Apple keys, database URLs, and SMTP credentials stay server-side.
+**Do not upload the whole `.env` file.** It contains private database credentials from Neon. Use only the listed public settings in the client build environment. OAuth client secrets, Apple keys, database URLs, and SMTP credentials stay server-side.
 
 `beta:check` validates local files, public endpoint/return URLs, flag values, and the login options for the target platform. Its defaults are `preview` → Android, `testflight` → iOS, and `production` → all platforms. Use `pnpm beta:check --profile production --platform android` for this Android-only store release. It does not contact providers, verify the remote EAS environment, confirm deployment/trusted domains, send emails, apply migrations, or exercise real-device login. Both social flags default to off, so a passing check does not mean Google/Apple sign-in is enabled.
 
-The free practice build leaves `EXPO_PUBLIC_RC_ANDROID_KEY` blank. This is the Android RevenueCat public SDK key for subscriptions. App signing and Google login have separate credentials. Purchase buttons appear only when the app can obtain an available store offering. Keep purchase restoration accessible to existing subscribers and check it separately in a configured store sandbox.
+PipWise is free. This build omits the billing SDK and purchase routes. Ignore legacy store keys. Use the verified candidate linked above and check the [Play release checklist](GOOGLE_PLAY_RELEASE_CONTENT.md) before sharing it.
 
-## 5. Android install link
+## 5. Android testing and future builds
+
+For the current candidate, test the Play-generated installation or generate test splits from the signed AAB. The commands below create separate builds and advance the Android version code. Run them only when a replacement is needed.
+
+For a new standalone tester APK, run
 
 ```bash
 pnpm beta:android
@@ -141,15 +145,14 @@ For the first build, let EAS create/manage Android signing credentials. Keep the
 
 If an older debug build uses the same package with a different signing key, Android cannot install the release over it. Uninstalling clears that install's local practice data; use another device when that data must be retained.
 
-The existing `pipwise://` invitation link opens an installed app. It is not an APK download link, and referral rewards are not connected. For the Android-only Google Play release, check the Android target explicitly, then create and submit the production build:
+The public `pipwise://onboarding` invitation opens an installed app and includes no referral or account identifier. To create a future Android production bundle, run
 
 ```bash
 pnpm beta:check --profile production --platform android
 pnpm dlx eas-cli@latest build --platform android --profile production
-pnpm dlx eas-cli@latest submit --platform android --profile production
 ```
 
-Submission uploads the build to the configured Play Console account; completing its testing, policy, verification, and publication steps is separate. The Google login project and its credentials must still be configured even when a friend owns that publishing account.
+Verify the new artifact, version code, upload certificate and account flows before submission. When authorized to submit, select the exact verified bundle in Play Console or specify its EAS build ID with `pnpm dlx eas-cli@latest submit --platform android --profile production --id <verified-build-id>`. Complete testing, policy declarations and release review in Play Console.
 
 ## 6. Optional future iPhone and TestFlight release
 
@@ -168,9 +171,9 @@ The `preview` profile can also create an iOS ad hoc build with registered device
 
 Run this on a physical Android build for the current release, using accounts you control. Repeat on iPhone before any future iOS release:
 
-1. Fresh install: splash → language → three questions → Create account.
-2. With email verification enabled, receive a code, close/reopen before confirming, then finish confirmation and reach Trade. Confirm expired/wrong codes fail and resend works.
-3. Sign out/in; enter a wrong password; request recovery and successfully choose a new password. Verify the old password no longer signs in.
+1. On a fresh install, choose a language and answer the three questions. Close and reopen the app at **Before you practice**. Confirm the notice stays visible until acknowledged. Continue to account setup.
+2. Register a disposable email and check for a single verification email. Reopen before confirming, sign in and check that the verification form appears. Confirm wrong and expired codes fail, request a new code when the timer ends and finish verification.
+3. Sign out and check that an incorrect password fails. Request a separate recovery code, choose a new password and confirm that the old password no longer works.
 4. Google: complete system-browser authorization and return to the app. Sign out, repeat, then cancel an attempt and confirm it creates no app session. Reject invalid, expired, or replayed return links.
 5. For a future iOS release only, exercise Apple shared-email and private-email account creation, successful return, cancel, and returning-user sign-in.
 6. Close/reopen after successful login. Confirm the session survives and signed-out users cannot bypass account access by opening a protected route, unless they explicitly choose demo mode.

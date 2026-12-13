@@ -1,8 +1,8 @@
-export type StartupRoute = '/onboarding' | '/auth' | '/practice' | '/reset-password';
+export type StartupRoute = '/onboarding' | '/disclaimer' | '/auth' | '/practice' | '/reset-password';
 
 /** Preserve valid deep links once the saved setup and session have been restored. */
-export function startupRedirect({ onboarded, answersComplete, authenticated, top, passwordRecovery = false }: {
-  onboarded: boolean; answersComplete: boolean; authenticated: boolean; top: string | undefined;
+export function startupRedirect({ onboarded, answersComplete, disclaimerAccepted, authenticated, top, passwordRecovery = false }: {
+  onboarded: boolean; answersComplete: boolean; disclaimerAccepted: boolean; authenticated: boolean; top: string | undefined;
   passwordRecovery?: boolean;
 }): StartupRoute | null {
   // Legal documents and the web deletion form work without onboarding or login.
@@ -11,6 +11,8 @@ export function startupRedirect({ onboarded, answersComplete, authenticated, top
   if (top === 'auth-callback' || top === 'reset-password') return null;
   if (passwordRecovery && authenticated) return '/reset-password';
   if (!onboarded || !answersComplete) return top === 'onboarding' ? null : '/onboarding';
+  if (top === 'disclaimer') return null;
+  if (!disclaimerAccepted) return '/disclaimer';
   if (!authenticated) return top === 'auth' ? null : '/auth';
   return top === undefined || top === 'onboarding' || top === 'auth' ? '/practice' : null;
 }
