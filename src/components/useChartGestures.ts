@@ -127,7 +127,6 @@ export function useChartGestures({ viewport, candles, crosshair, interacting, pl
       }
       viewport.set(clampViewport({ start: state.start, count: state.count }, data.length));
     },
-    [candles, momentum, momentumCount, momentumHistory, momentumStart, stopMomentum, viewport],
   );
 
   useAnimatedReaction(
@@ -140,7 +139,6 @@ export function useChartGestures({ viewport, candles, crosshair, interacting, pl
       viewport.set(clampViewport(viewport.get(), next.length));
       if (!next.length) cancelOnUI();
     },
-    [cancelOnUI, candles, stopMomentum, viewport],
   );
 
   const pan = usePanGesture({

@@ -9,15 +9,15 @@ const cases: [string, MarketTimeframe][] = [
 export const practiceRoundCount = cases.length;
 export type Prediction = 'up' | 'down';
 /** Future candles are held back until a choice is made; the exercise has no wallet stakes. */
-export function chartPracticeRound(index: number) {
+export function chartPracticeRound(index: number, set = 0) {
   const [symbol, frame] = cases[index];
   const asset = assets.find(item => item.symbol === symbol)!;
   const candles = generateCandles(asset, frame);
-  const split = 58 + index * 3;
+  const split = 48 + (10 + index * 3 + set * 17) % 56;
   const visible = candles.slice(split - 48, split);
   const future = candles.slice(split, split + 5);
   const entry = visible[visible.length - 1].close;
   const exit = future[future.length - 1].close;
-  const result: Prediction = exit > entry ? 'up' : 'down';
-  return { id: `chart-practice-v2-${index}`, asset, frame, visible, future, entry, exit, result };
+  const result: Prediction | 'flat' = exit === entry ? 'flat' : exit > entry ? 'up' : 'down';
+  return { id: set ? `chart-practice-v2-${index}-set-${set}` : `chart-practice-v2-${index}`, asset, frame, visible, future, entry, exit, result };
 }

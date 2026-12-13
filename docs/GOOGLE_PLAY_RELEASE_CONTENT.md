@@ -2,6 +2,8 @@
 
 Prepared from the app source and live service configuration on 6 November 2026. This copy describes the current free educational release: local practice, optional Neon accounts/private feedback and optional TradingView charts. Automatic photo reviews are disabled on the maintained backend; RevenueCat public SDK keys are absent from the production mobile environment. Revisit the conditional answers before enabling those services or distributing a build with different collection behavior.
 
+**Owner review for the local upgrade** — The configuration notes above describe the dated release. The revised listing and data-flow notes below describe local source changes. Check the installed build, deployed pages and enabled services before using them. The upgrade has not been published or verified against live providers. Setup and core navigation have ten language choices. Course activities have English and draft Amharic versions awaiting fluent review. Other languages use the English course. Avoid claiming full-app translation.
+
 ## Store listing — ready to paste
 
 **App name:** PipWise
@@ -18,16 +20,18 @@ Learn trading concepts and practice with virtual funds and charts
 Build your understanding of financial markets with PipWise, an educational app for adult learners.
 
 LEARN AT YOUR OWN PACE
-Explore 83 lessons across nine chapters, check your understanding with quizzes, bookmark useful topics and save your progress on your device.
+Explore 83 lessons across nine chapters, try practical exercises, check your understanding with quizzes and bookmark useful topics. Try a daily puzzle to see how two small fees can change a result.
 
 PRACTICE WITH VIRTUAL FUNDS
-Explore seven moving simulated markets, open and close practice positions, and review your virtual portfolio, trading history, costs and performance. Practice quotes are simulated and are separate from provider market prices.
+Follow a guided example or explore seven moving simulated markets. Review and confirm each practice order, then close positions manually in your portfolio. Add a plan, keep a journal and review both fees with offline explanations. Practice quotes are simulated and separate from provider market prices.
+
+Try a virtual challenge with its own balance and practice rules. No real funding or rewards are offered.
 
 STUDY CHARTS
-Work through chart-pattern exercises and import candle files for educational analysis on your device. Prepare your own chart questions and choose whether to share a prompt with an external service. Optional TradingView charts offer additional market context; availability and delays vary by provider.
+Use a simulated replay or import a candle file to practice decisions before revealing the next bar. Prepare chart questions and choose whether to share a prompt with an external service. Optional TradingView charts offer additional context. Availability and delays vary by provider.
 
 KEEP TRACK OF YOUR PROGRESS
-Your virtual trades, preferences, bookmarks and lesson progress stay on your device. An optional account supports sign-in, profile details and private feedback. Practice records do not sync across devices.
+See your first attempts and review a week of simulated trades. Preview a public exercise or a short learning report before choosing whether to share it. An optional account supports sign-in, profile details and private feedback. Practice records stay on this device and do not sync across devices.
 
 PipWise runs as an installed app without a developer server. Accounts, provider charts and online support features need an internet connection.
 
@@ -89,11 +93,13 @@ This vendor classification is an operator/provider-contract check rather than a 
 
 The Auth inventory was checked against actual retained fields using aggregate queries only. Its Google provider maps the profile image URL from Google's picture claim; session records store IP and user-agent values. Filtering these fields out of the app's displayed session does not remove server-side retention. See [Better Auth's schema](https://better-auth.com/docs/concepts/database) and [Google provider source](https://github.com/better-auth/better-auth/blob/main/packages/core/src/social-providers/google.ts).
 
-### Data not collected off-device by the current app features
+### Local practice and optional sharing in the revised build
 
-- Virtual balances, trades, practice P/L, preferences, lesson progress, bookmarks, watchlists, avatars and chart-exercise answers stay in local storage. They are not real bank/payment information.
-- Selected CSV/JSON files are processed on-device. The app deletes its temporary picker copy after reading it. Do not select **Files and docs** solely because the system picker is available.
-- Manual ChatGPT text sharing is user-directed; simply opening ChatGPT transmits no prompt or image. It is distinct from an automatic model API request.
+- Virtual balances, trades, plans, journal notes and tags, preferences, course progress, bookmarks, watchlists, avatars, tutorial state, daily puzzles and archived virtual challenges are stored locally. The portfolio and weekly review use simulated amounts. Learning activity, including first answers, retries and opening a puzzle share sheet, is derived from local records. Opening the share sheet does not establish that a share was completed.
+- Local practice storage is unencrypted. Demo and signed-in learners have separate records. Setup choices can carry over. Anyone using the same demo can see demo notes and replay imports. Sign-out preserves practice records. Deletion targets the chosen account’s records in the confirming app installation or browser. Other devices, other accounts, demo data and independently exported files remain separate.
+- CSV and JSON files are processed on-device. The app deletes the temporary picker copy. Replay retains parsed candles, instrument, timeframe, timezone, source description and decisions locally for resume. Confirm the release build makes no upload of these records.
+- Public puzzle cards and captions contain simulated scenarios. A separate optional learning report contains an exercise count, a first-answer comparison and one correctly answered topic. Check previews, cancellation, device cache, PNG export and text sharing on the release build. Review actual transfers to user-selected destinations before submitting declarations.
+- Manual ChatGPT text sharing is user-directed. Simply opening ChatGPT transmits no prompt or image. Review connected model requests separately.
 - No device GPS, contacts, SMS inbox, microphone, calendar, health data, installed-app inventory, advertising ID collection or automatic crash-reporting SDK was found.
 - A verification/recovery email sent by the Auth service is not access to the user's mailbox. Do not select **Messages > Emails** solely for sending account messages.
 
@@ -103,6 +109,7 @@ The Auth inventory was checked against actual retained fields using aggregate qu
 | --- | --- |
 | Play/RevenueCat subscriptions | Add **Financial info > Purchase history** and associated **User IDs**; declare actual SDK functionality/analytics and configured integrations. The app never receives payment-card details. Follow [RevenueCat's Play guidance](https://www.revenuecat.com/docs/platform-resources/google-platform-resources/google-plays-data-safety). |
 | Automatic photo AI reviews | Add **Photos**, submitted notes/other user content, account-linked review-attempt interactions and applicable provider processing. Recheck retention; server memory-only processing does not prove the AI provider is ephemeral. Update consent, reporting and privacy text too. |
+| Optional AI trade explanations | Review the signed-in request to the PipWise server and provider processing before enabling. Only the trade side and outcome category are forwarded after explicit preview and consent. Verify that journal text, screenshots, account identifiers and amounts stay out of the model input. Check shared account-linked monthly review attempts, failed attempts, entitlement checks, provider retention and account deletion. Offline explanations remain available without this service. |
 | Automatic analytics/crash SDK, location, marketing or new providers | Reinspect the SDK and update the form before distribution. |
 
 ## Content rating — questionnaire answers
@@ -117,7 +124,7 @@ Use the **Other app / education** category that matches the current IARC options
 | Drugs/alcohol/tobacco | **No** | Not a feature or subject of the authored app content. |
 | Real-money gambling, betting, cash prizes | **No** | No deposits, stakes, payouts or cash-value rewards. |
 | Simulated casino gambling | **No** | The app teaches market concepts and simulates financial positions; it does not simulate slots, casino cards, roulette or other casino games. |
-| Public user-generated content, chat or social interaction | **No** | Feedback is private to the developer. There is no public community feed/chat. |
+| Public user-generated content, chat or social interaction | **Review against the installed build** | Feedback is private to the developer. Puzzle and learning report sharing use the device share sheet. There is no in-app public feed or chat. |
 | Location sharing | **No** | No user-location sharing feature. |
 | Unrestricted web access/browser | **No** | External links and charts serve fixed feature purposes, rather than an unrestricted in-app browser. |
 | Digital purchases | **No for this configured free release**; **Yes if store products become available** | Production mobile RevenueCat keys are unset. Update this if the release can actually purchase digital features. |
@@ -149,8 +156,8 @@ Capture these **six real phone screens** from the final standalone release build
 | 1 | Trade/practice | A moving simulated chart, selected market and virtual-funds label. | PipWise simulated market chart and virtual trading workspace. |
 | 2 | Order entry | Buy/sell practice quantity, collateral/cost details and virtual-order confirmation controls. | Practice order entry showing quantity and virtual trading costs. |
 | 3 | Learn | Chapter/lesson path and real saved completion progress. | Market lessons and saved learning progress. |
-| 4 | Lesson quiz or Analyse | A quiz or chart-pattern exercise with educational feedback. | A chart exercise with an explanation of the simulated outcome. |
-| 5 | Portfolio | Real local practice history, portfolio curve and metrics; no fabricated leaderboard results. | Virtual portfolio performance and completed practice trades. |
+| 4 | Analyse | The fee puzzle and its explanation with the simulated label visible. | A simulated two-pip exercise showing both trading fees. |
+| 5 | Portfolio | A closed practice result and local journal review from a disposable demo wallet. Keep private notes and account details out of frame. | Simulated entry, exit, fees and net result in Portfolio. |
 | 6 | Chart coach | A valid candle-file study and educational observations, without implying active automatic AI. | On-device candle-file study and educational chart observations. |
 
 Optional seventh/eighth images: Progress, and Settings showing privacy/deletion access. Prefer product-value screens among the first four.
@@ -193,7 +200,7 @@ The dates below assume the closed release is live and at least 12 qualifying use
 | Day 8 — Sat Nov 14 | Ask users to keep testing through the coming week. | Background/foreground, process death, app restart and interrupted browser callback. |
 | Day 9 — Sun Nov 15 | Assign accessibility checks to a varied device group. | Small phones, large text, TalkBack, contrast, back gestures and chart controls. |
 | Day 10 — Mon Nov 16 | Confirm language coverage and review screenshots of issues privately. | Languages/preferences, profile edits, saved country/optional phone and sign-out behavior. |
-| Day 11 — Tue Nov 17 | Assign deletion to disposable tester accounts, retaining Play opt-in. | In-app and public-web deletion; verify sessions/data disappear and local state resets. Test billing only if enabled. |
+| Day 11 — Tue Nov 17 | Assign deletion to disposable tester accounts, retaining Play opt-in. | Verify in-app and public-web deletion removes the chosen account and its local records on that device. Preserve demo and other learners’ data. Test billing only if enabled. |
 | Day 12 — Wed Nov 18 | Distribute a corrected closed-track build if needed. | Update through Play, regression of fixed bugs and retained non-deleted local progress. |
 | Day 13 — Thu Nov 19 | Collect final feedback, final qualifying count and test/fix evidence. | Full smoke test, privacy/deletion links, listing accuracy and unresolved blocker triage. |
 | Day 14 — Fri Nov 20 | After the full elapsed period, confirm 12 qualifying testers and complete the access application. | Summarize tester engagement, findings and fixes. Continue testing while review runs. |

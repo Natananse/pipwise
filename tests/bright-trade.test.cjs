@@ -30,7 +30,7 @@ function style(value) {
 // Exercises the actual route and presentation components. Closed sheets omit
 // their children, so hidden disclaimers cannot pass the clean-screen checks.
 // Native painting, font layout, scrolling and animation timing remain device checks.
-function fixture({ params = {}, loaded = true, ready = true, favorites = ['EUR/USD', 'BTC/USD'], reducedMotion = true,
+function fixture({ params = {}, preferences, lastSymbol, loaded = true, ready = true, favorites = ['EUR/USD', 'BTC/USD'], reducedMotion = true,
   width = 390, height = 844, insets = { top: 30, bottom: 24, left: 7, right: 9 }, storageError = '' } = {}) {
   const market = load('src/lib/market.ts');
   const marketTypes = load('src/lib/marketTypes.ts', { './market': market });
@@ -41,7 +41,8 @@ function fixture({ params = {}, loaded = true, ready = true, favorites = ['EUR/U
   const instances = new Map(), calls = [], animations = [], backListeners = new Set(), chromeCalls = [];
   let probeIdentity = 0, focused = true, keyboardVisible = false;
   let current, tree, pending, visited, dirty, paused = false, haptics = 0, demoSubscriptions = 0;
-  const workspace = { loaded, wallet: { cash: 10000, positions: [], history: [] }, favorites: [...favorites], storageError,
+  const workspace = { preferences, lastSymbol, loaded, wallet: { cash: 10000, positions: [], history: [] }, favorites: [...favorites], storageError,
+    update(patch) { Object.assign(workspace, patch); },
     toggle(key, value) {
       assert.equal(key, 'favorites');
       workspace.favorites = workspace.favorites.includes(value) ? workspace.favorites.filter(item => item !== value) : [...workspace.favorites, value];
@@ -115,6 +116,7 @@ function fixture({ params = {}, loaded = true, ready = true, favorites = ['EUR/U
     '../../components/OrderBottomSheet': { OrderBottomSheet: orderProbe },
     '../../components/TradingChart': { TradingChart: chartProbe },
     '../../components/design': design, '../../lib/haptics': { lightHaptic() { haptics++; } },
+    '../../lib/walkthrough': require('./support/local.cjs').local()('src/lib/walkthrough'),
     '../../lib/market': market, '../../lib/marketTypes': marketTypes,
     '../../lib/marketVisuals': { marketVisual: asset => ({ label: asset.name }) },
     '../../lib/navigation': navigation, '../../lib/simulator': { summary: () => ({ equity: workspace.wallet.cash }) },
@@ -189,7 +191,7 @@ test('default Trade renders the actual bright surface with one practice label an
   assert.equal(h.node('ScreenSystemBars').props.style, 'dark');
   assert.equal(h.node('TradingChart').props.presentation, 'trade');
   assert.equal(h.nodes('Label').filter(node => text(node).trim() === 'Practice money · Simulated prices').length, 1);
-  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Open portfolio', 'Sell']);
+  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Open portfolio', 'Price went up. Did I profit?', 'Sell']);
   assert.equal(h.nodes('Sheet').length, 0);
   assert.doesNotMatch(h.text(), /THE TRADING ROOM|Explore Pro|Moving simulated prices|No live market feed|Build your edge|One market\./);
   assert.equal(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'tab').length, 7);
@@ -387,4 +389,21 @@ test('equity opens the portfolio and the active order side is exposed to assisti
   }
   h.press('Open portfolio');
   assert.equal(h.calls.at(-1).route, '/portfolio');
+});
+
+test('Gold onboarding offers an optional XAU exercise, remembers a different market, and preserves the normal wallet', () => {
+  const preferences={experience:'Complete beginner',markets:['Gold and Silver'],goal:'Practice trading'};
+  const h = fixture({preferences});
+  assert.equal(h.node('TradingChart').props.asset.symbol,'XAU/USD');
+  assert.match(h.text(),/Try XAU\/USD step by step/);
+  h.press('Skip');
+  assert.equal(h.workspace.dismissedGuide,true);
+  h.press('EUR/USD, Euro / US Dollar');
+  assert.equal(h.workspace.lastSymbol,'EUR/USD');
+  const returned=fixture({preferences,lastSymbol:h.workspace.lastSymbol});
+  assert.equal(returned.node('TradingChart').props.asset.symbol,'EUR/USD');
+  assert.equal(h.workspace.wallet.cash,10000);
+  assert.equal(h.workspace.wallet.positions.length,0);
+  h.press('Price went up. Did I profit?');
+  assert.equal(h.calls.at(-1).route.params.code,'PW21');
 });

@@ -21,7 +21,7 @@ const analytics = load('src/lib/analytics.ts', { './simulator': sim });
 const asset = { ...market.assets[0], price: 1.1 };
 const order = wallet => sim.openOrder(wallet, asset, 'sell', 1000, undefined, undefined, { pricingSource: 'moving-demo-v1' });
 
-function mount(wallet, view) {
+function mount(wallet, view, section) {
   const slots = [], routes = [];
   let cursor = 0;
   const react = {
@@ -45,7 +45,7 @@ function mount(wallet, view) {
     workspace.wallet = sim.closePosition(workspace.wallet, id, quotes[asset.symbol]);
   } };
   const common = {
-    react, 'expo-router': { router, useLocalSearchParams: () => ({ view }) },
+    react, 'expo-router': { router, useLocalSearchParams: () => ({ view, section }) },
     'react-native': { ScrollView: 'ScrollView', View: 'View', useWindowDimensions: () => ({ width: 320, height: 568 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
   };
@@ -58,9 +58,10 @@ function mount(wallet, view) {
     '../lib/navigation': load('src/lib/navigation.ts'), '../lib/responsiveLayout': layout,
     '../lib/workspace': context, '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes, ready: true }) },
     '../components/design': design, '../components/SegmentedControl': { SegmentedControl: 'Tabs' },
-    '../components/ScreenSystemBars': {}, '../components/EquityCurve': {},
+    '../components/TradeJournal': { TradeJournal: 'TradeJournal' }, '../components/ScreenSystemBars': {}, '../components/EquityCurve': {},
   }).default;
   const Progress = load('src/app/(tabs)/top.tsx', {
+    '../../components/PracticeProgress': { PracticeProgress: 'PracticeProgress' },
     ...common, '../../lib/workspace': context, '../../lib/responsiveLayout': layout, '../../lib/lessons': { lessons: [] },
     '../../components/design': design, '../../components/reference': { referenceColors: {} },
   }).default;
@@ -86,6 +87,7 @@ test('closing preview follows the quote and applies exactly the shown fees on co
   await Promise.all([confirm(), confirm()]);
   assert.equal(h.workspace.wallet.history.length, 1);
   assert.equal(h.render().some(n => n.type === 'Sheet'), false);
+  assert.equal(h.render().find(n => n.type === 'TradeJournal').reviewId, h.workspace.wallet.history[0].id);
   assert.equal(market.money(h.workspace.wallet.history[0].pnl), '−$10.44');
   h.render().find(n => n.type === 'Tabs').onChange('Trade history');
   const row = h.render().find(n => n.type === 'Label' && n.children[0] === 'Exit ');
@@ -106,4 +108,36 @@ test('history and winners links open the right view, Back restores origin and di
   filtered.router.canGoBack = () => false;
   filtered.action('Back')();
   assert.deepEqual(filtered.routes, ['back', '/practice']);
+});
+
+test('journal links and individual history entries open local review without a new fill', () => {
+  const opened = order(sim.initialWallet);
+  const closed = sim.closePosition(opened, opened.positions[0].id, 1.09);
+  const journal = mount(closed, undefined, 'journal');
+  assert.equal(journal.render().find(n => n.type === 'Tabs').value, 'Journal');
+  assert.equal(journal.render().find(n => n.type === 'TradeJournal').reviewId, null);
+  const h = mount(closed, 'history');
+  h.action('Explain my trade')();
+  assert.equal(h.render().find(n => n.type === 'TradeJournal').reviewId, opened.positions[0].id);
+  assert.equal(h.workspace.wallet, closed);
+});
+
+test('a missing mark leaves actual Portfolio cash visible and blocks closing until the quote returns', () => {
+  const h = mount(order(sim.initialWallet));
+  const labels = () => h.render().filter(n=>n.type==='Label').map(n=>n.children.join('')).join(' ');
+  for (const quote of [0,NaN,undefined,Infinity,-1]) {
+    h.quotes[asset.symbol] = quote;
+    assert.match(labels(),/Price unavailable/);
+    assert.match(labels(),/\$8,899\.78/);
+    assert.doesNotMatch(labels(),/NaN|Infinity|Mark 1.08472/);
+    assert.equal(h.render().find(n => n.label==='Close position').disabled,true);
+  }
+  h.quotes[asset.symbol] = 1.1;
+  assert.doesNotMatch(labels(),/Price unavailable/);
+  assert.match(labels(),/Mark 1.10000/);
+  h.action('Close position')();
+  delete h.quotes[asset.symbol];
+  assert.equal(h.render().some(n=>n.label==='Confirm close'),false);
+  assert.match(labels(),/Wait for a valid simulated quote/);
+  assert.equal(h.workspace.wallet.positions.length,1);
 });

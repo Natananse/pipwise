@@ -54,12 +54,15 @@ test('workspace accepts legacy profiles and validates account ownership without 
     react: { createContext: () => ({}) }, '@react-native-async-storage/async-storage': {},
     './simulator': { initialWallet: { cash: 10000, positions: [], history: [] } },
     './persistence': {}, './languages': { isLanguage: () => true }, './translations': {}, './startupTasks': {},
-    './demoMarket': {}, './demoMarketProvider': {},
+    './demoMarket': {}, './demoMarketProvider': {}, './learnerStorage': {},
+    './market': load('src/lib/market.ts'),
     './walletPersistence': load('src/lib/walletPersistence.ts', { './market': load('src/lib/market.ts') }),
   });
   const saved = { wallet, completed: ['saved-lesson'], profile: { displayName: 'Local trader', avatarId: 'owl' } };
   const legacy = parseWorkspaceData(JSON.stringify(saved));
   assert.equal(legacy.wallet.cash, 4321);
+  assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'XAU/USD' })).lastSymbol, 'XAU/USD');
+  assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'unknown' })), /Invalid saved market/);
   assert.equal(legacy.completed[0], 'saved-lesson');
   assert.equal(legacy.profile.accountId, undefined);
   assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, profile: { ...saved.profile, accountId: member.user.id } })).profile.accountId, member.user.id);
@@ -314,4 +317,12 @@ test('profile closed and winning trade links request the matching portfolio view
   press('Winning trades 1');
   assert.deepEqual(h.routes.map(r => r.params.view), ['history', 'history', 'winners']);
   assert.ok(h.routes.every(r => r.pathname === '/portfolio'));
+});
+
+test('free Profile keeps membership restoration available without an unverified Pro offer', () => {
+  const h = profileHarness();
+  const tree = h.render();
+  assert.equal(find(tree, n => n.props.accessibilityLabel === 'Explore Pro'), null);
+  find(tree, n => n.props.accessibilityLabel === 'Membership and restore purchases').props.onPress();
+  assert.deepEqual(h.routes, ['/paywall']);
 });

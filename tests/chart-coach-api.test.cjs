@@ -17,7 +17,7 @@ const review = load('src/lib/chartReview.ts', { './marketTypes': types });
 const quota = load('src/server/chartCoachQuota.ts');
 const loadApi = (globals = {}, database = () => { throw new Error('Unexpected database call'); }) => load('src/server/chartCoachApi.ts', {
   './database': { runtimeDatabase: env => database(env.APP_RUNTIME_DATABASE_URL) }, '../lib/chartReview': review,
-  './chartCoachQuota': quota,
+  './chartCoachQuota': quota, '../lib/tradeCoach': load('src/lib/tradeCoach.ts'),
   './authenticate': { HttpError, authenticate: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Sign in with a confirmed email to continue.'); } },
 }, globals);
 const { createChartCoachApi, activePremiumEntitlement } = loadApi();
@@ -302,5 +302,76 @@ test('incomplete, refused, empty and oversized Responses outputs never become a 
     const result = await h.call();
     assert.equal(result.result.status, 502); assert.equal(result.value.code, 'NO_REVIEW');
     assert.equal(result.value.review, undefined); assert.equal(h.reservations.length, 1);
+  }
+});
+
+const tradeRequest = { kind: 'trade', consent: true, provider: 'gemini', input: { side: 'buy', result: 'fees-reversed-gain' } };
+const validCopy = { summary: 'The move was favorable, but fees erased the gain.', question: 'How does the result change when you include both fees?' };
+
+test('trade review requires provider-specific consent, configured access and exactly two allowlisted facts', async () => {
+  for (const patch of [
+    { consent: false }, { provider: undefined }, { provider: 'openai' }, { kind: 'unknown' }, { image }, { userId: accountId },
+    { input: { ...tradeRequest.input, note: 'private' } }, { input: { ...tradeRequest.input, amount: 5 } },
+    { input: { side: 'hold', result: 'gain-after-fees' } }, { input: { side: 'buy', result: 'constructor' } },
+  ]) {
+    const h = fixture();
+    assert.equal((await h.call({ ...tradeRequest, ...patch })).result.status, 400);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.reservations.length, 0);
+  }
+  for (const [options, status] of [
+    [{ configured: {} }, 503],
+    [{ identify: async () => { throw new HttpError(401, 'UNAUTHORIZED', 'Verify email'); } }, 401],
+    [{ billing: () => response({ subscriber: { entitlements: {} } }) }, 403],
+    [{ reserve: async () => 'global' }, 429],
+    [{ reserve: async () => false }, 429],
+  ]) {
+    const h = fixture(options);
+    assert.equal((await h.call(tradeRequest)).result.status, status);
+    assert.equal(h.aiCalls().length, 0);
+  }
+});
+
+test('trade rephrasing shares authenticated quotas with chart reviews and sends only de-identified facts to either provider', async () => {
+  for (const provider of ['gemini', 'openai']) {
+    const open = provider === 'openai';
+    const h = fixture({ configured: open ? openaiEnv : env, ai: () => response((open ? openaiOutput : output)(JSON.stringify(validCopy))) });
+    const status = await (await h.api(new Request('https://pipwise.test/api/chart-coach'))).json();
+    assert.equal(status.supportsTradeReview, true);
+    const result = await h.call({ ...tradeRequest, provider });
+    assert.equal(result.result.status, 200);
+    assert.deepEqual(JSON.parse(result.value.review), validCopy);
+    assert.deepEqual(h.reservations, [{ id: accountId, limit: 10 }]);
+    const sent = h.calls.at(-1);
+    const payload = JSON.parse(sent.options.body);
+    const parts = open ? payload.input[0].content : payload.contents[0].parts;
+    assert.equal(parts.length, 1);
+    assert.deepEqual(JSON.parse(parts[0].text), tradeRequest.input);
+    assert.doesNotMatch(sent.options.body, /input_image|inlineData|base64|private-|995ef17f/);
+    if (open) { assert.equal(payload.store, false); assert.equal(payload.model, openaiEnv.OPENAI_MODEL); }
+    else assert.match(sent.url, /gemini-test/);
+  }
+});
+
+test('invented outcomes, prices, advice, emotion, hidden fields, provider errors and timeouts cannot supply trade explanations', async () => {
+  for (const patch of [
+    { summary: 'The result stayed positive after costs.' }, { summary: 'You saved $0.20.' },
+    { question: 'Buy again now?' }, { question: 'Are you trading in fear?' }, { command: 'buy' },
+    { question: 'How does subtracting exit from entry explain this sell?' },
+  ]) {
+    const h = fixture({ configured: openaiEnv, ai: () => response(openaiOutput(JSON.stringify({ ...validCopy, ...patch }))) });
+    const result = await h.call({ ...tradeRequest, provider: 'openai' });
+    assert.equal(result.result.status, 502);
+    assert.equal(result.value.code, 'UNSUPPORTED_REVIEW');
+    assert.equal(result.value.review, undefined);
+    assert.equal(h.calls.length, 1);
+  }
+  for (const ai of [() => response({ error: 'provider output' }, 500), () => { throw new Error('Timeout private'); }]) {
+    const h = fixture({ ai });
+    const result = await h.call(tradeRequest);
+    assert.ok(result.result.status >= 500);
+    assert.equal(result.value.review, undefined);
+    assert.doesNotMatch(JSON.stringify(result.value), /private|provider output/);
+    assert.equal(h.aiCalls().length, 1);
   }
 });

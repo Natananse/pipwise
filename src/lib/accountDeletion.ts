@@ -4,6 +4,7 @@ import { clearRegistrationAfterAccountDeletion } from './accountDetails';
 import { clearAuthAfterAccountDeletion, getAccountDeletionCredentials, lockAuthForAccountDeletion, subscribeAuth } from './neonAuth';
 import { pausePersistenceForAccountDeletion } from './persistence';
 import { createDemoMarket, demoMarket } from './demoMarket';
+import { accountStorageKeys } from './learnerStorage';
 
 export class AccountDeletionError extends Error {
   constructor(message: string, readonly code?: string, readonly deletedAccountId?: string) { super(message); this.name = 'AccountDeletionError'; }
@@ -69,7 +70,9 @@ export function clearDeletedAccountLocalData(expectedAccountId?: string): Promis
       await clearAuthAfterAccountDeletion();
       await clearRegistrationAfterAccountDeletion();
       const keys = await AsyncStorage.getAllKeys();
-      const owned = keys.filter(key => /^(?:pips?wise[.\-])/.test(key) || ['demo', 'disclaimer', 'onboarded', 'theme'].includes(key));
+      const owned = expectedAccountId
+        ? await accountStorageKeys(keys, expectedAccountId)
+        : keys.filter(key => !key.startsWith('pipwise.learner.') && (/^(?:pips?wise[.\-])/.test(key) || ['demo', 'disclaimer', 'onboarded', 'theme'].includes(key)));
       await AsyncStorage.multiRemove(owned);
       demoMarket.restore(createDemoMarket().serialize());
     } finally { unlock(); }

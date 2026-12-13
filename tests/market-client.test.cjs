@@ -77,7 +77,7 @@ test('quotes persist separately from workspace data and restore without an unnec
 });
 
 test('TTL respects an earlier server expiry and caps quote/candle/news caching', async () => {
-  for (const [kind, data, maximum] of [['quote', quote(), 900000], ['candles', candles(), 900000], ['news', news(), 3600000]]) {
+  for (const [kind, data, maximum] of [['quote', quote({ asOf: start }), 900000], ['candles', candles(), 900000], ['news', news(), 3600000]]) {
     const h = harness();
     h.respond(async () => ok(data, start + maximum * 10));
     await h.client.refresh(kind, 'EUR/USD');
@@ -411,4 +411,58 @@ test('the device rejects empty, overlapping or misdated candle snapshots before 
     assert.equal(h.client.getSnapshot('candles', 'EUR/USD').state, 'error');
     assert.equal(h.writes.length, 0);
   }
+});
+
+test('source time governs quote freshness across a new download, hydration and foreground polling', async () => {
+  for (const marketOpen of [true, false, null]) {
+    const h = harness();
+    const source = quote({ asOf: start - 3600000, marketOpen, kind: 'delayed' });
+    h.respond(async () => ok(source, start + 900000));
+    await h.client.refresh('quote', 'EUR/USD');
+    const current = h.client.getSnapshot('quote', 'EUR/USD');
+    assert.equal(current.state, 'stale');
+    assert.equal(current.data.marketOpen, marketOpen);
+    assert.equal(current.data.asOf, source.asOf);
+    await h.client.flushCache();
+    const reopened = harness({ initial: h.storage });
+    await reopened.client.hydrate();
+    assert.equal(reopened.client.getSnapshot('quote', 'EUR/USD').state, 'stale');
+    await reopened.client.refresh('quote', 'EUR/USD');
+    assert.equal(reopened.requests.length, 0, 'stale labels cannot bypass API quotas');
+  }
+  const h = harness();
+  const changes = [];
+  h.client.subscribe('quote', 'EUR/USD', '1h', () => changes.push(h.client.getSnapshot('quote', 'EUR/USD').state));
+  h.respond(async () => ok(quote({ asOf: start - 899999 }), start + 900000));
+  await h.client.refresh('quote', 'EUR/USD');
+  h.advance(1);
+  await h.client.refreshStale();
+  assert.deepEqual(changes, ['loading', 'ready', 'stale']);
+  assert.equal(h.requests.length, 1);
+});
+
+test('candle freshness uses the last confirmed period even after a recent response', async () => {
+  const h = harness();
+  const old = candles();
+  old.asOf -= 4 * 3600000;
+  old.candles.forEach(bar => { bar.time -= 4 * 3600000; });
+  h.respond(async () => ok(old));
+  await h.client.refresh('candles', 'EUR/USD');
+  assert.equal(h.client.getSnapshot('candles', 'EUR/USD').state, 'stale');
+});
+
+test('a slow earlier response stays in its own symbol and timeframe', async () => {
+  const h = harness();
+  let release;
+  h.respond(() => new Promise(resolve => { release = resolve; }));
+  const earlier = h.client.refresh('candles', 'EUR/USD', '1h');
+  await flush();
+  const nowSelected = candles({ symbol: 'GBP/USD', timeframe: '5m' });
+  h.respond(async () => ok(nowSelected));
+  await h.client.refresh('candles', 'GBP/USD', '5m');
+  release(ok(candles()));
+  await earlier;
+  assert.equal(h.client.getSnapshot('candles', 'GBP/USD', '5m').data, nowSelected);
+  assert.equal(h.client.getSnapshot('candles', 'EUR/USD', '1h').data.symbol, 'EUR/USD');
+  assert.equal(h.client.getSnapshot('candles', 'GBP/USD', '1h').data, null);
 });

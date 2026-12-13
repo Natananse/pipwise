@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TradeJournal } from '../components/TradeJournal';
 import { EquityCurve } from '../components/EquityCurve';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { ScreenSystemBars } from '../components/ScreenSystemBars';
@@ -24,14 +25,21 @@ export default function Portfolio() {
 
 function AnalyticsDashboard() {
   const { wallet, loaded, storageError, close } = useWorkspace();
-  const { quotes, ready: pricesReady, storageError: priceError } = useDemoMarket({ active: true });
   const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const layout = responsiveLayout({ width, height, insets });
   const wide = width > navigationLayout.wideBreakpoint;
-  const { view } = useLocalSearchParams<{ view?: string }>();
-  const [section, setSection] = useState(view === 'history' || view === 'winners' ? 'Trade history' : 'Open positions');
+  const { view, section: requested } = useLocalSearchParams<{ view?: string; section?: string }>();
+  const [section, setSection] = useState(requested === 'journal' ? 'Journal' : view === 'history' || view === 'winners' ? 'Trade history' : 'Open positions');
+  const { quotes, ready: pricesReady, storageError: priceError } = useDemoMarket({ active: section !== 'Journal' });
+  const content = useRef<React.ElementRef<typeof ScrollView>>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
+  const selectReview = (id: string | null) => {
+    setReviewId(id);
+    setSection('Journal');
+    content.current?.scrollTo({ y: 0, animated: false });
+  };
   const [filter, setFilter] = useState(view === 'winners' ? 'Winners' : 'All trades');
   const [limit, setLimit] = useState(10);
   const [closing, setClosing] = useState<Position | null>(null);
@@ -42,15 +50,16 @@ function AnalyticsDashboard() {
   const stats = portfolioAnalytics(wallet, quotes, closedStats);
   const closeAsset = assets.find(item => item.symbol === closing?.symbol);
   const exit = closing?.pricingSource === 'moving-demo-v1' ? quotes[closing.symbol] : closeAsset?.price;
-  const preview = closing && exit ? exitBreakdown(closing, exit) : null;
+  const preview = closing && exit && Number.isFinite(exit) && exit > 0 ? exitBreakdown(closing, exit) : null;
   const confirmClose = async () => {
-    if (!closing || closePending.current) return;
+    if (!closing || !preview || closePending.current) return;
     closePending.current = true;
     setSaving(true);
     setCloseError('');
     try {
-      await close(closing.id);
+      const result = await close(closing.id);
       setClosing(null);
+      selectReview(result?.id ?? closing.id);
     } catch (error) {
       setCloseError(error instanceof Error ? error.message : 'Could not close this position.');
     } finally {
@@ -61,25 +70,35 @@ function AnalyticsDashboard() {
   const history = useMemo(() => [...stats.chronological].reverse().filter(p =>
     filter === 'Winners' ? (p.pnl ?? 0) > 0 : filter === 'Losers' ? (p.pnl ?? 0) < 0 : filter === 'Breakeven' ? (p.pnl ?? 0) === 0 : true), [stats.chronological, filter]);
   const positions = section === 'Open positions' ? wallet.positions : history;
-  const gain = stats.equity - initialWallet.cash;
+  const gain = stats.equity === null ? null : stats.equity - initialWallet.cash;
   const metrics = [
     { label: 'Realized P&L', value: signedMoney(stats.realized), detail: 'Closed trades · after fees', color: stats.realized < 0 ? colors.down : colors.up },
-    { label: 'Open P&L', value: signedMoney(stats.unrealized), detail: `${wallet.positions.length} open positions · before fees`, color: stats.unrealized < 0 ? colors.down : colors.up },
+    { label: 'Open P&L', value: stats.unrealized === null ? '—' : signedMoney(stats.unrealized), detail: `${wallet.positions.length} open positions · before fees`, color: stats.unrealized === null ? colors.sub : stats.unrealized < 0 ? colors.down : colors.up },
     { label: 'Win rate', value: stats.winRate === null ? '—' : `${stats.winRate.toFixed(1)}%`, detail: `${stats.wins} wins / ${wallet.history.length} closed trades`, color: colors.text },
     { label: 'Profit factor', value: stats.profitFactor === null ? '—' : stats.profitFactor.toFixed(2), detail: stats.grossLoss ? 'Gross profit / gross loss' : 'Needs a losing trade', color: colors.text },
   ];
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
     <ScreenSystemBars style="dark" backgroundColor={colors.bg} />
-    {!loaded || !pricesReady ? <LoadingState /> : <ScrollView contentContainerStyle={{ padding: wide ? 32 : 22, paddingBottom: contentBottomPadding({ bottomInset: insets.bottom, wide, tabRoute: false, contentGap: wide ? 40 : 22 }), gap: 24, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
+    {!loaded || !pricesReady ? <LoadingState /> : <ScrollView ref={content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: wide ? 32 : 22, paddingBottom: contentBottomPadding({ bottomInset: insets.bottom, wide, tabRoute: false, contentGap: wide ? 40 : 22 }), gap: 24, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
       <AppButton label="Back" variant="ghost" icon="arrow-back" onPress={() => router.canGoBack() ? router.back() : router.replace('/practice')} /><WorkspaceHeader title="Portfolio analytics" subtitle="PORTFOLIO & PERFORMANCE" />
       <PracticeLabel />
       {!!storageError && <ErrorState message={storageError} />}
       {!!priceError && <ErrorState message={priceError} />}
+      <SegmentedControl tone="light" options={['Open positions', 'Trade history', 'Journal']} value={section}
+        onChange={value => { setSection(value); setReviewId(null); setLimit(10); }} />
+      {section === 'Journal' ? <TradeJournal history={wallet.history} reviewId={reviewId} onSelect={selectReview} /> : <>
+      <GlassCard style={{ padding: 18 }}>
+        <Row style={{ flexWrap: 'wrap' }}><Label bold size={20}>Your portfolio</Label><Label muted size={11}>{positions.length} {section === 'Open positions' ? 'open' : 'results'}</Label></Row>
+        {section === 'Trade history' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{['All trades', 'Winners', 'Losers', 'Breakeven'].map(value => <Chip key={value} label={value} selected={filter === value} onPress={() => { setFilter(value); setLimit(10); }} />)}</ScrollView>}
+        {!positions.length ? <EmptyState icon={section === 'Open positions' ? 'layers-outline' : 'receipt-outline'} title={section === 'Open positions' ? 'No open positions' : filter === 'All trades' ? 'Your journal starts here' : 'No matching trades'} detail={section === 'Open positions' ? 'Open a virtual trade from the Trade tab to track your positions here.' : 'Closed trades appear here with their results after fees. Try another filter or close a practice position.'} /> : positions.slice(0, limit).map(position => <PositionRow key={position.id} position={position} quote={quotes[position.symbol]} closed={section === 'Trade history'} onReview={() => selectReview(position.id)} onClose={() => { setCloseError(''); setClosing(position); }} />)}
+        {positions.length > limit && <AppButton variant="secondary" label={`Show more (${positions.length - limit} remaining)`} onPress={() => setLimit(value => value + 10)} />}
+        <AppButton variant="secondary" label="Go to trading" icon="arrow-forward" onPress={() => router.navigate({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} />
+      </GlassCard>
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16 }}>
         <GlassCard style={{ flex: 1, padding: 24 }}>
           <Row><Label muted size={12}>Total account equity</Label><Icon name="wallet-outline" color={colors.primary} /></Row>
           <Label size={width < 360 ? 32 : 40} bold style={{ fontFamily: fonts.extraBold, letterSpacing: -1.5 }}>{money(stats.equity)}</Label>
-          <Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}><Label bold size={13} color={gain < 0 ? colors.down : colors.up}>{signedMoney(gain)} ({(gain / initialWallet.cash * 100).toFixed(2)}%)</Label><Label muted size={11}>all time</Label></Row>
+          {gain === null ? <Label muted>Price unavailable · open P&L and equity paused</Label> : <Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}><Label bold size={13} color={gain < 0 ? colors.down : colors.up}>{signedMoney(gain)} ({(gain / initialWallet.cash * 100).toFixed(2)}%)</Label><Label muted size={11}>all time</Label></Row>}
           <Row style={{ flexWrap: 'wrap' }}><Label muted>Balance after entry fees</Label><Label bold>{money(stats.balance)}</Label></Row>
           <Row style={{ flexWrap: 'wrap', borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}><View><Label muted size={11}>Available cash</Label><Label bold>{money(stats.available)}</Label></View><View><Label muted size={11}>Reserved capital</Label><Label bold>{money(stats.reserved)}</Label></View></Row>
         </GlassCard>
@@ -87,20 +106,12 @@ function AnalyticsDashboard() {
           {metrics.map(metric => <GlassCard key={metric.label} style={{ flexBasis: width < 360 ? '100%' : '46%', flexGrow: 1, padding: 18, gap: 8 }}><Label muted size={11}>{metric.label}</Label><Label bold size={24} color={metric.color}>{metric.value}</Label><Label muted size={10}>{metric.detail}</Label></GlassCard>)}
         </View>
       </View>
-      <GlassCard style={{ padding: 18 }}>
-        <Row style={{ flexWrap: 'wrap' }}><Label bold size={20}>Your portfolio</Label><Label muted size={11}>{positions.length} {section === 'Open positions' ? 'open' : 'results'}</Label></Row>
-        <SegmentedControl tone="light" options={['Open positions', 'Trade history']} value={section} onChange={value => { setSection(value); setLimit(10); }} />
-        {section === 'Trade history' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{['All trades', 'Winners', 'Losers', 'Breakeven'].map(value => <Chip key={value} label={value} selected={filter === value} onPress={() => { setFilter(value); setLimit(10); }} />)}</ScrollView>}
-        {!positions.length ? <EmptyState icon={section === 'Open positions' ? 'layers-outline' : 'receipt-outline'} title={section === 'Open positions' ? 'No open positions' : filter === 'All trades' ? 'Your journal starts here' : 'No matching trades'} detail={section === 'Open positions' ? 'Open a virtual trade from the Trade tab to track your positions here.' : 'Closed trades appear here with their results after fees. Try another filter or close a practice position.'} /> : positions.slice(0, limit).map(position => <PositionRow key={position.id} position={position} quote={quotes[position.symbol]} closed={section === 'Trade history'} onClose={() => { setCloseError(''); setClosing(position); }} />)}
-        {positions.length > limit && <AppButton variant="secondary" label={`Show more (${positions.length - limit} remaining)`} onPress={() => setLimit(value => value + 10)} />}
-        <AppButton variant="secondary" label="Go to trading" icon="arrow-forward" onPress={() => router.navigate({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} />
-      </GlassCard>
       <View style={{ flexDirection: wide ? 'row' : 'column', gap: 16, alignItems: 'stretch' }}>
         <GlassCard style={{ flex: wide ? 1.7 : undefined }}>
-          <Row><View style={{ flex: 1 }}><Label bold size={20}>Equity curve</Label><Label muted size={11}>All-time closed results, net of trading fees</Label></View><Icon name="pulse-outline" color={colors.primary} /></Row>
+          <Row><View style={{ flex: 1 }}><Label bold size={20}>Closed balance curve</Label><Label muted size={11}>All-time closed results, net of trading fees</Label></View><Icon name="pulse-outline" color={colors.primary} /></Row>
           <Label bold size={28}>{money(stats.curve[stats.curve.length - 1])}</Label>
           <EquityCurve values={stats.curve} height={layout.compactHeight ? fitChartHeight(Math.max(80, layout.usableHeight - 180), 140, 100) : 190} />
-          <Label muted size={11}>{wallet.history.length ? `Current equity also includes ${signedMoney(stats.unrealized)} open P&L and ${money(stats.openFees)} in open entry fees. The curve records balances when trades close.` : 'Your curve begins at $10,000. Close a practice trade to record your first result.'}</Label>
+          <Label muted size={11}>{wallet.history.length ? stats.unrealized === null ? 'Open P&L unavailable. This curve only includes closed trades.' : `Current equity also includes ${signedMoney(stats.unrealized)} open P&L and ${money(stats.openFees)} in open entry fees. The curve records balances when trades close.` : 'Your curve begins at $10,000. Close a practice trade to record your first result.'}</Label>
         </GlassCard>
         <GlassCard style={{ flex: wide ? 1 : undefined }}>
           <Label bold size={20}>Trade outcomes</Label>
@@ -125,8 +136,10 @@ function AnalyticsDashboard() {
         </View>
         <Label muted size={10}>Statistics use all closed trades after fees. Drawdown measures the largest peak-to-trough drop in the closed-trade balance; intratrade movements are not recorded.</Label>
       </GlassCard>
+      </>}
     </ScrollView>}
     <Sheet visible={!!closing} title="Close virtual position?" onClose={() => { if (!closePending.current) setClosing(null); }}>
+      {closing && !preview && <Label>Price unavailable. Wait for a valid simulated quote to close.</Label>}
       {closing && preview && closeAsset && exit && <>
         <Label bold>{closing.symbol} · {closing.direction.toUpperCase()} · {closing.quantity} units</Label>
         <Label>Entry {closing.entry.toFixed(closeAsset.precision)} · Exit {exit.toFixed(closeAsset.precision)}</Label>
@@ -142,16 +155,21 @@ function AnalyticsDashboard() {
   </SafeAreaView>;
 }
 
-function PositionRow({ position: p, quote, closed, onClose }: { position: Position; quote: number; closed: boolean; onClose: () => void }) {
+function PositionRow({ position: p, quote, closed, onClose, onReview }: { position: Position; onReview: () => void; quote: number; closed: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const asset = assets.find(a => a.symbol === p.symbol);
   const mark = p.pricingSource === 'moving-demo-v1' ? quote : undefined;
-  const result = closed ? p.pnl ?? 0 : pnl(p, mark);
+  const result = closed ? p.pnl ?? null : pnl(p, mark);
   const date = new Date((closed ? p.closed : p.opened) || p.opened);
   return <View style={{ paddingVertical: 16, gap: 10, borderTopWidth: 1, borderColor: colors.border }}>
-    <Row style={{ flexWrap: 'wrap' }}><Row style={{ flexShrink: 1 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={p.direction === 'buy' ? 'arrow-up' : 'arrow-down'} size={18} color={p.direction === 'buy' ? colors.up : colors.down} /></View><View style={{ flexShrink: 1 }}><Label bold>{p.symbol}</Label><Label muted size={10}>{p.direction === 'buy' ? 'BUY / LONG' : 'SELL / SHORT'} · {p.quantity} units · {p.pricingSource === 'moving-demo-v1' ? 'MOVING DEMO' : 'LEGACY FIXED'}</Label></View></Row><View><Label bold color={result < 0 ? colors.down : result > 0 ? colors.up : colors.sub}>{signedMoney(result)}</Label><Label muted size={10} style={{ textAlign: 'right' }}>{closed ? result > 0 ? 'WIN · NET P&L' : result < 0 ? 'LOSS · NET P&L' : 'BREAKEVEN' : 'UNREALIZED · BEFORE FEES'}</Label></View></Row>
-    <Row style={{ flexWrap: 'wrap' }}><Label muted size={11}>Entry {p.entry.toFixed(asset?.precision ?? 2)}{!closed && asset ? ` · Mark ${(mark ?? asset.price).toFixed(asset.precision)}` : ''}</Label><Label muted size={10}>{closed ? 'Closed' : 'Opened'} {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Label></Row>
+    <Row style={{ flexWrap: 'wrap' }}><Row style={{ flexShrink: 1 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={p.direction === 'buy' ? 'arrow-up' : 'arrow-down'} size={18} color={p.direction === 'buy' ? colors.up : colors.down} /></View><View style={{ flexShrink: 1 }}><Label bold>{p.symbol}</Label><Label muted size={10}>{p.direction === 'buy' ? 'BUY / LONG' : 'SELL / SHORT'} · {p.quantity} units · {p.pricingSource === 'moving-demo-v1' ? 'MOVING DEMO' : 'LEGACY FIXED'}</Label></View></Row><View><Label bold color={result === null ? colors.sub : result < 0 ? colors.down : result > 0 ? colors.up : colors.sub}>{result === null ? 'Price unavailable' : signedMoney(result)}</Label><Label muted size={10} style={{ textAlign: 'right' }}>{result === null ? '—' : closed ? result > 0 ? 'WIN · NET P&L' : result < 0 ? 'LOSS · NET P&L' : 'BREAKEVEN' : 'UNREALIZED · BEFORE FEES'}</Label></View></Row>
+    <Row style={{ flexWrap: 'wrap' }}><Label muted size={11}>Entry {p.entry.toFixed(asset?.precision ?? 2)}{!closed && asset && result !== null ? ` · Mark ${(mark ?? asset.price).toFixed(asset.precision)}` : ''}</Label><Label muted size={10}>{closed ? 'Closed' : 'Opened'} {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Label></Row>
+    {closed && <Label muted size={11}>Planned manual stop {p.stopLoss ?? '—'} · Target {p.takeProfit ?? '—'}{p.exit === undefined ? ' · Exit not recorded' : ''}</Label>}
     {closed && p.exit !== undefined && <Label muted size={11}>Exit {p.exit.toFixed(asset?.precision ?? 2)}{p.exitFee !== undefined ? ` · Fees ${money(p.fee + p.exitFee)}` : ''}</Label>}
-    {!closed && <><Label muted size={10}>Reserved {money(asset ? usdNotional({ ...asset, price: p.entry }, p.quantity) : p.entry * p.quantity)} · SL {p.stopLoss ?? '—'} · TP {p.takeProfit ?? '—'}</Label><AppButton label="Close position" variant="secondary" compact onPress={onClose} /></>}
+    {closed && <AppButton label="Explain my trade" variant="secondary" compact onPress={onReview} />}
+    {!closed && <><Label muted size={10}>Reserved {money(asset ? usdNotional({ ...asset, price: p.entry }, p.quantity) : p.entry * p.quantity)} · Manual stop {p.stopLoss ?? '—'} · Target {p.takeProfit ?? '—'}</Label>
+      {!!p.entryPlan?.plannedExit && <Label muted size={12}>Planned exit · {p.entryPlan.plannedExit}</Label>}
+      <Label muted size={12}>Targets are reminders. Choose Close position, check the exit price and fees, then confirm to finish.</Label>
+      <AppButton label="Close position" disabled={result === null} variant="secondary" compact onPress={onClose} /></>}
   </View>;
 }

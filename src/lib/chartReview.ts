@@ -10,11 +10,14 @@ export type FileReview = {
   observations: string[]; levels: ReviewLevel[]; scenarios: string[]; limitations: string[];
 };
 export const maxReviewTextBytes = 1024 * 1024;
+export const replayPriceSupported = (price: number) => Number.isFinite(price) && price >= 1e-10 && price <= 1e12;
 
-function timestamp(value: unknown): number {
+function timestamp(value: unknown, replay: boolean): number {
   if (typeof value === 'number' || typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value)) {
     const number = Number(value);
-    return number < 1e12 ? number * 1000 : number;
+    // Historical replay files can have 11–12 digit Unix milliseconds before
+    // September 2001. Unix seconds have at most 10 digits through 2286.
+    return number < (replay ? 1e10 : 1e12) ? number * 1000 : number;
   }
   if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT.*(?:Z|[+-]\d\d:\d\d)$/i.test(value)) return NaN;
   const date = value.slice(0, 10);
@@ -23,10 +26,13 @@ function timestamp(value: unknown): number {
   return Date.parse(value);
 }
 
-/** A strict OHLC import: no invented bars, timezone guesses, or silent bad rows. */
-export function parseReviewCandles(text: string, now = Date.now()): Candle[] {
-  if (!text.trim() || new TextEncoder().encode(text).length > maxReviewTextBytes) throw new Error('Choose an OHLC CSV or JSON file under 1 MB.');
+/** The existing file study can sort rows. Replay must preserve the sequence
+ * in the original file and must never silently fill a missing period. */
+export function parseReviewCandles(text: string, now = Date.now(), replay?: { timezone: string; timeframe: MarketTimeframe }): Candle[] {
+  if (!text.trim() || text.length > maxReviewTextBytes || new TextEncoder().encode(text).length > maxReviewTextBytes) throw new Error('Choose an OHLC CSV or JSON file under 1 MB.');
+  if (replay && (!marketTimeframes.includes(replay.timeframe) || !validTimeZone(replay.timezone))) throw new Error('Declare a timeframe and UTC or a fixed offset such as +03:00.');
   let rows: unknown[];
+  let csvRow: ((line: string, row: number) => unknown) | undefined;
   if (/^[\s\uFEFF]*[\[{]/.test(text)) {
     let value: unknown;
     try { value = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('The JSON file is not valid.'); }
@@ -37,25 +43,57 @@ export function parseReviewCandles(text: string, now = Date.now()): Candle[] {
     const timeKey = ['time', 'timestamp', 'datetime', 'date'].find(key => header.includes(key));
     if (!timeKey || !['open', 'high', 'low', 'close'].every(key => header.includes(key)) || new Set(header).size !== header.length)
       throw new Error('CSV needs time,open,high,low,close columns. Use UTC ISO timestamps or Unix seconds.');
-    rows = lines.filter(line => line.trim()).map(line => {
-      const values = line.split(',').map(value => value.trim().replace(/^"|"$/g, ''));
-      if (values.length !== header.length) throw new Error('A CSV row has a different number of columns.');
+    rows = lines.filter(line => line.trim());
+    csvRow = (line, index) => {
+      const values = line.split(',').map(value => {
+        const cell = value.trim();
+        if (replay && cell.includes('"') && !/^"[^"]*"$/.test(cell)) throw new Error(`Invalid CSV quoting at row ${index}.`);
+        return cell.replace(/^"|"$/g, '');
+      });
+      if (values.length !== header.length) throw new Error(`CSV row ${index} has a different number of columns.`);
       const row = Object.fromEntries(header.map((key, i) => [key, values[i]]));
       return { ...row, time: row[timeKey] };
-    });
+    };
   }
-  if (rows.length < 60 || rows.length > 5000) throw new Error('Import between 60 and 5,000 candles.');
-  const candles = rows.map((value, index) => {
+  if (rows.length > 5000) throw new Error('Import at most 5,000 candles.');
+  let previous = 0;
+  const candles = rows.map((item, index) => {
+    const value = csvRow ? csvRow(item as string, index + 1) : item;
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid candle at row ${index + 1}.`);
     const row = value as Record<string, unknown>;
-    const numeric = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
-    const candle = { time: timestamp(row.time ?? row.timestamp ?? row.datetime ?? row.date), open: numeric(row.open), high: numeric(row.high), low: numeric(row.low), close: numeric(row.close) };
-    if (!Number.isFinite(candle.time) || candle.time <= 0 || candle.time > now || ![candle.open, candle.high, candle.low, candle.close].every(n => Number.isFinite(n) && n > 0)
+    const numeric = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && value.trim() && (!replay || /^(?:\d+\.?\d*|\.\d+)(?:[Ee][+-]?\d+)?$/.test(value.trim())) ? Number(value) : NaN;
+    const rawTime = row.time ?? row.timestamp ?? row.datetime ?? row.date;
+    const candle = { time: timestamp(rawTime, !!replay), open: numeric(row.open), high: numeric(row.high), low: numeric(row.low), close: numeric(row.close) };
+    if (!Number.isSafeInteger(candle.time) || candle.time <= 0 || candle.time > now || ![candle.open, candle.high, candle.low, candle.close].every(n => Number.isFinite(n) && n > 0)
       || candle.high < Math.max(candle.open, candle.close) || candle.low > Math.min(candle.open, candle.close)) throw new Error(`Invalid OHLC or timestamp at row ${index + 1}.`);
+    if (replay) {
+      // Check the execution range here so a later malformed row cannot mask
+      // the first unsupported price. General file study keeps its wider range.
+      if (![candle.open, candle.high, candle.low, candle.close].every(replayPriceSupported))
+        throw new Error(`Unsupported price at row ${index + 1}. Use prices between 0.0000000001 and 1 trillion.`);
+      const zone = typeof rawTime === 'string' && /T/i.test(rawTime)
+        ? /T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)$/i.exec(rawTime)?.[1].toUpperCase() : 'Z';
+      if ((zone === 'Z' || zone === '+00:00' ? 'UTC' : zone) !== replay.timezone) throw new Error(`Timestamp must match ${replay.timezone} at row ${index + 1}.`);
+      const interval = timeframeMilliseconds[replay.timeframe];
+      const delta = candle.time - previous;
+      if (index && delta !== interval) {
+        const reason = delta === 0 ? 'Duplicate timestamp' : delta < 0 ? 'Out-of-order timestamp' : delta > interval ? 'Time gap' : 'Overlapping candles';
+        throw new Error(`${reason} at row ${index + 1}. Expected one ${replay.timeframe} interval.`);
+      }
+      if (candle.time + interval > now) throw new Error(`Incomplete candle at row ${index + 1}.`);
+      previous = candle.time;
+    }
     return candle;
-  }).sort((a, b) => a.time - b.time);
+  });
+  if (rows.length < 60) throw new Error('Import between 60 and 5,000 candles.');
+  if (replay) return candles;
+  candles.sort((a, b) => a.time - b.time);
   if (candles.some((candle, i) => i > 0 && candle.time === candles[i - 1].time)) throw new Error('Duplicate candle timestamps were found.');
   return candles;
+}
+
+export function validTimeZone(value: string) {
+  return value === 'UTC' || (/^[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00)$/.test(value) && value.slice(1) !== '00:00');
 }
 
 export function validateReviewInput(value: unknown): ReviewInput {

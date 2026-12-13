@@ -49,7 +49,10 @@ test('photo and empty prompts require a manual attachment and never claim a char
   assert.throws(() => handoff.buildChartCoachHandoff({ input: { ...input, timeframe: 'invalid' } }));
 });
 
-function screen({ signedIn = false, coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
+const freeProvider = { available: true, provider: 'openai', requiresSubscription: false, monthlyLimit: 10, message: 'Connected' };
+const premiumProvider = { ...freeProvider, provider: 'gemini', requiresSubscription: true };
+
+function screen({ signedIn = false, plan = 'free', coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
   const slots = [], effects = [], calls = [];
   let cursor = 0, tree;
   const react = {
@@ -81,7 +84,9 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
     },
     '../lib/chartCoachHandoff': handoff,
     '../lib/chartReview': review,
-    '../lib/chartUploads': { pickChartUpload: async () => ({ name: 'private-photo.png', base64: 'PRIVATE_IMAGE_BYTES', uri: 'data:image/png;base64,PRIVATE_IMAGE_BYTES', size: 100, mimeType: 'image/png' }) },
+    '../lib/chartUploads': { pickChartUpload: async ({ allowImages }) => allowImages
+      ? { name: 'private-photo.png', base64: 'PRIVATE_IMAGE_BYTES', uri: 'data:image/png;base64,PRIVATE_IMAGE_BYTES', size: 100, mimeType: 'image/png' }
+      : { name: 'local.csv', text: JSON.stringify(bars), size: 200 } },
     '../lib/demoMarket': { demoMarket: { getSeries: (symbol, timeframe) => {
       const span = types.timeframeMilliseconds[timeframe];
       // The snapshot predates a boundary that the device clock has passed.
@@ -91,7 +96,7 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
     } } },
     '../lib/market': { assets: [{ symbol: 'EUR/USD' }] },
     '../lib/marketTypes': types,
-    '../lib/session': { useSession: () => ({ plan: 'free', session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
+    '../lib/session': { useSession: () => ({ plan, session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
     '../lib/theme': { ThemeSurface: 'ThemeSurface' },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
   };
@@ -110,6 +115,13 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
   };
   render();
   return { calls,
+    async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
+    hasButton: label => !!visit(tree, node => node.type === 'AppButton' && node.props.label === label),
+    buttonDisabled: label => visit(tree, node => node.type === 'AppButton' && node.props.label === label)?.props.disabled,
+    changeNotes(value) {
+      const input = visit(tree, node => node.type === 'AppInput' && node.props.label === 'Fundamental notes (optional)');
+      input.props.onChangeText(value); render();
+    },
     async press(label) {
       const button = visit(tree, node => node.type === 'AppButton' && node.props.label === label);
       assert.ok(button, `Missing button ${label}`); assert.ok(!button.props.disabled);
@@ -130,7 +142,8 @@ function screen({ signedIn = false, coachStatus = { available: false, provider: 
 }
 
 test('free users share text only and open the official ChatGPT root through separate explicit actions', async () => {
-  const app = screen();
+  const app = screen({ signedIn: true, coachStatus: freeProvider });
+  await app.flush();
   assert.equal(app.calls.length, 0, 'nothing is shared or opened on mount');
   await app.press('Choose chart photo or candle file');
   await app.press('Prepare ChatGPT prompt');
@@ -147,12 +160,45 @@ test('free users share text only and open the official ChatGPT root through sepa
 });
 
 test('a configured owner-funded OpenAI review is accessible to verified free accounts only after consent', async () => {
-  const app = screen({ signedIn: true, coachStatus: { available: true, provider: 'openai', requiresSubscription: false, monthlyLimit: 10, message: 'Connected' } });
+  const app = screen({ signedIn: true, coachStatus: freeProvider });
+  await app.flush();
   await app.press('Choose chart photo or candle file');
   assert.equal(app.calls.length, 0);
   app.consent();
   await app.press('Request connected photo review');
   assert.deepEqual(app.calls, [{ connectedReview: { account: 'verified-free-account', provider: 'openai' } }]);
+});
+
+test('demo, disabled and ineligible accounts keep local studies and text-only sharing without a photo picker', async () => {
+  for (const options of [{}, { signedIn: true }, { coachStatus: freeProvider }, { signedIn: true, coachStatus: premiumProvider }]) {
+    const app = screen(options);
+    await app.flush();
+    assert.equal(app.hasButton('Choose chart photo or candle file'), false);
+    assert.equal(app.hasButton('Request connected photo review'), false);
+    await app.press('Prepare ChatGPT prompt');
+    assert.match(app.prompt().props.children[0], /attach a chart image or OHLC file separately/);
+    await app.press('Share text prompt');
+    assert.deepEqual(Object.keys(app.calls[0].share).sort(), ['message', 'title']);
+    await app.press('Choose candle file');
+    await app.press('Analyze candle file · free');
+    assert.ok(app.chart());
+    assert.equal(app.calls.length, 1);
+  }
+});
+
+test('eligible members retain connected photo review and changing notes invalidates consent', async () => {
+  for (const plan of ['pro', 'elite']) {
+    const app = screen({ signedIn: true, plan, coachStatus: premiumProvider });
+    await app.flush();
+    await app.press('Choose chart photo or candle file');
+    app.consent();
+    app.changeNotes('Changed notes');
+    assert.equal(app.buttonDisabled('Request connected photo review'), true);
+    assert.equal(app.calls.length, 0);
+    app.consent();
+    await app.press('Request connected photo review');
+    assert.equal(app.calls[0].connectedReview.provider, 'gemini');
+  }
 });
 
 test('a simulated study follows timeframe selection and never promotes the paused forming bar', async () => {

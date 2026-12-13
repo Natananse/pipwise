@@ -67,3 +67,14 @@ test('new simulated chart cases cover all six intervals and cannot regrade earli
   // If the generated series changes, version the saved answer IDs too.
   assert.deepEqual(rounds.map(item => item.result), ['down', 'up', 'up', 'up', 'down', 'up', 'down', 'up', 'down', 'down']);
 });
+
+test('new practice sets vary the hidden window without changing saved rounds or scoring a tie as down', () => {
+  for (let i = 0; i < practiceRoundCount; i++) {
+    const again = chartPracticeRound(i, 1);
+    assert.notEqual(again.id, chartPracticeRound(i).id);
+    assert.notEqual(again.visible[0].time, chartPracticeRound(i).visible[0].time);
+    assert.equal(JSON.stringify(again), JSON.stringify(chartPracticeRound(i, 1)));
+  }
+  const flat = load('src/lib/chartPractice.ts', { './market': { ...market, generateCandles: () => Array(110).fill({close:1}) } });
+  assert.equal(flat.chartPracticeRound(0).result, 'flat');
+});

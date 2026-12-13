@@ -22,6 +22,9 @@ export const googleAuthEnabled = authConfigured && process.env.EXPO_PUBLIC_GOOGL
 export const appleAuthEnabled = authConfigured && process.env.EXPO_PUBLIC_APPLE_AUTH_ENABLED === '1';
 let clientPromise: Promise<VanillaBetterAuthClient> | null = null;
 let clientGeneration = 0;
+// A verified sign-in can replace a session without replacing the SDK client.
+// An older restore must never publish itself after that change.
+let sessionRevision = 0;
 let accountDeletionCleanup = false;
 let currentAuthAccountId: string | undefined;
 let cookie: NeonSessionCookie | null = null;
@@ -47,6 +50,7 @@ async function discardCancelledOAuthCookie() {
 
 function notify(session: AuthSession | null) {
   if (accountDeletionCleanup) return;
+  sessionRevision++;
   currentAuthAccountId = session?.user.id;
   listeners.forEach(listener => listener(session));
 }
@@ -65,8 +69,8 @@ export class AccountAccessError extends Error {
   }
 }
 
-function assertAuthGeneration(generation: number) {
-  if (generation !== clientGeneration || accountDeletionCleanup)
+function assertAuthGeneration(generation: number, revision = sessionRevision) {
+  if (generation !== clientGeneration || revision !== sessionRevision || accountDeletionCleanup)
     throw new AccountAccessError({ code: 'AUTH_SESSION_CHANGED', message: 'Your account changed. Please try again.' });
 }
 
@@ -158,6 +162,10 @@ async function getClient(): Promise<VanillaBetterAuthClient> {
                 // Check inside the queue: cancellation may happen while an
                 // earlier secure-storage operation is still running.
                 if (verifier && (!attempt || nativeOAuth?.attemptId() !== attempt)) return;
+                // Ignore renewal/expiry for a credential already replaced by a
+                // newer login. Compare inside the serialized native write.
+                if (!verifier && responseURL && /\/(get-session|token|sign-out)$/.test(new URL(responseURL).pathname)
+                  && context.request?.headers && (context.request.headers.get('Cookie') ?? '') !== neonCookieHeader(cookie)) return;
                 const previous = cookie;
                 await persistCookie(updateNeonSessionCookie(cookie, setCookies));
                 if (verifier) stagedOAuthCookie = { attempt: attempt!, previous, installed: cookie };
@@ -181,30 +189,31 @@ async function getClient(): Promise<VanillaBetterAuthClient> {
 
 function verifiedSession(data: { session?: unknown; user?: { id: string; email: string; name: string; emailVerified: boolean } } | null): AuthSession | null {
   const user = data?.user;
-  if (!data?.session || user?.emailVerified !== true || typeof user.id !== 'string' || !user.id.trim()) return null;
+  if (!data?.session || user?.emailVerified !== true || typeof user.id !== 'string' || !user.id.trim() || user.id.length > 256) return null;
   return { user: { id: user.id, email: user.email, name: user.name } };
 }
 
 export async function getAuthSession(options?: { timeout?: number; restoring?: boolean; expectedEmail?: string }): Promise<AuthSession | null> {
   if (!authConfigured) return null;
   const generation = clientGeneration;
+  const revision = sessionRevision;
   const client = await getClient();
-  assertAuthGeneration(generation);
+  assertAuthGeneration(generation, revision);
   const requestedCookie = cookie;
   // Native credentials come exclusively from secure storage. An anonymous
   // launch needs no network round trip. Browsers use their own HttpOnly cookie.
   if (options?.restoring && Platform.OS !== 'web' && !neonCookieHeader(requestedCookie)) return null;
   const result = await client.getSession({ fetchOptions: { headers: { 'X-Force-Fetch': 'true' }, ...(options?.timeout ? { timeout: options.timeout } : {}) } });
-  assertAuthGeneration(generation);
+  assertAuthGeneration(generation, revision);
   check(result.error);
   const session = verifiedSession(result.data);
   if (session && options?.expectedEmail && session.user.email?.trim().toLowerCase() !== options.expectedEmail.trim().toLowerCase())
     throw new AccountAccessError({ code: 'AUTH_SESSION_CHANGED', message: 'Your sign-in did not match the requested account. Please try again.' });
   if (!session && Platform.OS !== 'web') await queueCookieWrite(async () => {
-    assertAuthGeneration(generation);
+    assertAuthGeneration(generation, revision);
     if (cookie && cookie === requestedCookie) await persistCookie(null);
   });
-  assertAuthGeneration(generation);
+  assertAuthGeneration(generation, revision);
   currentAuthAccountId = session?.user.id;
   return session;
 }
@@ -212,8 +221,9 @@ export async function getAuthSession(options?: { timeout?: number; restoring?: b
 /** Publish externally completed sign-in to providers that are already mounted. */
 export async function refreshAuthSession(options?: { timeout?: number }): Promise<AuthSession | null> {
   const generation = clientGeneration;
+  const revision = sessionRevision;
   const session = await getAuthSession(options);
-  assertAuthGeneration(generation);
+  assertAuthGeneration(generation, revision);
   notify(session);
   return session;
 }
@@ -364,8 +374,9 @@ export async function updateDisplayName(displayName: string): Promise<AuthSessio
 export async function signOut() {
   if (!authConfigured) return;
   const generation = clientGeneration;
+  const revision = sessionRevision;
   check((await (await getClient()).signOut({ fetchOptions: { timeout: 10000 } })).error);
-  assertAuthGeneration(generation);
+  assertAuthGeneration(generation, revision);
   // Responses started before sign-out must not restore the old cookie or user.
   const signedOutGeneration = ++clientGeneration;
   clientPromise = null;

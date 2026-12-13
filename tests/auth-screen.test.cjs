@@ -24,6 +24,8 @@ const native = {
   useWindowDimensions: () => ({ width: 390, height: 844 }),
   ...Object.fromEntries(['ActivityIndicator', 'KeyboardAvoidingView', 'Pressable', 'ScrollView', 'TextInput', 'View'].map(name => [name, name])),
 };
+const market = load('src/lib/market.ts');
+const simulator = load('src/lib/simulator.ts', { './market': market });
 const profile = load('src/lib/accountProfile.ts', {});
 const registration = load('src/lib/registrationDetails.ts', {});
 const { AccountAccessError, AccountVerificationError } = load('src/lib/neonAuth.ts', {
@@ -35,7 +37,7 @@ const { AccountAccessError, AccountVerificationError } = load('src/lib/neonAuth.
   './accountProfile': profile,
 });
 
-function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, deliveryFailure = false, loginOffline = false } = {}) {
+function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, deliveryFailure = false, loginOffline = false, wallet = simulator.initialWallet, storageScope = 'demo' } = {}) {
   const slots = [];
   let index = 0;
   let tree;
@@ -64,8 +66,9 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
     '../components/AppLogo': { AppLogo: 'AppLogo' },
     '../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../components/design': { Icon: 'Icon', Label: 'Label' },
-    '../lib/session': { useSession: () => ({ authConfigured: true, startDemo: async () => {} }) },
-    '../lib/workspace': { useWorkspace: () => ({ language: 'en', t: value => value }) },
+    '../lib/session': { useSession: () => ({ authConfigured: true, startDemo: async () => { calls.push({ action: 'demo' }); } }) },
+    '../lib/market': market, '../lib/simulator': simulator,
+    '../lib/workspace': { useWorkspace: () => ({ wallet, storageScope, loaded: true, language: 'en', t: value => value }) },
     '../lib/languages': { languages: [{ code: 'en' }] },
     '../lib/theme': { fonts: { extraBold: 'test-font' }, ThemeSurface: 'ThemeSurface' },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
@@ -269,4 +272,18 @@ test('configured Google sign-in is available on mobile and Apple is available on
   const disabled = screen();
   assert.equal(disabled.find('Continue with Google', 'button'), undefined);
   assert.equal(disabled.find('Continue with Apple', 'button'), undefined);
+});
+
+test('demo entry above the sign-in form shows actual funds and never exposes an authenticated wallet', async () => {
+  const fixture = screen();
+  const label = 'Practice with $10,000 virtual funds';
+  assert.ok(fixture.text().indexOf(label) < fixture.text().indexOf('Email address'));
+  await fixture.press(label);
+  assert.deepEqual(fixture.calls, [{ action: 'demo' }]);
+  const wallet = simulator.openOrder({ ...simulator.initialWallet, cash: 5000 }, { ...market.assets[0], price: 1.1 }, 'buy', 1000);
+  const returning = screen({ wallet });
+  assert.match(returning.text(), /Resume practice · \$4,999\.78 virtual balance/);
+  assert.match(returning.text(), /\$3,899\.78/);
+  assert.match(returning.text(), /No withdrawals/);
+  assert.doesNotMatch(screen({ wallet, storageScope: 'user-a' }).text(), /Resume practice|4,999\.78/);
 });

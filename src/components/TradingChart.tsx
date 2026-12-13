@@ -16,7 +16,7 @@ import { SegmentedControl } from './SegmentedControl';
 type ExternalChartData = {
   candles: Candle[]; timeframe: string; loading: boolean; error: string;
   onTimeframeChange?: (timeframe: string) => void; onRetry: () => void; sample: boolean;
-  moving?: boolean;
+  moving?: boolean; forming?: boolean; initialMode?: 'Line' | 'Candles';
 };
 type ChartLevel = { label: string; price: number; color: string };
 
@@ -54,7 +54,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   const [demoCandles, setCandles] = useState<Candle[]>([]);
   const [demoFrame, setDemoFrame] = useState('1h');
   const [demoIdentity, setDemoIdentity] = useState('');
-  const [mode, setMode] = useState(referenceUI && !external?.moving ? 'Line' : 'Candles');
+  const [mode, setMode] = useState(external?.initialMode ?? (referenceUI && !external?.moving ? 'Line' : 'Candles'));
   const [demoError, setError] = useState('');
   const [demoLoading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
@@ -103,7 +103,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   const h = fill ? Math.max(80, (availableHeight || fixedHeight + toolbarSpace) - toolbarSpace) : fixedHeight;
   const axisWidth = Math.max(tradePresentation ? 80 : 72, asset.price.toFixed(asset.precision).length * 7 + 16);
   const plotW = Math.max(80, width - axisWidth);
-  const controller = useChartController({ candles, identity: chartIdentity, initialCount: referenceUI ? 80 : 36 });
+  const controller = useChartController({ candles, forming: external ? external.forming ?? !!external.moving : true, identity: chartIdentity, initialCount: referenceUI ? 80 : 36 });
   const focused = useIsFocused();
   const reducedMotion = useReducedMotion();
   const { gesture, cancelInteractions } = useChartGestures({
@@ -137,7 +137,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
     </Row></View>}
     {!tradePresentation && readout}
     <View onLayout={event => setWidth(event.nativeEvent.layout.width)} style={{ height: h }}
-      accessibilityLabel={`${asset.symbol} ${external?.moving ? 'moving simulated' : sample ? 'sample' : 'historical'} ${mode.toLowerCase()} chart. Pinch to zoom, drag sideways to pan, double tap to zoom, and hold to inspect. Chart tools include zoom, pan and reset buttons.`}>
+      accessibilityLabel={`${asset.symbol} ${external?.moving ? 'moving simulated' : sample ? 'simulated sample' : 'supplied'} ${mode.toLowerCase()} chart. Pinch to zoom, drag sideways to pan, double tap to zoom, and hold to inspect. Chart tools include zoom, pan and reset buttons.`}>
       {loading ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="skeleton" tone={tone} title="Loading chart" /></View>
         : error ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="error" tone={tone} title="Chart unavailable" detail={error} onRetry={reload} /></View>
           : !candles.length ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="empty" tone={tone} title="No chart data" detail={sample ? 'There are no sample candles for this asset and timeframe.' : 'Candles will appear when the market feed is connected.'} /></View>
@@ -148,7 +148,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
     </View>
     {referenceUI && <>
       <Sheet visible={framesOpen} title="Chart timeframe" onClose={() => setFramesOpen(false)}>{marketTimeframes.map(value => <AppButton key={value} label={value} variant={frame === value ? 'primary' : 'secondary'} onPress={() => { if (value !== frame) setFrame(value); setFramesOpen(false); }} />)}</Sheet>
-      <Sheet visible={controlsOpen} title="Chart tools" onClose={() => setControlsOpen(false)}><AppButton label={average ? 'Hide 7-period moving average' : 'Show 7-period moving average'} variant="secondary" onPress={() => act(() => setAverage(value => !value))} />{!tradePresentation && <Label muted size={12}>The moving average smooths historical {sample ? 'sample ' : ''}closing prices. It is not a forecast.</Label>}{keyLevels.length > 0 && <><Label bold>Reference levels · {frame}</Label>{keyLevels.map(level => <Row key={level.label}><Label size={12}>{level.label}</Label><Label bold size={12}>{level.price.toFixed(asset.precision)}</Label></Row>)}{!tradePresentation && <Label muted size={11}>Support and resistance use the previous 20 completed bars. The pivot uses the previous bar. Levels exclude the forming candle and are practice references.</Label>}</>}<ChartTools mode={mode} onModeChange={() => act(() => setMode(mode === 'Candles' ? 'Line' : 'Candles'))} tools={tools} width={width} />{!tradePresentation && <HistoricalCaption candles={candles} sample={sample} moving={external?.moving} />}</Sheet>
+      <Sheet visible={controlsOpen} title="Chart tools" onClose={() => setControlsOpen(false)}><AppButton label={average ? 'Hide 7-period moving average' : 'Show 7-period moving average'} variant="secondary" onPress={() => act(() => setAverage(value => !value))} />{!tradePresentation && <Label muted size={12}>The moving average smooths the last seven completed {sample ? 'simulated ' : ''}closing prices.</Label>}{keyLevels.length > 0 && <><Label bold>Reference levels · {frame}</Label>{keyLevels.map(level => <Row key={level.label}><Label size={12}>{level.label}</Label><Label bold size={12}>{level.price.toFixed(asset.precision)}</Label></Row>)}{!tradePresentation && <Label muted size={11}>Support and resistance use the previous 20 completed bars. The pivot uses the previous bar. Levels exclude the forming candle and are practice references.</Label>}</>}<ChartTools mode={mode} onModeChange={() => act(() => setMode(mode === 'Candles' ? 'Line' : 'Candles'))} tools={tools} width={width} />{!tradePresentation && <HistoricalCaption candles={candles} sample={sample} moving={external?.moving} />}</Sheet>
     </>}
     {!small && !referenceUI && <>
       <Row style={{ gap: 8 }}>
@@ -171,5 +171,5 @@ function ChartTools({ mode, onModeChange, tools, width }: { mode: string; onMode
 }
 function HistoricalCaption({ candles, sample = true, moving = false }: { candles?: Candle[]; sample?: boolean; moving?: boolean }) {
   const last = candles?.[candles.length - 1];
-  return <Row style={{ flexWrap: 'wrap' }}><Label muted size={9}>{moving ? 'Simulated history + forming bar · no live feed' : `Candle close · historical ${sample ? 'sample ' : ''}series`}</Label><Label muted size={9}>{last ? new Date(last.time).toISOString().slice(0, 10) : 'No candle date'} · UTC</Label></Row>;
+  return <Row style={{ flexWrap: 'wrap' }}><Label muted size={9}>{moving ? 'Simulated history + forming bar · no live feed' : sample ? 'Simulated sample candles' : 'Supplied candle series'}</Label><Label muted size={9}>{last ? new Date(last.time).toISOString().slice(0, 10) : 'No candle date'} · UTC</Label></Row>;
 }

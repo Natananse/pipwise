@@ -13,8 +13,10 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
   const imports = {
     react: { ...React, default: React },
     '@expo/vector-icons': { Ionicons: { font: iconFont } },
+    '@expo-google-fonts/noto-sans-ethiopic/500Medium': { NotoSansEthiopic_500Medium: 'ethiopic' },
     'expo-font': { useFonts(map) { for (const [key, value] of Object.entries(map)) registered.set(key, value); return [true, null]; } },
-    'expo-router': { Slot: () => React.createElement('span', { 'data-icon': true }, registered.has('ionicons') ? '\uf100' : ''), useRouter: () => ({}), useSegments: () => [top] },
+    '../lib/pendingPuzzle': {},
+    'expo-router': { useGlobalSearchParams: () => ({}), Slot: () => React.createElement('span', { 'data-icon': true }, registered.has('ionicons') ? '\uf100' : ''), useRouter: () => ({}), useSegments: () => [top] },
     'expo-splash-screen': { preventAutoHideAsync: async () => {}, hide() {} },
     'react-native': { View: passthrough, ScrollView: passthrough, StyleSheet: { absoluteFill: {} } },
     'react-native-safe-area-context': { SafeAreaProvider: passthrough, SafeAreaView: passthrough },
@@ -26,7 +28,10 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
     '../lib/session': { SessionProvider: passthrough, useSession: () => ({ ready: true, demo: true, onboarded: true, canContinueOffline: !!authError, initializationError: authError }) },
     '../lib/startup': { startupRedirect: () => null },
     '../lib/persistence': { resumePersistenceAfterAccountDeletion() {} },
+    '../lib/learnerStorage': {}, '../lib/startupTasks': {},
     '../lib/theme': { ThemeProvider: passthrough, ThemeSurface: passthrough },
+    '../lib/learnerRecords': { LearnerProvider: passthrough },
+    '../lib/virtualChallengeProvider': { VirtualChallengeProvider: passthrough },
     '../lib/workspace': { CURRENT_ONBOARDING_VERSION: 1, WorkspaceProvider: passthrough, useWorkspace: () => ({ loaded: true, language: 'en', preferences: {}, onboardingVersion: 1, initializationError: workspaceError }) },
     '../lib/demoMarketProvider': { DemoMarketProvider: passthrough, useDemoMarketStatus: () => ({ ready: !priceError, initializationError: priceError }) },
   };
@@ -43,7 +48,8 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
 test('root registers the icon font before the first font-dependent SSR markup', () => {
   const { html, registered, iconFont } = root();
   assert.equal(registered.get('ionicons'), iconFont.ionicons);
-  assert.equal(registered.size, 5, 'all four Manrope faces remain loaded with Ionicons');
+  assert.equal(registered.get('NotoSansEthiopic_500Medium'), 'ethiopic');
+  assert.equal(registered.size, 6, 'all four Manrope faces remain loaded with Ionicons');
   assert.ok(html.includes('\uf100'), 'a late icon CSS load must not change empty SSR text into a glyph during hydration');
 });
 

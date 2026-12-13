@@ -19,7 +19,7 @@ function secureStorageErrors() {
 }
 const { SecureStorageUnavailableError } = secureStorageErrors();
 
-function harness({ authRead = async () => null, saved = { demo: '1', disclaimer: '1', onboarded: '1' }, purchases = {}, env = {}, cleanup = async () => {}, wait = task => task } = {}) {
+function harness({ onWrite = async () => {}, authRead = async () => null, saved = { demo: '1', disclaimer: '1', onboarded: '1' }, purchases = {}, env = {}, cleanup = async () => {}, wait = task => task } = {}) {
   const slots = [];
   const storageWrites = [];
   const listeners = new Set();
@@ -63,7 +63,7 @@ function harness({ authRead = async () => null, saved = { demo: '1', disclaimer:
     react,
     '@react-native-async-storage/async-storage': {
       multiGet: async keys => keys.map(key => [key, saved[key] ?? null]),
-      setItem: async (...args) => { storageWrites.push(['set', ...args]); },
+      setItem: async (...args) => { storageWrites.push(['set', ...args]); await onWrite(...args); },
       removeItem: async (...args) => { storageWrites.push(['remove', ...args]); },
     },
     'react-native': { Platform: { OS: 'android' }, AppState: { addEventListener: (_, callback) => { appState = callback; return { remove() {} }; } } },
@@ -144,6 +144,43 @@ test('a restored account takes priority over a stale saved demo flag', async () 
   assert.equal(h.value().session.user.id, 'returning-user');
   assert.equal(h.value().demo, false);
   assert.equal(h.value().canContinueOffline, false);
+  h.unmount();
+});
+
+test('a saved demo can restart offline without opening private account routes or waiting for a manual retry', async () => {
+  const h = harness({ authRead: async () => { throw new Error('Network request failed'); } });
+  await h.flush();
+  assert.equal(h.value().ready, true);
+  assert.equal(h.value().initializationError, '');
+  assert.equal(h.value().demo, true);
+  assert.equal(h.value().session, null);
+  assert.equal(h.value().restoredAccountId, undefined);
+  h.unmount();
+});
+
+test('a transient store error preserves the current verified entitlement until a successful refresh or account change', async () => {
+  let active = { pro: {} };
+  const h = harness({
+    saved: { onboarded: '1' },
+    authRead: async () => ({ user: { id: 'paid' } }),
+    env: { EXPO_PUBLIC_RC_ANDROID_KEY: 'test-key' },
+    purchases: {
+      configure() {}, logIn: async () => {},
+      async getCustomerInfo() {
+        if (!active) throw new Error('Offline');
+        return { entitlements: { active } };
+      },
+    },
+  });
+  await h.flush(); await h.flush();
+  assert.equal(h.value().plan, 'pro');
+  assert.equal(h.value().restoredAccountId, 'paid');
+  active = null;
+  await h.value().refreshPlan(); await h.flush();
+  assert.equal(h.value().plan, 'pro');
+  active = {};
+  await h.value().refreshPlan(); await h.flush();
+  assert.equal(h.value().plan, 'free');
   h.unmount();
 });
 
@@ -341,4 +378,48 @@ test('store preparation requires a signed-in account and retries a previously fa
   assert.equal(h.value().plan, 'pro');
   assert.equal(attempts, 3);
   h.unmount();
+});
+
+test('choosing demo immediately fences an in-flight foreground restore while local storage is pending', async () => {
+  const disk = Promise.withResolvers(), request = Promise.withResolvers();
+  const h = harness({ saved: { onboarded: '1' }, onWrite: () => disk.promise });
+  await h.flush();
+  h.setAuthRead(() => request.promise);
+  h.foreground();
+  const entering = h.value().startDemo();
+  request.resolve({ user: { id: 'old-account' } });
+  await h.flush();
+  assert.equal(h.value().session, null);
+  disk.resolve();
+  await entering;
+  await h.flush();
+  assert.equal(h.value().demo, true);
+  assert.equal(h.value().plan, 'free');
+  h.unmount();
+});
+
+test('a failed demo write keeps auth refresh available and a newer explicit login still wins', async () => {
+  const disk = Promise.withResolvers();
+  const h = harness({ saved: { onboarded: '1' }, onWrite: () => disk.promise });
+  await h.flush();
+  const entering = h.value().startDemo();
+  disk.reject(new Error('disk full'));
+  await assert.rejects(entering, /disk full/);
+  h.setAuthRead(async () => ({ user: { id: 'restored' } }));
+  h.foreground();
+  await h.flush();
+  assert.equal(h.value().session.user.id, 'restored');
+  h.unmount();
+
+  const slow = Promise.withResolvers();
+  const b = harness({ saved: {}, onWrite: () => slow.promise });
+  await b.flush();
+  const wait = b.value().startDemo();
+  b.emitSession({ user: { id: 'verified-account' } });
+  slow.resolve();
+  await wait;
+  await b.flush();
+  assert.equal(b.value().session.user.id, 'verified-account');
+  assert.equal(b.value().demo, false);
+  b.unmount();
 });

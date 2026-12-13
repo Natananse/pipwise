@@ -86,20 +86,48 @@ test('reference levels use completed bars and cannot look ahead into the forming
   assert.notEqual(JSON.stringify(feed.getLevels('EUR/USD', '1m')), original);
 });
 
-test('long pauses add flat gaps rather than unseen price paths and keep bounded history', () => {
+test('pauses preserve all completed bars and advance just one observed simulation tick on restart', () => {
   const feed = create();
-  const before = feed.getQuote('EUR/USD').price;
-  const resumedAt = started + 12 * 86400000;
-  feed.tick(resumedAt);
-  const candles = feed.getSeries('EUR/USD', '1m').candles;
-  assert.equal(candles.length, 120);
-  for (const candle of candles.slice(0, -1)) assert.equal(candle.open, before);
-  for (const candle of candles.slice(0, -1)) assert.equal(candle.close, before);
-  assert.ok(Math.abs(feed.getQuote('EUR/USD').price / before - 1) < .002);
-  const revision = feed.getSnapshot().revision;
-  feed.tick(resumedAt - 1000);
-  feed.tick(NaN);
-  assert.equal(feed.getSnapshot().revision, revision);
+  const saved = feed.serialize();
+  for (const minutes of [1, 30, 120, 480, 12 * 24 * 60]) {
+    const resumedAt = started + minutes * 60000;
+    const restored = demo.createDemoMarket({ now: () => resumedAt });
+    assert.equal(restored.restore(saved), true);
+    restored.tick(resumedAt);
+    assert.equal(restored.getSnapshot().asOf, started + 1000);
+    for (const { symbol } of market.assets) {
+      for (const frame of types.marketTimeframes) {
+        const before = feed.getSeries(symbol, frame).candles;
+        const after = restored.getSeries(symbol, frame).candles;
+        assert.equal(after.length, 120);
+        assert.equal(JSON.stringify(after.slice(0, -1)), JSON.stringify(before.slice(0, -1)));
+      }
+    }
+    const revision = restored.getSnapshot().revision;
+    restored.tick(resumedAt); restored.tick(resumedAt - 1000); restored.tick(NaN);
+    assert.equal(restored.getSnapshot().revision, revision);
+    checkMarket(restored);
+  }
+});
+
+test('a clock rollback still loads the saved simulation and preserves naturally flat bars', () => {
+  const feed = create();
+  const earlier = demo.createDemoMarket({ now: () => started - 86400000 });
+  const snapshot = feed.serialize();
+  const flat = snapshot.states['EUR/USD'].series['1m'].candles.at(-2);
+  flat.open = flat.high = flat.low = flat.close;
+  assert.equal(earlier.restore(snapshot), true);
+  earlier.tick();
+  assert.deepEqual(earlier.getSeries('EUR/USD', '1m').candles.at(-2), flat);
+  assert.equal(earlier.getSnapshot().asOf, started + 1000);
+});
+
+test('December 12 default seed has the exact first minute open on the preceding five-minute bar', () => {
+  const feed = demo.createDemoMarket({ now: () => Date.parse('2026-12-12T09:00:00Z') });
+  const minutes = feed.getSeries('EUR/USD', '1m').candles;
+  const prior = feed.getSeries('EUR/USD', '5m').candles.at(-2);
+  assert.equal(prior.open, minutes.find(bar => bar.time === prior.time).open);
+  checkMarket(feed);
 });
 
 test('saved quotes, candles and random sequence restore together without resetting position marks', () => {

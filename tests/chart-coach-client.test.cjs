@@ -14,7 +14,12 @@ function harness({ platform = 'android', env = { EXPO_PUBLIC_NATIVE_AUTH_RETURN_
   let token = async () => 'signed-token';
   let reply = async () => ({ ok: true, json: async () => review });
   const listeners = new Set(), requests = [];
+  const codec = { exports: {} };
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/lib/tradeCoach.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { module: codec, exports: codec.exports });
   const imports = {
+    './tradeCoach': codec.exports,
     'react-native': { Platform: { OS: platform } },
     './startupTasks': { withStartupTimeout: value => value },
     './neonAuth': {
@@ -121,4 +126,44 @@ test('provider status explicitly distinguishes owner-funded OpenAI from subscrip
     h.setReply(async () => ({ ok: true, json: async () => ({ ...status, requiresSubscription: !requiresSubscription }) }));
     await assert.rejects(h.api.getCoachStatus(new AbortController().signal), /connection could not be checked/);
   }
+});
+
+const facts = { result: 'fees-reversed-gain', side: 'buy' };
+const service = { provider: 'gemini', available: true, supportsTradeReview: true, requiresSubscription: true, monthlyLimit: 10, message: 'Online' };
+const copy = { summary: 'Costs outweighed a positive move and left a net loss.', question: 'What would the result have been with no price movement?' };
+test('trade preview matches the exact body and unavailable, malformed or unapproved requests never connect', async () => {
+  const h = harness();
+  const send = (input, status, consent) => h.api.reviewTrade(input, status, consent, new AbortController().signal, member.user.id);
+  await assert.rejects(send(facts, service, false), /consent/);
+  await assert.rejects(send(facts, { ...service, available: false }, true), /unavailable/);
+  await assert.rejects(send(facts, { ...service, supportsTradeReview: undefined }, true), /unavailable/);
+  await assert.rejects(send({ ...facts, note: 'private' }, service, true), /unavailable/);
+  assert.equal(h.requests.length, 0);
+  h.setReply(async () => ({ ok: true, json: async () => ({ ...review, review: JSON.stringify(copy) }) }));
+  const preview = h.api.tradeReviewPayload(facts, service);
+  assert.deepEqual(JSON.parse(JSON.stringify(await send(facts, service, true))), copy);
+  assert.equal(h.requests[0].options.body, JSON.stringify(preview));
+  assert.deepEqual(JSON.parse(h.requests[0].options.body), { kind: 'trade', provider: 'gemini', consent: true, input: facts });
+});
+
+test('client rejects unsupported model replies even on HTTP success and cancels requests across account changes', async () => {
+  const h = harness();
+  const send = () => h.api.reviewTrade(facts, service, true, new AbortController().signal, member.user.id);
+  for (const invalid of [
+    { review: JSON.stringify({ ...copy, summary: 'The result stayed positive after costs.' }) },
+    { review: JSON.stringify({ ...copy, question: 'Sell now?' }) },
+    { review: JSON.stringify(copy), source: 'OpenAI' }, { review: '{"summary":"$500"}' },
+  ]) {
+    h.setReply(async () => ({ ok: true, json: async () => ({ ...review, ...invalid }) }));
+    await assert.rejects(send(), /verified/);
+  }
+  const held = Promise.withResolvers();
+  h.setToken(() => held.promise);
+  const pending = send();
+  await flush();
+  h.emit({ user: { id: 'another-member' } });
+  held.resolve('token');
+  await assert.rejects(pending, /account changed/);
+  assert.equal(h.requests.length, 4);
+  assert.equal(h.listeners.size, 0);
 });

@@ -233,3 +233,14 @@ test('all functions reachable from worklets retain the worklet directive', () =>
     assert.ok(ts.isExpressionStatement(directive) && ts.isStringLiteral(directive.expression) && directive.expression.text === 'worklet', statement.name.text);
   }
 });
+
+test('SMA7 uses completed closes only while the forming candle stays visible', () => {
+  const closes = [9, 5, 13, 4, 11, 6, 22, 2, 800];
+  const fixture = candles(closes.length, index => closes[index]);
+  const prepared = prepareChartData(fixture, true);
+  near(prepared.averages[6], 10);
+  near(prepared.averages[7], 9);
+  assert.equal(prepared.averages[8], null);
+  assert.equal(prepared.candles[8].close, 800);
+  near(prepareChartData(fixture).averages[8], 858 / 7);
+});

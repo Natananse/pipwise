@@ -7,6 +7,8 @@ import { RegistrationFields } from "../components/RegistrationFields";
 import { ScreenSystemBars } from "../components/ScreenSystemBars";
 import { AccountAccessError, AccountVerificationError, appleAuthEnabled, googleAuthEnabled, signIn, signUp as createAccount, verifyEmail, resendVerification, requestPasswordReset, signInWithGoogle, signInWithApple } from "../lib/neonAuth";
 import { useSession } from "../lib/session";
+import { money } from "../lib/market";
+import { initialWallet, summary } from "../lib/simulator";
 import { useWorkspace } from "../lib/workspace";
 import { Icon, Label } from "../components/design";
 import { languages } from "../lib/languages";
@@ -19,8 +21,11 @@ import { stageRegistrationDetails, syncPendingRegistrationDetails } from "../lib
 import { responsiveLayout } from "../lib/responsiveLayout";
 
 export default function Auth() {
-  const { startDemo, authConfigured } = useSession();
-  const { t, language } = useWorkspace();
+  const { startDemo } = useSession();
+  const { t, language, wallet, loaded, storageScope } = useWorkspace();
+  const demo = loaded && storageScope === 'demo' ? summary(wallet) : null;
+  const newWallet = demo && wallet.cash === initialWallet.cash && !wallet.positions.length && !wallet.history.length;
+  const demoTitle = newWallet ? 'Practice with $10,000 virtual funds' : 'Resume practice · ' + money(demo?.balance ?? null) + ' virtual balance';
   const { width, height } = useWindowDimensions();
   const compact = responsiveLayout({ width, height }).compactHeight;
   const rtl = languages.find(item => item.code === language)?.rtl ?? false;
@@ -169,6 +174,18 @@ export default function Auth() {
           <View style={[styles.heroMark, compact && { width: 46, height: 50, borderRadius: 16 }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden><Icon name={reset ? "key-outline" : signUp ? "sparkles-outline" : "person-outline"} size={27} color={lime} /><View style={styles.heroDot} /></View>
         </View>
 
+        {demo && !reset && !confirmationPending && <Pressable accessibilityRole="button" accessibilityLabel={demoTitle}
+          accessibilityHint={t("Continue in demo mode")} accessibilityState={{ disabled: busy, busy }} disabled={busy}
+          onPress={() => run(startDemo)} style={({ pressed }) => [styles.demo, { flexDirection: rowDirection, opacity: busy ? 0.55 : pressed ? 0.75 : 1 }]}>
+          <Icon name="wallet-outline" size={21} color={lime} />
+          <View style={{ flex: 1, gap: 5 }}>
+            <Label bold size={14} color={lime} style={textDirection}>{demoTitle}</Label>
+            {!newWallet && <Label size={12} color="#FFFFFF" style={textDirection}>Available cash {money(demo.available)} · Reserved {money(demo.reserved)}</Label>}
+            <Label size={11} color="#F4F3EF" style={textDirection}>{t("Continue in demo mode")} · No withdrawals</Label>
+          </View>
+          <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />
+        </Pressable>}
+
         <View style={styles.formCard}>
           {reset ? <Pressable accessibilityRole="button" accessibilityLabel={t("Back")} disabled={busy} onPress={() => { setReset(false); setMessage(""); }} style={({ pressed }) => [styles.back, { alignSelf: rtl ? "flex-end" : "flex-start", flexDirection: rowDirection, opacity: pressed ? 0.6 : 1 }]}><Icon name={rtl ? "arrow-forward" : "arrow-back"} size={17} color={ink} /><Label size={12} bold color={ink}>{t("Back")}</Label></Pressable> : <View accessibilityRole="tablist" style={[styles.tabs, { flexDirection: rowDirection }]}>
             {[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="tab" accessibilityLabel={t(mode ? "Create account" : "Sign in")} accessibilityState={{ selected: signUp === mode, disabled: busy }} disabled={busy} onPress={() => switchMode(mode)} style={({ pressed }) => [styles.tab, signUp === mode && styles.tabSelected, { opacity: pressed ? 0.7 : 1 }]}><Label bold size={12} color={signUp === mode ? "#F4F3EF" : muted} style={{ textAlign: "center" }}>{t(mode ? "Create account" : "Sign in")}</Label></Pressable>)}
@@ -267,11 +284,7 @@ export default function Auth() {
           <Pressable accessibilityRole="button" accessibilityLabel="Resend confirmation email" disabled={busy} onPress={resendConfirmation} style={[styles.google, { opacity: busy ? 0.5 : 1 }]}><Label bold size={12} color={ink}>Resend confirmation email</Label></Pressable>
         </View>}
 
-        <View style={styles.demoArea}>
-          {!authConfigured && <View style={[styles.demoNote, { flexDirection: rowDirection }]}><View style={styles.noteIcon}><Icon name="wallet-outline" size={19} color={lime} /></View><View style={{ flex: 1, gap: 2 }}><Label bold size={13} color={ink} style={textDirection}>$10,000 <Label size={11} color={muted}>{t("Virtual money")}</Label></Label><Label size={10} color={muted} style={textDirection}>{t("Your trading workspace")}</Label></View></View>}
-          <Pressable accessibilityRole="button" accessibilityLabel={t("Continue in demo mode")} accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={() => run(startDemo)} style={({ pressed }) => [styles.demo, { flexDirection: rowDirection, opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}><Label bold size={12} color={ink} style={{ flexShrink: 1, textAlign: "center" }}>{t("Continue in demo mode")}</Label><Icon name={rtl ? "arrow-back" : "arrow-forward"} size={16} color={ink} /></Pressable>
-          <View style={[styles.disclaimer, { flexDirection: rowDirection }]}><Icon name="shield-checkmark-outline" size={13} color={muted} /><Label size={9} color={muted} style={{ ...textDirection, flexShrink: 1 }}>{t("Educational app · No real-money trading.")}</Label></View>
-        </View>
+        <View style={[styles.disclaimer, { flexDirection: rowDirection }]}><Icon name="shield-checkmark-outline" size={14} color={muted} /><Label size={11} color={muted} style={{ ...textDirection, flexShrink: 1 }}>{t("Educational app · No real-money trading.")}</Label></View>
       </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -308,9 +321,6 @@ const styles = StyleSheet.create({
   primary: { minHeight: 55, borderRadius: 15, backgroundColor: lime, paddingHorizontal: 20, paddingVertical: 12, gap: 10, justifyContent: "space-between", alignItems: "center", marginTop: 2 },
   google: { minHeight: 51, borderRadius: 15, borderWidth: 1, borderColor: border, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 10, marginTop: -5 },
   apple: { backgroundColor: ink, borderColor: ink },
-  demoArea: { gap: 13 },
-  demoNote: { gap: 12, alignItems: "center", paddingHorizontal: 4 },
-  noteIcon: { width: 42, height: 42, borderRadius: 14, backgroundColor: ink, alignItems: "center", justifyContent: "center" },
-  demo: { minHeight: 50, borderRadius: 15, borderWidth: 1, borderColor: "#CED2C6", alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 10, gap: 10 },
+  demo: { minHeight: 66, borderRadius: 18, backgroundColor: ink, alignItems: 'center', padding: 16, gap: 12 },
   disclaimer: { alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 2 },
 });

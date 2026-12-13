@@ -1,5 +1,12 @@
 import { Asset, assets, usdNotional } from "./market";
 export type Direction = "buy" | "sell";
+export type EntryPlan = Readonly<{ reason: string; plannedExit: string; quantity: number; lossLimit?: number }>;
+export type Reflection = {
+  answer: 'yes' | 'changed' | 'none' | 'skip';
+  note: string;
+  emotion?: string;
+  reviewedAt: string;
+};
 export type Position = {
   id: string;
   symbol: string;
@@ -17,6 +24,8 @@ export type Position = {
   exit?: number;
   /** Recorded separately since older history only stored the net result. */
   exitFee?: number;
+  entryPlan?: EntryPlan;
+  journal?: Reflection;
 };
 export type Wallet = {
   cash: number;
@@ -41,8 +50,8 @@ function collateralUSD(p: Position) {
 }
 type Exposure = Pick<Position, 'symbol' | 'direction' | 'entry' | 'quantity' | 'pricingSource'>;
 export function pnl(p: Exposure, quote?: number) {
-  const mark = quote ?? (p.pricingSource === 'moving-demo-v1' ? p.entry : assets.find((a) => a.symbol === p.symbol)!.price);
-  if (!Number.isFinite(mark) || mark <= 0) throw new Error('A valid simulated quote is required.');
+  const mark = quote ?? (p.pricingSource === 'moving-demo-v1' ? undefined : assets.find((a) => a.symbol === p.symbol)!.price);
+  if (mark == null || !Number.isFinite(mark) || mark <= 0) return null;
   const quoteProfit = (mark - p.entry) * p.quantity * (p.direction === "buy" ? 1 : -1);
   // For USD/JPY the price movement is in yen. Convert it at the current yen-per-dollar mark.
   const gain = p.symbol.startsWith('USD/') ? quoteProfit / mark : quoteProfit;
@@ -53,7 +62,9 @@ export function pnl(p: Exposure, quote?: number) {
 export function exitBreakdown(p: Exposure & { fee: number }, exit: number) {
   const asset = assets.find(a => a.symbol === p.symbol);
   if (!asset) throw new Error('Unknown practice market.');
+  if (!Number.isFinite(exit) || exit <= 0) throw new Error('A valid simulated quote is required.');
   const gross = pnl(p, exit);
+  if (gross === null) throw new Error('Price unavailable');
   const exitFee = orderCost({ ...asset, price: exit }, p.quantity).fee;
   const net = gross - p.fee - exitFee;
   if (!Number.isFinite(net)) throw new Error('The simulated result is out of range.');
@@ -62,13 +73,18 @@ export function exitBreakdown(p: Exposure & { fee: number }, exit: number) {
 
 export function summary(w: Wallet, quotes?: Record<string, number>) {
   const reserved = w.positions.reduce((s, p) => s + collateralUSD(p), 0);
-  const unrealized = w.positions.reduce((s, p) => s + pnl(p, p.pricingSource === 'moving-demo-v1' ? quotes?.[p.symbol] : undefined), 0);
+  let unrealized: number | null = 0;
+  for (const p of w.positions) {
+    const gain = pnl(p, p.pricingSource === 'moving-demo-v1' ? quotes?.[p.symbol] : undefined);
+    if (gain === null) { unrealized = null; break; }
+    unrealized += gain;
+  }
   return {
     available: w.cash,
     balance: w.cash + reserved,
     reserved,
     unrealized,
-    equity: w.cash + reserved + unrealized,
+    equity: unrealized === null ? null : w.cash + reserved + unrealized,
     realized: w.history.reduce((s, p) => s + (p.pnl || 0), 0),
   };
 }
@@ -122,9 +138,14 @@ export function openOrder(
   quantity: number,
   stopLoss?: number,
   takeProfit?: number,
-  options?: { pricingSource: 'moving-demo-v1' },
+  options?: { pricingSource: 'moving-demo-v1'; entryPlan?: Omit<EntryPlan, 'quantity'> },
 ): Wallet {
   const { fee, required } = validateOrder(w, asset, direction, quantity, stopLoss, takeProfit);
+  const plan = options?.entryPlan;
+  if (plan && (typeof plan.reason !== 'string' || plan.reason.length > 280
+    || typeof plan.plannedExit !== 'string' || plan.plannedExit.length > 280
+    || (plan.lossLimit !== undefined && (!Number.isFinite(plan.lossLimit) || plan.lossLimit <= 0))))
+    throw new Error('Check your optional plan and enter a positive loss limit in dollars.');
   const p: Position = {
     id: Date.now().toString() + Math.random().toString(36).slice(2),
     symbol: asset.symbol,
@@ -136,6 +157,7 @@ export function openOrder(
     stopLoss,
     takeProfit,
     ...(options ? { pricingSource: options.pricingSource } : {}),
+    ...(plan ? { entryPlan: { reason: plan.reason.trim(), plannedExit: plan.plannedExit.trim(), lossLimit: plan.lossLimit, quantity } } : {}),
   };
   return { ...w, cash: Math.max(0, w.cash - required), positions: [p, ...w.positions] };
 }

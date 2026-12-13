@@ -151,3 +151,41 @@ test('malformed inputs cannot silently trade as sells, overflow the wallet, or s
   assert.equal(market.money(0.000001), '$0.000001');
   assert.equal(market.money(10000), '$10,000.00');
 });
+
+test('missing moving marks leave equity and open P&L unknown, including after restore', () => {
+  const opened = sim.openOrder(sim.initialWallet, eur, 'buy', 100, undefined, undefined, moving);
+  const p = opened.positions[0];
+  for (const mark of [undefined, null, 0, -1, Infinity, NaN]) {
+    const totals = sim.summary(JSON.parse(JSON.stringify(opened)), { [p.symbol]: mark });
+    assert.equal(sim.pnl(p, mark), null);
+    assert.equal(totals.unrealized, null);
+    assert.equal(totals.equity, null);
+    assert.equal(totals.available, opened.cash);
+    assert.equal(totals.realized, 0);
+    assert.throws(() => sim.closePosition(opened, p.id, mark));
+  }
+  assert.equal(sim.summary(opened, { [p.symbol]: p.entry }).unrealized, 0);
+});
+
+test('independent fee, FX conversion and account fixtures within one hundred-millionth of a dollar', () => {
+  for (const [asset, side, entry, exit, gross, fee, exitFee, net] of [
+    [eur, 'buy', 1.085, 1.086, 1, 0.217, 0.2172, 0.5658],
+    [eur, 'sell', 1.085, 1.086, -1, 0.217, 0.2172, -1.4342],
+    [yen, 'buy', 150, 151, 1000 / 151, 0.2, 0.2, 6.2225165563],
+    [yen, 'sell', 150, 149, 1000 / 149, 0.2, 0.2, 6.3114093960],
+  ]) {
+    const w = sim.openOrder(sim.initialWallet, { ...asset, price: entry }, side, 1000, undefined, undefined, moving);
+    closeTo(w.positions[0].fee, fee);
+    closeTo(sim.summary(w, { [asset.symbol]: exit }).unrealized, gross);
+    const result = sim.closePosition(w, w.positions[0].id, exit);
+    closeTo(result.history[0].exitFee, exitFee);
+    closeTo(result.history[0].pnl, net);
+    closeTo(result.cash, 10000 + net);
+  }
+  const risk = estimateOrderRisk({ ...eur, price: 1.086 }, 'buy', 100, 1.08, 10000);
+  closeTo(risk.amount, 0.64332);
+  closeTo(risk.percent, 0.0064332);
+  const { formatRisk } = load('src/lib/orderRisk.ts', { './simulator': sim });
+  assert.deepEqual([0, null, NaN, risk.percent, .01].map(formatRisk), ['0.00%', '—', '—', '<0.01%', '0.01%']);
+  assert.match(estimateOrderRisk(eur, 'buy', 1, 1, null).reason, /unavailable/);
+});

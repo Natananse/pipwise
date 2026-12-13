@@ -73,7 +73,7 @@ export default function Feedback() {
           setNotice('Report copied. Paste it into a message to the person who invited you.');
         } else setNotice('Your report is ready below. Select and copy it to send to the person who invited you.');
       } else {
-        const result = await Share.share({ title: 'PipWise beta review', message: text });
+        const result = await Share.share({ title: 'PipWise feedback', message: text });
         if (result.action !== Share.dismissedAction) setNotice('Report prepared for sharing. Delivery depends on the app you choose.');
       }
     } catch { setError('Sharing is unavailable here. Your report is ready below to select and copy.'); }

@@ -164,7 +164,8 @@ export const marketData: MarketDataService = {
   candles: async (asset, timeframe) => generateCandles(asset, timeframe),
 };
 /** A small fee or loss must not appear as a zero-dollar result. */
-export function money(value: number) {
+export function money(value: number | null) {
+  if (value === null || !Number.isFinite(value)) return '—';
   const amount = Math.abs(value);
   const sign = value < 0 ? '−' : '';
   if (amount > 0 && amount < 0.000001) return sign + '<$0.000001';

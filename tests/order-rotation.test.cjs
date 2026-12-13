@@ -34,9 +34,9 @@ function fixture() {
   let cursor = 0, tree, closed = 0, blurred = 0;
   let asset = { ...market.assets[0] };
   const quotes = {};
-  const workspace = { wallet: { cash: 10000, positions: [], history: [] }, trade(_asset, direction, quantity, sl, tp) {
+  const workspace = { wallet: { cash: 10000, positions: [], history: [] }, trade(_asset, direction, quantity, sl, tp, entryPlan) {
     orders.push({ direction, quantity, sl, tp });
-    workspace.wallet = simulator.openOrder(workspace.wallet, asset, direction, quantity, sl, tp, { pricingSource: 'moving-demo-v1' });
+    workspace.wallet = simulator.openOrder(workspace.wallet, asset, direction, quantity, sl, tp, { pricingSource: 'moving-demo-v1', entryPlan });
     return workspace.wallet.positions[0];
   } };
   const react = {
@@ -55,7 +55,7 @@ function fixture() {
     '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes, snapshot: { asOf: Date.UTC(2026, 10, 8) }, ready: true }) },
     '../lib/workspace': { useWorkspace: () => workspace },
     '../lib/theme': { useTheme: () => ({ colors: { sheetUp: '#18754D' } }) },
-    '../lib/orderRisk': risk, './RiskRing': { RiskRing: 'RiskRing' },
+    './CashExplainer': { CashExplainer: 'CashExplainer' }, '../lib/orderRisk': risk, './RiskRing': { RiskRing: 'RiskRing' },
     './design': Object.fromEntries(['AppButton', 'AppInput', 'Badge', 'ErrorState', 'GlassCard', 'Icon', 'Label', 'Row', 'Sheet'].map(name => [name, name])),
   });
   const props = { embedded: true, direction: 'buy', onClose: () => { closed++; }, onInputFocus: offset => focusOffsets.push(offset), onInputBlur: () => { blurred++; } };
@@ -69,6 +69,7 @@ function fixture() {
   const field = label => nodes(tree).find(node => node.type === 'AppInput' && node.props.label === label);
   return {
     render, orders, focusOffsets, workspace, field, quotes,
+    symbol(symbol) { asset = { ...asset, symbol }; render(); },
     side(direction) { props.direction = direction; render(); },
     get blurred() { return blurred; }, get closed() { return closed; },
     text: () => text(tree), all: () => nodes(tree),
@@ -215,4 +216,37 @@ test('malformed sizes never reach review and storage failures leave a retryable 
   h.press('Review order');
   await h.press('Confirm virtual order');
   assert.equal(h.orders.length, 1);
+});
+
+test('a new symbol invalidates approval even when the order component stays mounted', () => {
+  const h = fixture();
+  h.input('Quantity (units)', '100');
+  h.press('Review order');
+  assert.match(h.text(), /Review your order/);
+  h.symbol('GBP/USD');
+  assert.doesNotMatch(h.text(), /Review your order/);
+  h.press('Review order');
+  assert.equal(h.orders.length, 0);
+});
+
+test('optional entry plan stays separate from execution and is frozen at the reviewed order size', async () => {
+  const h = fixture();
+  h.input('Quantity (units)', '1000');
+  h.press('Add a plan (optional)');
+  h.input('Why this trade?', 'My test');
+  h.input('Planned exit', 'After three bars');
+  h.input('Planned loss limit (USD)', '0');
+  await h.press('Review order');
+  assert.doesNotMatch(h.text(), /Review your order/);
+  h.input('Planned loss limit (USD)', '4,25');
+  await h.press('Review order');
+  assert.match(h.text(), /After three bars/);
+  h.press('Edit order');
+  h.input('Quantity (units)', '500');
+  await h.press('Review order');
+  await h.press('Confirm virtual order');
+  assert.deepEqual(JSON.parse(JSON.stringify(h.workspace.wallet.positions[0].entryPlan)),
+    { reason: 'My test', plannedExit: 'After three bars', quantity: 500, lossLimit: 4.25 });
+  h.render();
+  assert.ok(h.all().some(n => n.type === 'CashExplainer'));
 });

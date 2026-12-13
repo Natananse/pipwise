@@ -17,6 +17,7 @@ function harness({ platform = 'android', env = { EXPO_PUBLIC_APP_API_URL: 'https
       multiRemove: async keys => { events.push(['removed', ...keys]); await removeBehavior.before?.(); if (storageFailure) throw new Error('Storage unavailable'); },
     },
     './accountDetails': { clearRegistrationAfterAccountDeletion: async () => events.push('registration cleared') },
+    './learnerStorage': { accountStorageKeys: async (_keys, accountId) => [accountId] },
     './neonAuth': {
       clearAuthAfterAccountDeletion: async () => events.push('auth cleared'),
       lockAuthForAccountDeletion: () => { assert.equal(locked, false); locked = true; return () => { locked = false; }; },

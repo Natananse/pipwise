@@ -34,7 +34,7 @@ function fixture(initialParams = {}, { appState = 'active', focused = true, prov
   const providerUnmounts = [];
   const feed = createDemoMarket({ now: () => Date.UTC(2026, 10, 5, 12), seed: 71 });
   let paused = false;
-  const workspace = { loaded: true, wallet: { cash: 10000, positions: [], history: [] }, favorites: ['EUR/USD', 'BTC/USD'], storageError: '', toggle: () => {} };
+  const workspace = { update: patch => Object.assign(workspace, patch), loaded: true, wallet: { cash: 10000, positions: [], history: [] }, favorites: ['EUR/USD', 'BTC/USD'], storageError: '', toggle: () => {} };
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
     useState(initial) {
@@ -97,6 +97,7 @@ function fixture(initialParams = {}, { appState = 'active', focused = true, prov
   const { default: Trade } = load('src/app/(tabs)/practice.tsx', {
     ...shared, '../../components/MarketBadge': { MarketBadge: 'MarketBadge' }, '../../components/LiveMarkets': { LiveMarkets },
     '../../components/OrderBottomSheet': { OrderBottomSheet: 'OrderBottomSheet' }, '../../components/TradingChart': { TradingChart: 'TradingChart' },
+    '../../lib/walkthrough': { suggestedMarket: (_,last) => last ?? 'EUR/USD', startingTask: () => 'guide' },
     '../../lib/uiPreferences': { useUiPreferences: () => ({ immersive: false }) },
     '../../lib/useTradingWindow': { useTradingWindow: () => ({ width: 390, height: 844, fontScale: 1, landscape: false, keyboardVisible: false, onInputFocus() {}, onInputBlur() {} }) },
     '../../lib/tradingLayout': load('src/lib/tradingLayout.ts'),

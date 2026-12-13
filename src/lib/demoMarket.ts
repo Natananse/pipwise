@@ -6,9 +6,9 @@ const source = 'PipWise simulated market';
 const historyLimit = 120;
 export type DemoQuote = { symbol: string; price: number; changePercent: number; asOf: number; source: typeof source };
 export type DemoLevel = { label: string; price: number; color: string };
-export type DemoSnapshot = { revision: number; asOf: number; quotes: Record<string, DemoQuote> };
+export type DemoSnapshot = { revision: number; asOf: number; originAt: number; quotes: Record<string, DemoQuote> };
 type MarketState = { random: number; steps: number; series: Record<MarketTimeframe, MarketCandleSeries> };
-type SavedMarket = { version: 1; asOf: number; quotes: Record<string, DemoQuote>; states: Record<string, MarketState> };
+type SavedMarket = { version: 1; asOf: number; originAt?: number; quotes: Record<string, DemoQuote>; states: Record<string, MarketState> };
 
 function validCandle(candle: Candle) {
   return [candle.time, candle.open, candle.high, candle.low, candle.close].every(Number.isFinite)
@@ -52,7 +52,8 @@ function synchronizeHistory(state: MarketState, precision: number) {
 export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () => number; seed?: number } = {}) {
   const started = Math.max(0, Math.floor(now()));
   let states: Record<string, MarketState> = {};
-  let snapshot: DemoSnapshot = { revision: 0, asOf: started, quotes: {} };
+  let previousEvent = started;
+  let snapshot: DemoSnapshot = { revision: 0, asOf: started, originAt: started, quotes: {} };
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of listeners) listener(); };
   for (const asset of assets) {
@@ -69,10 +70,16 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
     if (!quote) throw new Error('Unknown practice market.');
     return quote;
   }
-  function tick(at = now()) {
-    if (!Number.isFinite(at) || at <= snapshot.asOf) return;
-    const time = Math.floor(at);
-    if (!Number.isSafeInteger(time) || time <= snapshot.asOf) return;
+  // Timers supply exactly one second of simulation per observed price event.
+  // No wall-clock catch-up on resume, restart, timer delays or clock changes.
+  // Explicit event times support deterministic sub-minute boundary fixtures.
+  function tick(at = previousEvent + 1000) {
+    const event = Math.floor(at);
+    if (!Number.isSafeInteger(event) || event <= previousEvent) return;
+    const elapsed = event - previousEvent;
+    const time = snapshot.asOf + (elapsed >= timeframeMilliseconds['1m'] ? 1000 : elapsed);
+    if (time > 8640000000000000) return;
+    previousEvent = event;
     const quotes: Record<string, DemoQuote> = {};
     for (const asset of assets) {
       const state = states[asset.symbol];
@@ -100,19 +107,15 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
         let candles = [...prior.candles];
         let last = candles[candles.length - 1];
         if (anchor > last.time) {
-          // While paused, carry the last simulated close forward; no unseen price action is invented.
-          const start = Math.max(last.time + span, anchor - (historyLimit - 1) * span);
-          for (let cursor = start; cursor <= anchor; cursor += span) {
-            candles.push({ time: cursor, open: previous, high: previous, low: previous, close: previous });
-          }
-          candles = candles.slice(-historyLimit);
-          last = candles[candles.length - 1];
+          last = { time: anchor, open: previous, high: previous, low: previous, close: previous };
+          if (candles.length === historyLimit) candles.shift();
+          candles.push(last);
         }
         candles[candles.length - 1] = { ...last, close: price, high: Math.max(last.high, price), low: Math.min(last.low, price) };
         state.series[timeframe] = { ...prior, candles, asOf: time, receivedAt: time };
       }
     }
-    snapshot = { revision: snapshot.revision + 1, asOf: time, quotes };
+    snapshot = { revision: snapshot.revision + 1, asOf: time, originAt: snapshot.originAt, quotes };
     notify();
   }
   function getSeries(symbol: string, timeframe: MarketTimeframe) {
@@ -136,7 +139,8 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
   function restore(value: unknown) {
     try {
       const saved = value as SavedMarket;
-      if (saved.version !== 1 || !Number.isSafeInteger(saved.asOf) || saved.asOf > now() || saved.asOf < 0) return false;
+      if (saved.version !== 1 || !Number.isSafeInteger(saved.asOf) || saved.asOf > 8640000000000000 || saved.asOf < 0) return false;
+      if (saved.originAt !== undefined && (!Number.isSafeInteger(saved.originAt) || saved.originAt < 0 || saved.originAt > saved.asOf)) return false;
       for (const asset of assets) {
         const quote = saved.quotes[asset.symbol];
         const state = saved.states[asset.symbol];
@@ -162,8 +166,10 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
         const quote = restored.quotes[asset.symbol];
         quote.changePercent = (quote.price / asset.price - 1) * 100;
       }
+      previousEvent = restored.asOf;
       states = restored.states;
-      snapshot = { revision: snapshot.revision + 1, asOf: saved.asOf, quotes: restored.quotes };
+      // A challenge can tell a restarted price stream from its original one.
+      snapshot = { revision: snapshot.revision + 1, asOf: saved.asOf, originAt: saved.originAt ?? saved.asOf, quotes: restored.quotes };
       notify();
       return true;
     } catch { return false; }
@@ -173,7 +179,7 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
     getAsset: (symbol: string): Asset => ({ ...assets.find(asset => asset.symbol === symbol)!, price: getQuote(symbol).price, change: getQuote(symbol).changePercent }),
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    serialize: (): SavedMarket => JSON.parse(JSON.stringify({ version: 1, asOf: snapshot.asOf, quotes: snapshot.quotes, states })),
+    serialize: (): SavedMarket => JSON.parse(JSON.stringify({ version: 1, asOf: snapshot.asOf, originAt: snapshot.originAt, quotes: snapshot.quotes, states })),
   };
 }
 

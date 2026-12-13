@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const vm = require('node:vm');
 
-function screen({ signedIn = true, connected = true, identityFailure = false } = {}) {
+function screen({ signedIn = true, connected = true, identityFailure = false, authConfigured = true,
+  plan = 'free', platform = 'android', current = { annual: { identifier: 'annual', product: { priceString: '$59.99' } } }, offline = false } = {}) {
   const slots = [];
   const calls = [];
   let cursor = 0;
@@ -12,6 +13,7 @@ function screen({ signedIn = true, connected = true, identityFailure = false } =
   let tree;
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useRef(initial) { return slots[cursor++] ||= { current: initial }; },
     useState(initial) {
       const index = cursor++;
       const slot = slots[index] ||= { value: initial };
@@ -29,7 +31,7 @@ function screen({ signedIn = true, connected = true, identityFailure = false } =
   react.default = react;
   const purchases = {
     isConfigured: async () => connected,
-    getOfferings: async () => ({ current: { annual: { identifier: 'annual', product: { priceString: '$59.99' } } } }),
+    getOfferings: async () => { if (offline) throw new Error('offline'); return { current }; },
     purchasePackage: async () => { calls.push('purchase'); return { customerInfo: { entitlements: { active: { pro: {} } } } }; },
     restorePurchases: async () => { calls.push('restore'); return { entitlements: { active: { pro: {} } } }; },
   };
@@ -38,7 +40,7 @@ function screen({ signedIn = true, connected = true, identityFailure = false } =
     react,
     'expo-router': { router: { push: route => calls.push(`push:${route}`), replace: route => calls.push(`replace:${route}`) } },
     'expo-status-bar': { StatusBar: 'StatusBar' },
-    'react-native': { Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 390, height: 844 }), ...Object.fromEntries(['ActivityIndicator', 'Pressable', 'ScrollView', 'View'].map(name => [name, name])) },
+    'react-native': { Platform: { OS: platform }, useWindowDimensions: () => ({ width: 390, height: 844 }), ...Object.fromEntries(['ActivityIndicator', 'Pressable', 'ScrollView', 'View'].map(name => [name, name])) },
     'react-native-purchases': purchases,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) },
     '../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
@@ -54,7 +56,7 @@ function screen({ signedIn = true, connected = true, identityFailure = false } =
     '../components/reference': { referenceColors: {} },
     '../lib/theme': { fonts: {}, ThemeSurface: 'ThemeSurface' },
     '../lib/session': { useSession: () => ({
-      plan: 'free', ready: true, session: signedIn ? { user: { id: 'member-a' } } : null,
+      plan, authConfigured, ready: true, session: signedIn ? { user: { id: 'member-a' } } : null,
       leaveDemo: async () => { calls.push('leave-demo'); },
       refreshPlan: async () => { calls.push('refresh'); },
       preparePurchases: async () => { calls.push('prepare'); if (identityFailure) throw new Error('Account changed'); },
@@ -76,10 +78,11 @@ function screen({ signedIn = true, connected = true, identityFailure = false } =
     calls,
     text: () => text(tree),
     async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
-    async press(label) {
+    hasButton(label) { return !!find(tree, node => node.props.label === label || node.props.accessibilityLabel === label); },
+    async press(label, times = 1) {
       const button = find(tree, node => (node.type === 'Pressable' || node.type === 'AppButton') && (node.props.label === label || node.props.accessibilityLabel === label || text(node).trim() === label));
       assert.ok(button, `Missing button ${label}`);
-      button.props.onPress();
+      for (let i = 0; i < times; i++) button.props.onPress();
       await this.flush();
     },
   };
@@ -139,4 +142,40 @@ test('unconfigured purchases offer free practice without fake plans or forcing a
   await h.press('Restore purchases');
   assert.deepEqual(h.calls, ['replace:/practice']);
   assert.match(h.text(), /Restore is available in the mobile app when store purchases are connected/);
+});
+
+test('missing, unavailable or unpriced offerings do not advertise purchase or sign-in', async () => {
+  for (const options of [{ connected: false }, { authConfigured: false }, { platform: 'web' }, { offline: true },
+    { current: null }, { current: { annual: { identifier: 'bad', product: { priceString: ' ' } } } }]) {
+    const h = screen({ signedIn: false, ...options });
+    await h.flush();
+    assert.doesNotMatch(h.text(), /\bPRO\b|Sign in to subscribe|Start now|YEARLY PLAN|\$59\.99/i);
+    assert.equal(h.hasButton('Sign in to link purchases'), false);
+    assert.equal(h.hasButton('Restore purchases'), true);
+    await h.press('Open free lessons');
+    await h.press('Open free Chart coach');
+    assert.deepEqual(h.calls, ['push:/learn', 'push:/chart-coach']);
+  }
+});
+
+test('members see their existing plan without a second purchase prompt, and can still restore', async () => {
+  for (const plan of ['pro', 'elite']) {
+    const h = screen({ plan });
+    await h.flush();
+    assert.match(h.text(), new RegExp('Your ' + plan + ' membership', 'i'));
+    assert.doesNotMatch(h.text(), /Start now|YEARLY PLAN|\$59\.99|Subscriptions are currently unavailable/);
+    await h.press('Restore purchases', 2);
+    assert.deepEqual(h.calls, ['prepare', 'restore', 'refresh']);
+  }
+});
+
+test('restore works independently of offerings, and repeated purchase taps start just one transaction', async () => {
+  const restore = screen({ current: null });
+  await restore.flush();
+  await restore.press('Restore purchases');
+  assert.deepEqual(restore.calls, ['prepare', 'restore', 'refresh']);
+  const purchase = screen();
+  await purchase.flush();
+  await purchase.press('Start now', 2);
+  assert.deepEqual(purchase.calls, ['prepare', 'purchase', 'refresh']);
 });

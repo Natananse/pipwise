@@ -39,5 +39,5 @@ export function feedbackAlreadyDelivered(error: { code?: string; message?: strin
 export function formatFeedbackReport(draft: FeedbackDraft, metadata: FeedbackMetadata): string {
   const invalid = validateFeedback(draft);
   if (invalid) throw new Error(invalid);
-  return `PipWise beta review\nRating: ${draft.rating}/5\nCategory: ${draft.category}\nApp: ${metadata.appVersion} · ${metadata.platform} · ${metadata.language}\n\n${draft.message.trim()}`;
+  return `PipWise feedback\nRating: ${draft.rating}/5\nCategory: ${draft.category}\nApp: ${metadata.appVersion} · ${metadata.platform} · ${metadata.language}\n\n${draft.message.trim()}`;
 }

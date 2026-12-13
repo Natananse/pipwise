@@ -7,6 +7,7 @@ import { useWorkspace } from "../lib/workspace";
 import { useTheme } from "../lib/theme";
 import { estimateOrderRisk } from '../lib/orderRisk';
 import { RiskRing } from './RiskRing';
+import { CashExplainer } from './CashExplainer';
 import {
   AppButton,
   AppInput,
@@ -48,19 +49,27 @@ export function OrderBottomSheet({
   const [quantity, setQuantity] = useState("");
   const [sl, setSl] = useState("");
   const [tp, setTp] = useState("");
+  const [planning, setPlanning] = useState(false);
+  const [reason, setReason] = useState('');
+  const [plannedExit, setPlannedExit] = useState('');
+  const [loss, setLoss] = useState('');
   const [filled, setFilled] = useState<Position | null>(null);
-  const [step, setStep] = useState({ direction, review: false, error: "" });
+  const [step, setStep] = useState({ direction, symbol: asset.symbol, review: false, error: "" });
   // A direction change keeps the draft but invalidates any earlier approval.
-  const resetReview = () => setStep({ direction, review: false, error: "" });
-  if (step.direction !== direction) resetReview();
-  const review = step.direction === direction && step.review;
-  const error = step.direction === direction ? step.error : "";
+  const resetReview = () => setStep({ direction, symbol: asset.symbol, review: false, error: "" });
+  const sameOrder = step.direction === direction && step.symbol === asset.symbol;
+  if (!sameOrder) resetReview();
+  const review = sameOrder && step.review;
+  const error = sameOrder ? step.error : "";
   const submitting = useRef(false);
   const [busy, setBusy] = useState(false);
-  const fieldOffsets = useRef({ quantity: 0, sl: 0, tp: 0 });
+  const fieldOffsets = useRef({ quantity: 0, sl: 0, tp: 0, reason: 0, plannedExit: 0, loss: 0 });
   const q = decimal(quantity);
   const stop = sl.trim() ? decimal(sl) : undefined;
   const target = tp.trim() ? decimal(tp) : undefined;
+  const lossLimit = loss.trim() ? decimal(loss) : undefined;
+  const plan = planning && (reason.trim() || plannedExit.trim() || loss.trim())
+    ? { reason: reason.trim(), plannedExit: plannedExit.trim(), lossLimit } : undefined;
   const { collateral, fee, required } = orderCost(asset, q);
   const account = summary(wallet, quotes);
   const allocateFunds = (fraction: number) => {
@@ -76,21 +85,24 @@ export function OrderBottomSheet({
     setQuantity("");
     setSl("");
     setTp("");
+    setPlanning(false); setReason(''); setPlannedExit(''); setLoss('');
     onClose();
   };
   const submit = async () => {
     if (!ready || !direction || submitting.current) return;
     try {
       validateOrder(wallet, asset, direction, q, stop, target);
-      if (!review) return setStep({ direction, review: true, error: "" });
+      if (plan && lossLimit !== undefined && (!Number.isFinite(lossLimit) || lossLimit <= 0))
+        throw new Error('Enter a planned loss limit greater than zero or leave it blank.');
+      if (!review) return setStep({ direction, symbol: asset.symbol, review: true, error: "" });
       // Lock synchronously, including two presses before React can render busy.
       submitting.current = true;
       setBusy(true);
-      const position = await trade(asset, direction, q, stop, target);
+      const position = await trade(asset, direction, q, stop, target, plan);
       setFilled(position);
     } catch (e) {
       submitting.current = false;
-      setStep({ direction, review: false, error: e instanceof Error ? e.message : "Could not place this order." });
+      setStep({ direction, symbol: asset.symbol, review: false, error: e instanceof Error ? e.message : "Could not place this order." });
     } finally {
       setBusy(false);
     }
@@ -113,7 +125,9 @@ export function OrderBottomSheet({
           <Label>{filled.direction.toUpperCase()} · {filled.quantity} units of {filled.symbol}</Label>
           <Label bold>Filled at {filled.entry.toFixed(asset.precision)} {asset.symbol.split('/')[1]} · simulated</Label>
           <Label muted>Entry fee {money(filled.fee)} · Available {money(account.available)}</Label>
-          {onPortfolio && <AppButton label="View position" onPress={() => { close(); onPortfolio(); }} />}
+          <Label muted>Targets are reminders. In Portfolio, choose Close position, review both fees and tap Confirm close when ready.</Label>
+          {onPortfolio && <AppButton label="View open position" onPress={() => { close(); onPortfolio(); }} />}
+          <CashExplainer position={filled} />
           <AppButton label="Back to workspace" variant="secondary" onPress={close} />
         </>
       ) : (
@@ -136,6 +150,12 @@ export function OrderBottomSheet({
               <Label muted>
                 Stop loss {sl.trim() || "None"} · Take profit {tp.trim() || "None"}
               </Label>
+              {plan && <>
+                <Label bold>Plan at entry</Label>
+                {!!plan.reason && <Label>{plan.reason}</Label>}
+                {!!plan.plannedExit && <Label>Planned exit · {plan.plannedExit}</Label>}
+                {plan.lossLimit !== undefined && <Label>Loss limit · {money(plan.lossLimit)} (manual)</Label>}
+              </>}
               <Label muted size={12}>
                 The demo price can move during review. Your order fills at the
                 current simulated quote when confirmed. Close manually in Portfolio.
@@ -149,7 +169,7 @@ export function OrderBottomSheet({
                 value={quantity}
                 onFocus={() => onInputFocus?.(fieldOffsets.current.quantity)}
                 onBlur={onInputBlur}
-                onChangeText={setQuantity}
+                onChangeText={value => { setQuantity(value); resetReview(); }}
                 placeholder={asset.price > 100 ? "0.01" : "100"}
               /></View>
               <Row style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -162,7 +182,7 @@ export function OrderBottomSheet({
                 value={sl}
                 onFocus={() => onInputFocus?.(fieldOffsets.current.sl)}
                 onBlur={onInputBlur}
-                onChangeText={setSl}
+                onChangeText={value => { setSl(value); resetReview(); }}
                 placeholder="Price level"
               /></View>
               <View onLayout={event => { fieldOffsets.current.tp = event.nativeEvent.layout.y; }}><AppInput
@@ -171,9 +191,25 @@ export function OrderBottomSheet({
                 value={tp}
                 onFocus={() => onInputFocus?.(fieldOffsets.current.tp)}
                 onBlur={onInputBlur}
-                onChangeText={setTp}
+                onChangeText={value => { setTp(value); resetReview(); }}
                 placeholder="Price level"
               /></View>
+              <AppButton compact variant="secondary" label={planning ? "Omit plan" : "Add a plan (optional)"} onPress={() => { setPlanning(!planning); resetReview(); }} />
+              {planning && <>
+                <Label muted size={12}>Your quantity and plan are saved on this device at entry. These reminders never close the position.</Label>
+                <View onLayout={event => { fieldOffsets.current.reason = event.nativeEvent.layout.y; }}>
+                  <AppInput label="Why this trade?" value={reason} maxLength={280} multiline onChangeText={value => { setReason(value); resetReview(); }}
+                    onFocus={() => onInputFocus?.(fieldOffsets.current.reason)} onBlur={onInputBlur} />
+                </View>
+                <View onLayout={event => { fieldOffsets.current.plannedExit = event.nativeEvent.layout.y; }}>
+                  <AppInput label="Planned exit" value={plannedExit} placeholder="Price level or condition" maxLength={280} multiline onChangeText={value => { setPlannedExit(value); resetReview(); }}
+                    onFocus={() => onInputFocus?.(fieldOffsets.current.plannedExit)} onBlur={onInputBlur} />
+                </View>
+                <View onLayout={event => { fieldOffsets.current.loss = event.nativeEvent.layout.y; }}>
+                  <AppInput label="Planned loss limit (USD)" keyboardType="decimal-pad" value={loss} onChangeText={value => { setLoss(value); resetReview(); }}
+                    onFocus={() => onInputFocus?.(fieldOffsets.current.loss)} onBlur={onInputBlur} />
+                </View>
+              </>}
             </>
           )}
           <GlassCard>

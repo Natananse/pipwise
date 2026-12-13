@@ -129,7 +129,7 @@ Repeat for the application API origin. Keep the same public configuration availa
 
 `beta:check` validates local files, public endpoint/return URLs, flag values, and the login options for the target platform. Its defaults are `preview` → Android, `testflight` → iOS, and `production` → all platforms. Use `pnpm beta:check --profile production --platform android` for this Android-only store release. It does not contact providers, verify the remote EAS environment, confirm deployment/trusted domains, send emails, apply migrations, or exercise real-device login. Both social flags default to off, so a passing check does not mean Google/Apple sign-in is enabled.
 
-RevenueCat keys are optional for beta practice. Purchases require configured store products/offerings and the correct platform key; an unconfigured paid plan remains a preview.
+The free practice build leaves `EXPO_PUBLIC_RC_ANDROID_KEY` blank. This is the Android RevenueCat public SDK key for subscriptions. App signing and Google login have separate credentials. Purchase buttons appear only when the app can obtain an available store offering. Keep purchase restoration accessible to existing subscribers and check it separately in a configured store sandbox.
 
 ## 5. Android install link
 

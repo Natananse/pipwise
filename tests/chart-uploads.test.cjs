@@ -71,6 +71,28 @@ test('browser images remain displayable after their object URL is revoked', asyn
   assert.deepEqual(h.deletions, []);
 });
 
+test('the local study picker omits image types and rejects photos even if the provider ignores the filter', async () => {
+  for (const platform of ['android', 'web']) {
+    const rejected = harness({ platform, name: 'photo.png', readError: new Error('must not read') });
+    await assert.rejects(rejected.api.pickChartUpload({ allowImages: false }), /candle file/);
+    assert.equal(rejected.calls[0].type.some(type => type.startsWith('image/')), false);
+    assert.deepEqual(platform === 'web' ? rejected.revoked : rejected.deletions, [rejected.selected.uri]);
+    const valid = harness({ platform });
+    assert.equal((await valid.api.pickChartUpload({ allowImages: false })).text, 'time,open,high,low,close');
+  }
+});
+
+test('Android Downloads can select CSV files for both local replay and chart study', async () => {
+  for (const allowImages of [false, true]) {
+    const android = harness();
+    await android.api.pickChartUpload({ allowImages });
+    const types = android.calls[0].type;
+    assert.ok(types.includes('text/csv'));
+    assert.ok(types.includes('text/comma-separated-values'));
+    assert.ok(!types.includes('*/*'));
+  }
+});
+
 test('canceling or an older installed build never reads or deletes a file', async () => {
   const canceled = harness({ canceled: true });
   assert.equal(await canceled.api.pickChartUpload(), null);

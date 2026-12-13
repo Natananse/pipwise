@@ -1,5 +1,5 @@
 import { assets } from './market';
-import { marketTimeframes, timeframeMilliseconds, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketResource, type MarketTimeframe } from './marketTypes';
+import { candleMaxAge, completedAtCapture, marketTimeframes, timeframeMilliseconds, type MarketCandleSeries, type MarketNews, type MarketQuote, type MarketResource, type MarketTimeframe } from './marketTypes';
 
 export type MarketResourceKind = 'quote' | 'candles' | 'news';
 export type MarketDataByKind = { quote: MarketQuote; candles: MarketCandleSeries; news: MarketNews };
@@ -16,7 +16,7 @@ const kinds = new Set(['quote', 'candles', 'news']);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const text = (value: unknown, limit = 300): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= limit && !/[\u0000-\u001f\u007f]/u.test(value);
-const timestamp = (value: unknown, now: number): value is number => finite(value) && value >= 946684800000 && value <= now + 5 * 60000;
+const timestamp = (value: unknown, now: number): value is number => finite(value) && Number.isSafeInteger(value) && value >= 946684800000 && value <= now;
 const initial: MarketResource<MarketData> = { data: null, state: 'idle', error: null, fromCache: false, lastCheckedAt: null };
 const invalid: MarketResource<MarketData> = { ...initial, state: 'error', error: 'This market request is not supported.' };
 
@@ -34,7 +34,7 @@ export function normalizeMarketApiUrl(value: string | null): string | null {
 function validData(kind: MarketResourceKind, symbol: string, timeframe: MarketTimeframe, value: unknown, now: number): value is MarketData {
   if (!record(value) || value.symbol !== symbol || !text(value.source, 200) || !timestamp(value.receivedAt, now)) return false;
   if (kind === 'quote') return finite(value.price) && value.price > 0 && (value.changePercent === null || finite(value.changePercent))
-    && timestamp(value.asOf, now) && ['live', 'delayed', 'reference'].includes(String(value.kind)) && (value.marketOpen === null || typeof value.marketOpen === 'boolean');
+    && timestamp(value.asOf, value.receivedAt) && ['live', 'delayed', 'reference'].includes(String(value.kind)) && (value.marketOpen === null || typeof value.marketOpen === 'boolean');
   if (kind === 'candles') {
     if (value.timeframe !== timeframe || !timestamp(value.asOf, now) || value.asOf > value.receivedAt
       || !Array.isArray(value.candles) || !value.candles.length || value.candles.length > 1000) return false;
@@ -47,7 +47,7 @@ function validData(kind: MarketResourceKind, symbol: string, timeframe: MarketTi
         || Number(candle.high) < Math.max(Number(candle.open), Number(candle.close))) return false;
       previous = candle.time;
       return true;
-    });
+    }) && previous === asOf;
   }
   if (!Array.isArray(value.articles) || value.articles.length > 100) return false;
   return value.articles.every(article => {
@@ -62,6 +62,20 @@ function validData(kind: MarketResourceKind, symbol: string, timeframe: MarketTi
       && article.sentiment.score >= -1 && article.sentiment.score <= 1 && finite(article.sentiment.relevance)
       && article.sentiment.relevance >= 0 && text(article.sentiment.entity, 300));
   });
+}
+
+// Feed freshness and transport caching are separate. A successful poll of a
+// delayed snapshot does not renew its market timestamp or bypass the quota.
+function freshness(data: MarketData, expiresAt: number, now: number): 'ready' | 'stale' {
+  if (expiresAt <= now || data.receivedAt > now) return 'stale';
+  if ('price' in data) return now - data.asOf >= ttl.quote ? 'stale' : 'ready';
+  if ('candles' in data) {
+    const last = data.candles.length - 1;
+    const completed = completedAtCapture(data, last) ? last : last - 1;
+    const marketTime = completed < 0 ? data.asOf : data.candles[completed].time + timeframeMilliseconds[data.timeframe];
+    if (now - marketTime > candleMaxAge(data.timeframe)) return 'stale';
+  }
+  return 'ready';
 }
 
 /** Network and cache state for research data; no sample quotes or wallet writes. */
@@ -124,7 +138,7 @@ export function createMarketClient({ storage, fetch: request, baseUrl, now = Dat
         const entry = entryFor(saved.kind as MarketResourceKind, saved.symbol, saved.timeframe as MarketTimeframe)!;
         if (entry.snapshot.data !== null) continue;
         entry.expiresAt = Math.min(saved.expiresAt, saved.lastCheckedAt + ttl[entry.kind]);
-        publish(entry, { data: saved.data, state: entry.expiresAt > time ? 'ready' : 'stale', error: null, fromCache: true, lastCheckedAt: saved.lastCheckedAt });
+        publish(entry, { data: saved.data, state: freshness(saved.data, entry.expiresAt, time), error: null, fromCache: true, lastCheckedAt: saved.lastCheckedAt });
       }
       if (discarded) void saveCache();
     })();
@@ -133,7 +147,9 @@ export function createMarketClient({ storage, fetch: request, baseUrl, now = Dat
   function getSnapshot<K extends MarketResourceKind>(kind: K, symbol: string, timeframe: MarketTimeframe = '1h'): MarketResource<MarketDataByKind[K]> {
     const entry = entryFor(kind, symbol, timeframe);
     if (!entry) return invalid as MarketResource<MarketDataByKind[K]>;
-    if (entry.snapshot.state === 'ready' && entry.expiresAt <= now()) entry.snapshot = { ...entry.snapshot, state: 'stale' };
+    if (entry.snapshot.state === 'ready' && entry.snapshot.data && freshness(entry.snapshot.data, entry.expiresAt, now()) === 'stale') {
+      entry.snapshot = { ...entry.snapshot, state: 'stale' };
+    }
     return entry.snapshot as MarketResource<MarketDataByKind[K]>;
   }
   function subscribe(kind: MarketResourceKind, symbol: string, timeframe: MarketTimeframe, listener: () => void) {
@@ -187,7 +203,7 @@ export function createMarketClient({ storage, fetch: request, baseUrl, now = Dat
           throw new Error('Outdated market data');
         }
         entry.expiresAt = Math.min(payload.cache.expiresAt, received + ttl[kind]);
-        publish(entry, { data: payload.data, state: entry.expiresAt > received ? 'ready' : 'stale', error: null, fromCache: payload.cache.hit, lastCheckedAt: received });
+        publish(entry, { data: payload.data, state: freshness(payload.data, entry.expiresAt, received), error: null, fromCache: payload.cache.hit, lastCheckedAt: received });
         void saveCache();
       } catch {
         publish(entry, { ...entry.snapshot, state: entry.snapshot.data ? 'stale' : serverState, error: message, fromCache: entry.snapshot.data !== null, lastCheckedAt: now() });
@@ -199,7 +215,15 @@ export function createMarketClient({ storage, fetch: request, baseUrl, now = Dat
   }
   async function refreshStale() {
     await hydrate();
-    await Promise.all([...entries.values()].filter(entry => entry.listeners.size > 0 && entry.expiresAt <= now()).map(entry => refresh(entry.kind, entry.symbol, entry.timeframe)));
+    const time = now();
+    const active = [...entries.values()].filter(entry => entry.listeners.size > 0);
+    for (const entry of active) {
+      const { snapshot, expiresAt } = entry;
+      if (snapshot.state === 'ready' && snapshot.data && freshness(snapshot.data, expiresAt, time) === 'stale') {
+        publish(entry, { ...snapshot, state: 'stale' });
+      }
+    }
+    await Promise.all(active.filter(entry => entry.expiresAt <= time).map(entry => refresh(entry.kind, entry.symbol, entry.timeframe)));
   }
   return { getSnapshot, subscribe, refresh, refreshStale, hydrate, configured: endpoint !== null, flushCache: () => writes };
 }

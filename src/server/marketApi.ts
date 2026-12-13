@@ -38,11 +38,11 @@ const unavailable = () => new MarketError(503, 'NOT_CONFIGURED', 'Market prices 
 const malformed = () => new MarketError(502, 'INVALID_PROVIDER_DATA', 'The market provider returned unusable data. Please try again later.');
 const limited = (seconds = 60) => new MarketError(429, 'RATE_LIMITED', 'Market requests are temporarily limited. Please try again later.', seconds);
 
-function dateTime(value: unknown, currentTime: number, daily = false): number {
+function dateTime(value: unknown, currentTime: number): number {
   let timestamp: number;
   if (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value))) {
     timestamp = number(value);
-    if (timestamp < 1e12) timestamp *= 1000;
+    if (timestamp < 1e10) timestamp *= 1000;
   } else if (typeof value === 'string') {
     const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/.exec(value);
     if (!match) throw malformed();
@@ -54,7 +54,7 @@ function dateTime(value: unknown, currentTime: number, daily = false): number {
     timestamp = Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(normalized) ? `${normalized}T00:00:00Z`
       : /(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized) ? normalized : `${normalized}Z`);
   } else throw malformed();
-  if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp > currentTime + (daily ? 86400000 : 300000)) throw malformed();
+  if (!Number.isFinite(timestamp) || timestamp < 946684800000 || timestamp > currentTime) throw malformed();
   return Math.trunc(timestamp);
 }
 
@@ -75,9 +75,15 @@ function instrumentMap(env: Env): Record<string, string | undefined> {
 function validateInstrument(body: RecordValue, mapped: string, symbol: string) {
   const metadata = record(body.meta) ? body.meta : body;
   const wrongSymbol = typeof metadata.symbol === 'string' && metadata.symbol !== mapped;
-  const wrongType = typeof metadata.type === 'string' && ['Common Stock', 'Preferred Stock', 'ETF', 'Mutual Fund', 'REIT', 'Trust'].includes(metadata.type);
+  const type = typeof metadata.type === 'string' ? metadata.type.trim().toLowerCase() : '';
+  const wrongType = /\b(stock|etf|mutual fund|reit|trust|exchange.traded fund)\b/.test(type)
+    || (/\b(index|futures?|cfd)\b/.test(type) && symbol !== 'SPX/USD' && symbol !== 'WTI/USD')
+    || (type === 'index' && symbol !== 'SPX/USD');
   const wrongCurrency = typeof metadata.currency === 'string' && /^[A-Z]{3}$/.test(metadata.currency) && metadata.currency !== symbol.split('/')[1];
   if (wrongSymbol || wrongType || wrongCurrency) throw new MarketError(502, 'INSTRUMENT_UNAVAILABLE', 'The configured provider returned a different market instrument.');
+  const reference = /\bcfd\b/.test(type) ? 'CFD' : /\bfutures?\b/.test(type) ? 'Futures'
+    : /\bindex\b/.test(type) ? 'Index' : symbol === 'WTI/USD' || symbol === 'SPX/USD' ? 'Mapped reference' : '';
+  return ['Twelve Data', mapped, reference].filter(Boolean).join(' · ');
 }
 
 function quote(body: RecordValue, symbol: string, receivedAt: number): MarketQuote {
@@ -101,7 +107,7 @@ function candleSeries(body: RecordValue, symbol: string, timeframe: MarketTimefr
     const open = number(value.open), close = number(value.close), high = number(value.high), low = number(value.low);
     if (![open, close, high, low].every(price => Number.isFinite(price) && price > 0)
       || high < Math.max(open, close, low) || low > Math.min(open, close, high)) throw malformed();
-    const time = dateTime(value.datetime ?? value.timestamp, receivedAt, timeframe === '1D');
+    const time = dateTime(value.datetime ?? value.timestamp, receivedAt);
     ordered.set(time, { time, open, close, high, low });
   }
   const candles = [...ordered.values()].sort((a, b) => a.time - b.time).slice(-250);
@@ -211,8 +217,9 @@ export function createMarketApi({ env = {}, fetch: fetcher = globalThis.fetch, n
       const url = new URL(`https://api.twelvedata.com/${kind === 'quote' ? 'quote' : 'time_series'}`);
       url.search = new URLSearchParams({ apikey: key, symbol: mapped, timezone: 'UTC', ...(kind === 'candles' ? { interval: providerIntervals[timeframe], outputsize: '250' } : {}) }).toString();
       const body = await requestProvider(url, 'prices');
-      validateInstrument(body, mapped, symbol);
+      const source = validateInstrument(body, mapped, symbol);
       data = kind === 'quote' ? quote(body, symbol, now()) : candleSeries(body, symbol, timeframe, now());
+      data.source = source;
     }
     return { data, expiresAt: now() + (kind === 'news' ? 3600000 : 900000) };
   };

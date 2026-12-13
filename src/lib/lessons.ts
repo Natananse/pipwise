@@ -25,7 +25,7 @@ export const lessons: Lesson[] = [
     "title": "Why People Trade",
     "category": "Foundations",
     "chapterId": "why-trade",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "flag-outline",
     "description": "Write down one learning goal that you can measure without relying on profit.",
     "content": [
@@ -42,10 +42,10 @@ export const lessons: Lesson[] = [
   },
   {
     "id": "realistic-expectations",
-    "title": "What You Can Really Make",
+    "title": "What a practice win tells you",
     "category": "Foundations",
     "chapterId": "why-trade",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flag-outline",
     "description": "Measure whether you followed a clear plan as well as the result.",
     "content": [
@@ -65,7 +65,7 @@ export const lessons: Lesson[] = [
     "title": "Start with Practice",
     "category": "Foundations",
     "chapterId": "why-trade",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flag-outline",
     "description": "Make your first goal to explain an order before placing it.",
     "content": [
@@ -85,7 +85,7 @@ export const lessons: Lesson[] = [
     "title": "Who Is on the Other Side?",
     "category": "Foundations",
     "chapterId": "why-trade",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flag-outline",
     "description": "Separate observable price behavior from stories about why it happened.",
     "content": [
@@ -105,7 +105,7 @@ export const lessons: Lesson[] = [
     "title": "Your First Look at Forex",
     "category": "Foundations",
     "chapterId": "why-trade",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flag-outline",
     "description": "Describe a pair in one sentence before opening its chart.",
     "content": [
@@ -125,7 +125,7 @@ export const lessons: Lesson[] = [
     "title": "Base and Quote Currencies",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Use the pair order when explaining a price move.",
     "content": [
@@ -145,11 +145,11 @@ export const lessons: Lesson[] = [
     "title": "Two Prices, One Market",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "globe-outline",
     "description": "Compare a two-sided market quote with the single simulated price in Trade.",
     "content": [
-      "A buyer quotes a bid and a seller quotes an ask. A trader accepting a seller’s offer buys at the ask. A trader accepting a buyer’s offer sells at the bid. PipWise uses one moving simulated quote for both directions, with no bid–ask spread.",
+      "A buyer quotes a bid and a seller quotes an ask. A trader accepting a seller’s offer buys at the ask. A trader accepting a buyer’s offer sells at the bid. PipWise uses one moving simulated quote for both directions, with no bid–ask spread. Legacy fixed positions keep their previous marks. Practice receives no live exchange order book.",
       "Compare a two-sided market quote with the single simulated price in Trade."
     ],
     "question": "A two-sided quote has a bid of 1.08 and an ask of 1.09. Which is the seller’s offer?",
@@ -165,7 +165,7 @@ export const lessons: Lesson[] = [
     "title": "Understand the Spread",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Record the pricing assumptions used in any practice result.",
     "content": [
@@ -185,7 +185,7 @@ export const lessons: Lesson[] = [
     "title": "Small Moves and Pips",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Check the instrument’s quote precision before describing a move.",
     "content": [
@@ -205,7 +205,7 @@ export const lessons: Lesson[] = [
     "title": "Long and Short",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Explain which price change would hurt your chosen practice direction.",
     "content": [
@@ -225,11 +225,11 @@ export const lessons: Lesson[] = [
     "title": "The Size Behind the Trade",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Estimate the reserved amount before confirming a virtual order.",
     "content": [
-      "Multiply the price by the quantity in units to get the trade’s value in the quote currency. For USD/JPY, 1,000 units at 150 represent 150,000 yen. The units are already dollars, so PipWise reserves $1,000 and converts yen gains or losses to dollars separately.",
+      "Multiply the price by the quantity in units to find the trade’s value in the quote currency. For USD/JPY, base units are already dollars. PipWise reserves that dollar amount and converts yen gains or losses to dollars separately.",
       "Estimate the reserved amount before confirming a virtual order."
     ],
     "question": "You trade 1,000 USD/JPY units at 150 yen per dollar. How much does PipWise reserve before fees?",
@@ -245,7 +245,7 @@ export const lessons: Lesson[] = [
     "title": "Units, Lots, and Contracts",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Read a platform’s instrument specification before comparing quantities.",
     "content": [
@@ -265,11 +265,11 @@ export const lessons: Lesson[] = [
     "title": "Why Liquidity Matters",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "globe-outline",
     "description": "Identify which live-market frictions your practice environment omits.",
     "content": [
-      "Liquidity describes how easily you can trade a quantity near the current price. With few orders available, a large order may fill in parts at different prices and spreads may widen. The moving PipWise demo does not model an order book or partial fills.",
+      "Liquidity describes how easily you can trade a quantity near the current price. With few orders available, a large order may fill in parts at different prices and spreads may widen. The moving PipWise demo does not model an order book or partial fills. Prices are synthetic, with separate marks for legacy fixed positions. They do not represent live exchange liquidity.",
       "Identify which live-market frictions your practice environment omits."
     ],
     "question": "What can happen if there are few orders near the current price?",
@@ -285,7 +285,7 @@ export const lessons: Lesson[] = [
     "title": "Movement Is Not Direction",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Write one observation about movement size and another about direction.",
     "content": [
@@ -305,7 +305,7 @@ export const lessons: Lesson[] = [
     "title": "Sessions and Market Hours",
     "category": "Foundations",
     "chapterId": "market-basics",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "globe-outline",
     "description": "Check the market’s calendar before interpreting an apparent gap.",
     "content": [
@@ -325,7 +325,7 @@ export const lessons: Lesson[] = [
     "title": "The Story in a Candle",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Identify open, high, low, and close on one sample candle.",
     "content": [
@@ -345,7 +345,7 @@ export const lessons: Lesson[] = [
     "title": "One Market, Many Timeframes",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Compare two timeframes while keeping the symbol unchanged.",
     "content": [
@@ -365,7 +365,7 @@ export const lessons: Lesson[] = [
     "title": "Line, Area, or Candles?",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "stats-chart-outline",
     "description": "Use the same series to compare a line chart with candles.",
     "content": [
@@ -385,7 +385,7 @@ export const lessons: Lesson[] = [
     "title": "Read the Candle Body",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Describe a large body without predicting the next interval.",
     "content": [
@@ -405,7 +405,7 @@ export const lessons: Lesson[] = [
     "title": "Look Beyond the Body",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Compare a wick with the previous and following intervals.",
     "content": [
@@ -425,7 +425,7 @@ export const lessons: Lesson[] = [
     "title": "When Prices Jump",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Mark a gap as an observation rather than a guaranteed target.",
     "content": [
@@ -445,7 +445,7 @@ export const lessons: Lesson[] = [
     "title": "Find Swing Highs and Lows",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Write a simple swing definition and apply it to several candles.",
     "content": [
@@ -465,7 +465,7 @@ export const lessons: Lesson[] = [
     "title": "Trends Need Context",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Label a sequence and state what new price behavior would challenge it.",
     "content": [
@@ -485,7 +485,7 @@ export const lessons: Lesson[] = [
     "title": "Support as an Area",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "stats-chart-outline",
     "description": "Mark a zone using more than one exact price point.",
     "content": [
@@ -505,7 +505,7 @@ export const lessons: Lesson[] = [
     "title": "Resistance as an Area",
     "category": "Technical analysis",
     "chapterId": "read-charts",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "stats-chart-outline",
     "description": "Compare a resistance zone with the surrounding trend.",
     "content": [
@@ -525,7 +525,7 @@ export const lessons: Lesson[] = [
     "title": "Smooth the Noise",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Compare a short and long window on the same historical series.",
     "content": [
@@ -545,7 +545,7 @@ export const lessons: Lesson[] = [
     "title": "SMA and EMA",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Describe the trade-off between responsiveness and noise.",
     "content": [
@@ -565,7 +565,7 @@ export const lessons: Lesson[] = [
     "title": "Read RSI Carefully",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Record the lookback and surrounding trend alongside an RSI observation.",
     "content": [
@@ -585,7 +585,7 @@ export const lessons: Lesson[] = [
     "title": "Momentum and MACD",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Compare a crossover in a trend with one in a range.",
     "content": [
@@ -605,7 +605,7 @@ export const lessons: Lesson[] = [
     "title": "Bollinger Bands",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Distinguish a volatility observation from a direction forecast.",
     "content": [
@@ -625,7 +625,7 @@ export const lessons: Lesson[] = [
     "title": "Measure Range with ATR",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Use a range measure to describe movement without choosing a direction.",
     "content": [
@@ -645,7 +645,7 @@ export const lessons: Lesson[] = [
     "title": "What Volume Can Tell You",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Check what your chart’s volume field actually measures.",
     "content": [
@@ -665,7 +665,7 @@ export const lessons: Lesson[] = [
     "title": "Draw a Consistent Trend Line",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Apply one drawing rule to several historical sections.",
     "content": [
@@ -685,7 +685,7 @@ export const lessons: Lesson[] = [
     "title": "Observe a Breakout",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "construct-outline",
     "description": "Write a breakout rule without looking at the following candles.",
     "content": [
@@ -705,7 +705,7 @@ export const lessons: Lesson[] = [
     "title": "When a Break Does Not Hold",
     "category": "Technical analysis",
     "chapterId": "technical-tools",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "construct-outline",
     "description": "Review one failed break using the rule you wrote before it.",
     "content": [
@@ -725,7 +725,7 @@ export const lessons: Lesson[] = [
     "title": "Protect Your Next Opportunity",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Calculate a sample budget before considering a position size.",
     "content": [
@@ -745,7 +745,7 @@ export const lessons: Lesson[] = [
     "title": "A Budget Is a Limit",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Add the planned loss amounts across a sample set of positions.",
     "content": [
@@ -765,7 +765,7 @@ export const lessons: Lesson[] = [
     "title": "Quantity Changes the Outcome",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Compare two quantities using the same entry and hypothetical exit.",
     "content": [
@@ -785,7 +785,7 @@ export const lessons: Lesson[] = [
     "title": "Plan Protective Levels",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "shield-checkmark-outline",
     "description": "State your intended exit rule in plain language.",
     "content": [
@@ -805,7 +805,7 @@ export const lessons: Lesson[] = [
     "title": "Compare Risk and Potential Reward",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Calculate both distances and keep them separate from probability.",
     "content": [
@@ -825,7 +825,7 @@ export const lessons: Lesson[] = [
     "title": "Different Symbols, Shared Exposure",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "List the common drivers across your sample positions.",
     "content": [
@@ -845,7 +845,7 @@ export const lessons: Lesson[] = [
     "title": "Understand Leverage",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Explain why leverage changes capital sensitivity rather than prediction accuracy.",
     "content": [
@@ -865,7 +865,7 @@ export const lessons: Lesson[] = [
     "title": "Margin Is Not the Same as Cost",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Keep collateral, costs, and potential loss as separate concepts.",
     "content": [
@@ -885,11 +885,11 @@ export const lessons: Lesson[] = [
     "title": "Expected and Actual Execution",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "shield-checkmark-outline",
     "description": "Compare the price you saw during review with the recorded fill price.",
     "content": [
-      "Slippage measures the difference between expected and actual execution prices. A higher price hurts a buyer and helps a seller, before costs. The demo quote can change during review. PipWise fills at the simulated quote on confirmation and omits order-book delays and partial fills.",
+      "Slippage measures the difference between expected and actual execution prices. A higher price hurts a buyer and helps a seller, before costs. The demo quote can change during review. PipWise fills at the simulated quote on confirmation and omits order-book delays and partial fills. Legacy fixed positions keep their old marks and no live exchange receives the order.",
       "Compare the price you saw during review with the recorded fill price."
     ],
     "question": "A buyer expected $80 and paid $80.05. How did the execution price differ per unit?",
@@ -905,7 +905,7 @@ export const lessons: Lesson[] = [
     "title": "Track the Drop from a Peak",
     "category": "Risk management",
     "chapterId": "risk-management",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "shield-checkmark-outline",
     "description": "Identify the time series used before comparing two drawdown statistics.",
     "content": [
@@ -925,7 +925,7 @@ export const lessons: Lesson[] = [
     "title": "Write a Testable Idea",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Write a hypothesis that another learner could check.",
     "content": [
@@ -945,7 +945,7 @@ export const lessons: Lesson[] = [
     "title": "Define an Entry Condition",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Write one observable condition without using the phrase looks good.",
     "content": [
@@ -965,7 +965,7 @@ export const lessons: Lesson[] = [
     "title": "Know What Would Change Your Mind",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Write a condition that would lead you to reject your own hypothesis.",
     "content": [
@@ -985,7 +985,7 @@ export const lessons: Lesson[] = [
     "title": "Plan the Exit",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Write both favorable and unfavorable exit scenarios.",
     "content": [
@@ -1005,7 +1005,7 @@ export const lessons: Lesson[] = [
     "title": "Turn a Plan into a Quantity",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Compare the order preview with your own quantity calculation.",
     "content": [
@@ -1025,7 +1025,7 @@ export const lessons: Lesson[] = [
     "title": "Use an Economic Calendar",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Separate the event time, expected value, actual release, and price response.",
     "content": [
@@ -1045,7 +1045,7 @@ export const lessons: Lesson[] = [
     "title": "Make a Before-Trade Check",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Use the same short checklist for three practice decisions.",
     "content": [
@@ -1065,7 +1065,7 @@ export const lessons: Lesson[] = [
     "title": "Choosing to Wait",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "clipboard-outline",
     "description": "Record one reasoned no-trade observation in your journal.",
     "content": [
@@ -1085,7 +1085,7 @@ export const lessons: Lesson[] = [
     "title": "Record the Reason, Not Just the Result",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Write your reasoning before pressing the practice order button.",
     "content": [
@@ -1105,7 +1105,7 @@ export const lessons: Lesson[] = [
     "title": "A Repeatable Review",
     "category": "Process",
     "chapterId": "trade-plans",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "clipboard-outline",
     "description": "Review one winning and one losing example with the same questions.",
     "content": [
@@ -1125,7 +1125,7 @@ export const lessons: Lesson[] = [
     "title": "Trade the Plan, Not the Feeling",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Write a plan that remains understandable after your mood changes.",
     "content": [
@@ -1145,7 +1145,7 @@ export const lessons: Lesson[] = [
     "title": "A Winning Streak Is a Small Sample",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Review the sample size before changing a practice rule.",
     "content": [
@@ -1165,7 +1165,7 @@ export const lessons: Lesson[] = [
     "title": "Notice the Discomfort of a Loss",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Name the feeling, then review the rule separately.",
     "content": [
@@ -1185,7 +1185,7 @@ export const lessons: Lesson[] = [
     "title": "Pause After a Setback",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "heart-outline",
     "description": "Write the next idea without referring to the amount of the previous loss.",
     "content": [
@@ -1205,7 +1205,7 @@ export const lessons: Lesson[] = [
     "title": "The Fear of Missing Out",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "heart-outline",
     "description": "Describe the entry condition separately from the feeling of urgency.",
     "content": [
@@ -1225,7 +1225,7 @@ export const lessons: Lesson[] = [
     "title": "Look for Conflicting Evidence",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Find one piece of counterevidence for your current chart interpretation.",
     "content": [
@@ -1245,7 +1245,7 @@ export const lessons: Lesson[] = [
     "title": "Practice Waiting Consistently",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Review a session in which no entry condition occurred.",
     "content": [
@@ -1265,7 +1265,7 @@ export const lessons: Lesson[] = [
     "title": "Build a Small Routine",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Choose a routine you can repeat for one week of practice.",
     "content": [
@@ -1285,7 +1285,7 @@ export const lessons: Lesson[] = [
     "title": "Notice Attention and Fatigue",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "heart-outline",
     "description": "Note one environmental condition before starting a learning session.",
     "content": [
@@ -1305,7 +1305,7 @@ export const lessons: Lesson[] = [
     "title": "Leave Room for Not Knowing",
     "category": "Psychology",
     "chapterId": "psychology",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "heart-outline",
     "description": "Write a complete observation that includes what remains unknown.",
     "content": [
@@ -1325,11 +1325,11 @@ export const lessons: Lesson[] = [
     "title": "Place a Virtual Order",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Use the order preview to explain the asset, direction, and quantity.",
     "content": [
-      "A practice order records the asset, direction, quantity and entry price. The demo quote can move while you review the order. PipWise uses the current simulated quote at confirmation and virtual funds. No order goes to a broker or exchange.",
+      "A practice order records the asset, direction, quantity and entry price. The demo quote can move while you review the order. PipWise uses the current simulated quote at confirmation and virtual funds. No order goes to a broker or exchange. Legacy fixed positions keep their existing marks.",
       "Use the order preview to explain the asset, direction, and quantity."
     ],
     "question": "Which price sets the entry for a new practice order?",
@@ -1345,7 +1345,7 @@ export const lessons: Lesson[] = [
     "title": "Account for Both Fees",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "flask-outline",
     "description": "Compare a flat price result before and after simulated fees.",
     "content": [
@@ -1365,7 +1365,7 @@ export const lessons: Lesson[] = [
     "title": "Cash and Reserved Capital",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Reconcile available cash and reserved capital after a sample order.",
     "content": [
@@ -1385,11 +1385,11 @@ export const lessons: Lesson[] = [
     "title": "Understand the Mark",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "flask-outline",
     "description": "Check whether a quote is live, delayed, historical, or simulated.",
     "content": [
-      "A mark is the price used to value an open position. New positions use the same moving simulated quote as the Trade chart. Positions labeled Legacy fixed keep their original pricing model. External market charts and chart quizzes do not set practice prices.",
+      "A mark is the price used to value an open position. New positions use the same moving simulated quote as the Trade chart. Positions labeled Legacy fixed keep their original pricing model. External market charts and chart quizzes do not set practice prices. The mark is synthetic and does not come from a live exchange.",
       "Check whether a quote is live, delayed, historical, or simulated."
     ],
     "question": "Which price marks a new open position in Portfolio?",
@@ -1405,7 +1405,7 @@ export const lessons: Lesson[] = [
     "title": "When a Result Becomes Realized",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Compare closed results with the original hypothesis in your journal.",
     "content": [
@@ -1425,7 +1425,7 @@ export const lessons: Lesson[] = [
     "title": "Read Open Profit and Loss",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Read the fee label before comparing open and closed results.",
     "content": [
@@ -1445,7 +1445,7 @@ export const lessons: Lesson[] = [
     "title": "Close a Short Position",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Calculate one favorable and one unfavorable hypothetical short exit.",
     "content": [
@@ -1465,7 +1465,7 @@ export const lessons: Lesson[] = [
     "title": "Targets Need Manual Review",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Compare the intended target with the actual recorded close.",
     "content": [
@@ -1485,7 +1485,7 @@ export const lessons: Lesson[] = [
     "title": "Review One Closed Trade",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Write one process lesson from a closed virtual trade.",
     "content": [
@@ -1505,7 +1505,7 @@ export const lessons: Lesson[] = [
     "title": "Look Across a Series",
     "category": "Practice lab",
     "chapterId": "practice-lab",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "flask-outline",
     "description": "Identify one repeated process habit across several journal entries.",
     "content": [
@@ -1525,7 +1525,7 @@ export const lessons: Lesson[] = [
     "title": "A Win Rate Needs Context",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Pair the win rate with average win and average loss.",
     "content": [
@@ -1545,7 +1545,7 @@ export const lessons: Lesson[] = [
     "title": "Compare Average Win and Loss",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Compare an average result with the best and worst closed trades.",
     "content": [
@@ -1565,11 +1565,11 @@ export const lessons: Lesson[] = [
     "title": "Read Profit Factor",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Check both components before interpreting the ratio.",
     "content": [
-      "Divide the sum of positive net trade results by the absolute value of the sum of negative ones. When there are no losses, the denominator is zero and PipWise shows a dash. Profit factor describes the recorded sample and cannot predict the next result.",
+      "Divide the sum of positive net trade results by the absolute value of the sum of negative ones. When there are no losses, the denominator is zero, profit factor is undefined, and PipWise shows a dash. Profit factor describes the recorded sample and cannot predict the next result.",
       "Check both components before interpreting the ratio."
     ],
     "question": "Winning trades total $120 and losing trades total −$60 after fees. What is the profit factor?",
@@ -1585,7 +1585,7 @@ export const lessons: Lesson[] = [
     "title": "Average Result per Trade",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Record the sample and sizing assumptions beside an average.",
     "content": [
@@ -1605,7 +1605,7 @@ export const lessons: Lesson[] = [
     "title": "Give the Sample Room to Grow",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Describe what your sample includes and what it leaves out.",
     "content": [
@@ -1625,7 +1625,7 @@ export const lessons: Lesson[] = [
     "title": "Keep the Future Hidden",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 1,
     "icon": "trophy-outline",
     "description": "Hide later candles when evaluating an earlier entry condition.",
     "content": [
@@ -1645,11 +1645,11 @@ export const lessons: Lesson[] = [
     "title": "Practice a Rule as Events Unfold",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "trophy-outline",
     "description": "Write each decision before viewing its later result.",
     "content": [
-      "In forward practice, write the rule first and apply it as observations arrive. Record each decision before seeing the outcome. This can reveal unclear conditions. The moving demo uses simulated prices, so these results cannot establish performance in a live market.",
+      "In forward practice, write the rule first and apply it as observations arrive. Record each decision before seeing the outcome. This can reveal unclear conditions. The moving demo uses simulated prices, so these results cannot establish performance in a live market. Legacy fixed positions keep their original marks and neither model reports live exchange fills.",
       "Write each decision before viewing its later result."
     ],
     "question": "Which action tests a rule as events unfold?",
@@ -1665,7 +1665,7 @@ export const lessons: Lesson[] = [
     "title": "Choose Your Next Learning Goal",
     "category": "Performance",
     "chapterId": "review-grow",
-    "minutes": 4,
+    "minutes": 2,
     "icon": "trophy-outline",
     "description": "Choose one small improvement and a date to review your practice.",
     "content": [

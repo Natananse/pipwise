@@ -51,6 +51,9 @@ function workspace(storage, imports = {}) {
     '@react-native-async-storage/async-storage': storage,
     './simulator': { initialWallet },
     './persistence': persistence,
+    './learnerStorage': load('src/lib/learnerStorage.ts', {
+      '@react-native-async-storage/async-storage': storage, './persistence': persistence,
+    }),
     './demoMarketProvider': { useDemoMarketStatus: () => ({ ready: true }), persistDemoMarket: async () => {} },
     ...imports,
   });
@@ -708,4 +711,37 @@ test('an in-flight wallet write prevents duplicate submissions and retains concu
   await assert.rejects(render().close(position.id), /still saving/);
   await closing;
   assert.equal(JSON.parse(disk.raw).wallet.history.length, 1);
+});
+
+test('immutable entry plan and edited reflections survive restart, failed saves and explicit journal-only deletion', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6) };
+  const { render, asset } = await mountTradingWorkspace(disk);
+  const plan = { reason: 'test a breakout', plannedExit: '1.2', lossLimit: 5 };
+  const position = await render().trade(asset, 'buy', 1000, 1, 1.2, plan);
+  plan.reason = 'changed after fill';
+  await assert.rejects(render().saveJournal(position.id, null), /closed/);
+  const restarted = await mountTradingWorkspace(disk);
+  const closed = await restarted.render().close(position.id);
+  const cash = restarted.render().wallet.cash;
+  assert.deepEqual(JSON.parse(JSON.stringify(closed.entryPlan)), { quantity: 1000, reason: 'test a breakout', plannedExit: '1.2', lossLimit: 5 });
+  const note = { answer: 'changed', note: 'my private note', emotion: 'Calm' };
+  await restarted.render().saveJournal(position.id, note);
+  const after = await mountTradingWorkspace(disk);
+  assert.equal(after.render().wallet.history[0].journal.note, note.note);
+  disk.fail = 'wallet';
+  await assert.rejects(after.render().saveJournal(position.id, null), /Could not save/);
+  assert.equal(after.render().wallet.history[0].journal.note, note.note);
+  disk.fail = '';
+  await after.render().saveJournal(position.id, { ...note, note: 'edited' });
+  assert.equal(after.render().wallet.history[0].journal.note, 'edited');
+  assert.equal(after.render().wallet.history[0].entryPlan.reason, 'test a breakout');
+  await after.render().saveJournal(position.id, null);
+  const final = (await mountTradingWorkspace(disk)).render().wallet;
+  assert.equal(final.cash, cash);
+  assert.equal(final.history.length, 1);
+  assert.equal(final.history[0].pnl, closed.pnl);
+  assert.equal(final.history[0].takeProfit, 1.2);
+  assert.equal(final.history[0].entryPlan, undefined);
+  assert.equal(final.history[0].journal, undefined);
+  assert.doesNotMatch(disk.raw, /private note|edited|test a breakout/);
 });

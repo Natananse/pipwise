@@ -700,3 +700,35 @@ test('sign-out during backend credential acquisition invalidates the pending pro
   releaseToken({ data: { token: 'JWT_PLACEHOLDER' }, error: null });
   await assert.rejects(pending, error => error.code === 'AUTH_SESSION_CHANGED');
 });
+
+test('a login racing a passive restore keeps the newer account and secure cookie on Android and web', async () => {
+  for (const platform of ['android', 'web']) {
+    const initial = { name: '__Secure-neon-auth.session_token', value: 'session-a', expiresAt: Date.now() + 60000 };
+    const h = harness({ platform, savedCookie: JSON.stringify({ url: authUrl, cookie: initial }) });
+    const changes = [];
+    h.api.subscribeAuth(value => changes.push(value?.user.id));
+    const remote = Promise.withResolvers();
+    const accountB = { ...user, id: 'account-b', email: 'b@example.test' };
+    const request = { url: authUrl + '/get-session', headers: new Headers() };
+    const read = h.client.getSession;
+    h.client.getSession = async () => {
+      if (platform === 'android') h.hooks().onRequest(request);
+      return remote.promise;
+    };
+    const stale = h.api.refreshAuthSession();
+    await new Promise(resolve => setImmediate(resolve));
+    h.client.getSession = read;
+    h.session(accountB);
+    const response = value => ({ headers: new Headers({ 'set-cookie': '__Secure-neon-auth.session_token=' + value + '; Max-Age=3600; Secure; HttpOnly' }) });
+    if (platform === 'android') await h.hooks().onSuccess({ response: response('session-b') });
+    await h.api.signIn(accountB.email, 'test-password');
+    if (platform === 'android') {
+      await h.hooks().onSuccess({ request, response: response('renewed-a') });
+      assert.equal(JSON.parse(h.storage.get(h.storageKey)).cookie.value, 'session-b');
+    }
+    remote.resolve({ data: { user, session: { id: 'old' } }, error: null });
+    await assert.rejects(stale, error => error.code === 'AUTH_SESSION_CHANGED');
+    assert.deepEqual(changes, ['account-b']);
+    assert.throws(() => h.api.lockAuthForAccountDeletion(user.id), error => error.code === 'DELETED_ACCOUNT_CHANGED');
+  }
+});

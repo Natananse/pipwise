@@ -44,6 +44,7 @@ test('only a duplicate of the same private report is acknowledged as previously 
 
 test('share report contains useful reproduction context without account credentials', () => {
   const text = formatFeedbackReport(draft, metadata);
+  assert.doesNotMatch(text, /\bbeta\b/i);
   assert.match(text, /Rating: 4\/5/);
   assert.match(text, /Category: bug/);
   assert.match(text, /1\.0\.0 · android · ar/);

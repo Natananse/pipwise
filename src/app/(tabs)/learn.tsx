@@ -1,145 +1,216 @@
-import React, { useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { AppButton, Icon, Label, Row, Sheet } from '../../components/design';
+import { Icon, Label, Row, Sheet } from '../../components/design';
+import { CourseSwitch, LessonActivity, LessonButton, LessonStatus } from '../../components/LessonActivity';
+import { LessonGlossary } from '../../components/LessonGlossary';
 import { ReferenceScreen, referenceColors as c } from '../../components/reference';
-import { Lesson, lessonChapters, lessons, startQuiz } from '../../lib/lessons';
+import { canFinish, completeLesson, coursePath, openAttempt, suggestedReview } from '../../lib/lessonAttempts';
+import { courseLanguage, exercises, type CourseLanguage } from '../../lib/lessonExercises';
+import { useLessonProgress } from '../../lib/lessonProgress';
+import { type Lesson, lessonChapters, lessons } from '../../lib/lessons';
 import { fonts } from '../../lib/theme';
 import { responsiveLayout } from '../../lib/responsiveLayout';
 import { useWorkspace } from '../../lib/workspace';
 
-const ordinals = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const amChapters: Record<string, string> = {
+  'why-trade': 'ለምን እንገበያያለን?',
+  'market-basics': 'ገበያዎችን ማወቅ',
+  'read-charts': 'ግራፍ ማንበብ',
+  'technical-tools': 'የግራፍ መሣሪያዎች',
+  'risk-management': 'ስጋትን መቆጣጠር',
+  'trade-plans': 'የግብይት ዕቅድ ማውጣት',
+  psychology: 'አስተሳሰብን ማዳበር',
+  'practice-lab': 'የልምምድ ሂሳብዎ',
+  'review-grow': 'መለካትና መሻሻል',
+};
+const numberOf = (lesson: Lesson) => lessons.indexOf(lesson) + 1;
 
 export default function Learn() {
-  const { completed, bookmarks, toggle, loaded, update } = useWorkspace();
+  const { language, completed, bookmarks, toggle, loaded, update } = useWorkspace();
+  const store = useLessonProgress();
+  const [override, setOverride] = useState<CourseLanguage>();
+  const lang = override ?? courseLanguage(language);
+  const am = lang === 'am';
+  const direction = language === 'ar' ? 'row-reverse' : 'row';
+  const title = (item: Lesson) => am ? exercises[item.id].titleAm : item.title;
+  const chapterTitle = (item: typeof lessonChapters[number]) => am ? amChapters[item.id] : item.title;
   const { width, height } = useWindowDimensions();
   const compact = responsiveLayout({ width, height }).compactHeight;
-  const tileSize = compact ? 72 : 86;
-  const completedSet = useMemo(() => new Set(completed), [completed]);
-  const completedCount = lessons.filter(item => completedSet.has(item.id)).length;
-  const nextIndex = lessons.findIndex(item => !completedSet.has(item.id));
-  const nextLesson = lessons[Math.max(0, nextIndex)];
-  const [chapterId, setChapterId] = useState<string | null>(null);
-  const [quiz, setQuiz] = useState<ReturnType<typeof startQuiz> | null>(null);
-  const lesson = quiz?.lesson;
-  const [answer, setAnswer] = useState<number | null>(null);
+  const { next, count, unlocked } = useMemo(() => coursePath(completed), [completed]);
+  const nextLesson = next ?? lessons[0];
+  const review = suggestedReview(store.value);
+  const [chapterId, setChapterId] = useState<string>();
+  const [lesson, setLesson] = useState<Lesson>();
+  const activeId = useRef<string | undefined>(undefined);
   const [chaptersVisible, setChaptersVisible] = useState(false);
   const [libraryVisible, setLibraryVisible] = useState(false);
   const [search, setSearch] = useState('');
   const [savedOnly, setSavedOnly] = useState(false);
-  const [pathWidth, setPathWidth] = useState(Math.min(width - 40, 640));
-  const chapter = lessonChapters.find(item => item.id === chapterId) || lessonChapters.find(item => item.id === nextLesson.chapterId) || lessonChapters[0];
-  const chapterIndex = lessonChapters.findIndex(item => item.id === chapter.id);
+  const chapter = lessonChapters.find(item => item.id === (chapterId ?? nextLesson.chapterId)) ?? lessonChapters[0];
+  const chapterIndex = lessonChapters.indexOf(chapter);
   const chapterLessons = lessons.filter(item => item.chapterId === chapter.id);
-  const chapterCompleted = chapterLessons.filter(item => completedSet.has(item.id)).length;
-  const unlocked = (item: Lesson) => completedSet.has(item.id) || lessons.indexOf(item) === nextIndex || nextIndex < 0;
-  const beginLesson = (item: Lesson) => {
-    setChapterId(item.chapterId);
-    setQuiz(startQuiz(item));
-    setAnswer(null);
-    setLibraryVisible(false);
-  };
+  const chapterCompleted = chapterLessons.filter(item => completed.includes(item.id)).length;
+  const ready = loaded && store.ready;
   const openLesson = (item: Lesson) => {
-    if (loaded && unlocked(item)) beginLesson(item);
+    if (!ready || !unlocked(item.id)) return;
+    store.update(previous => openAttempt(previous, 'course', item.id));
+    setChapterId(item.chapterId);
+    setLibraryVisible(false);
+    activeId.current = item.id;
+    setLesson(item);
   };
+  const openPractice = (item: Lesson) => {
+    setLibraryVisible(false);
+    router.push({ pathname: '/mini-lesson', params: { number: String(numberOf(item)), lang } });
+  };
+  const reviewing = !!lesson && completed.includes(lesson.id);
   const finishLesson = () => {
-    if (!loaded || !lesson || answer !== lesson.correct) return;
-    if (!completedSet.has(lesson.id)) update({ completed: [...completed, lesson.id] });
-    const following = lessons.find(item => item.id !== lesson.id && !completedSet.has(item.id));
-    if (following) beginLesson(following);
-    else setQuiz(null);
+    if (!ready || !lesson || activeId.current !== lesson.id || !unlocked(lesson.id) || !canFinish(lesson.id, store.value.course[lesson.id])) return;
+    activeId.current = undefined;
+    const saved = completeLesson(store.value, completed, lesson.id);
+    if (saved !== completed) update({ completed: saved });
+    const following = coursePath(saved).next;
+    if (following && !reviewing) {
+      store.update(previous => openAttempt(previous, 'course', following.id));
+      activeId.current = following.id;
+      setChapterId(following.chapterId);
+      setLesson(following);
+    } else setLesson(undefined);
   };
   const query = search.trim().toLowerCase();
-  const filteredLessons = libraryVisible ? lessons.filter(item => (!savedOnly || bookmarks.includes(item.id))
-    && `${item.title} ${item.category} ${item.content[0]}`.toLowerCase().includes(query)) : [];
+  const filtered = libraryVisible ? lessons.filter(item => (!savedOnly || bookmarks.includes(item.id))
+    && (/^\d+$/.test(query) ? numberOf(item) === Number(query) :
+      [item.title, item.category, exercises[item.id].titleAm, exercises[item.id].intro.en, exercises[item.id].intro.am]
+        .some(value => value.toLowerCase().includes(query)))) : [];
+  const status = (item: Lesson) => completed.includes(item.id) ? am ? 'ተጠናቋል · ይከልሱ' : 'Completed · Review'
+    : !unlocked(item.id) ? am ? 'ለመክፈት የቀደሙትን ያጠናቅቁ' : 'Complete earlier lessons to unlock'
+      : store.value.course[item.id] ? am ? 'ይቀጥሉ' : 'In progress' : am ? 'ለመጀመር ዝግጁ' : 'Ready to start';
+  const closeLabel = am ? 'ዝጋ' : 'Close';
+  const chapterLabel = am ? 'ምዕራፍ' : 'Chapter';
+  const lessonLabel = am ? 'ትምህርት' : 'Lesson';
+  const libraryLabel = am ? 'የትምህርት ዝርዝር' : 'Lesson library';
+  const invitation = am ? 'ዋጋው ጨመረ። አትርፌያለሁ?' : 'Price went up. Did I profit?';
+  const challenge = am ? 'በትንተና ውስጥ የክፍያ ልምምዱን በነጻ ይሞክሩ' : 'Try the free fee challenge in Analyse';
+  const starting = next === lessons[0] && !store.value.course[next.id];
+  const continueLabel = !next ? am ? 'ትምህርቶቹን ይከልሱ' : 'Review lessons'
+    : starting ? am ? 'ትምህርት 1 ይጀምሩ' : 'Start lesson 1'
+      : am ? 'ትምህርት ' + numberOf(next) + ' ይቀጥሉ' : 'Continue lesson ' + numberOf(next);
+  const finishLabel = reviewing ? am ? 'ክለሳ ይጨርሱ' : 'Finish review' : count + 1 === lessons.length ? am ? 'ትምህርቱን ያጠናቅቁ' : 'Finish course'
+    : am ? 'አጠናቀው ይቀጥሉ' : 'Complete & continue';
+  const langSwitch = <CourseSwitch language={lang} setLanguage={setOverride} />;
 
-  return <ReferenceScreen contentStyle={{ padding: 0, gap: 0 }}>
-    <View style={{ width: '100%', maxWidth: 680, alignSelf: 'center' }}>
-      <View style={{ paddingHorizontal: 18, paddingTop: compact ? 14 : 36, paddingBottom: compact ? 14 : 28, alignItems: 'center', gap: compact ? 10 : 18 }}>
-        <Label size={compact ? 24 : width < 360 ? 25 : 29} bold color="#3D1728" style={{ fontFamily: fonts.extraBold, textAlign: 'center', lineHeight: compact ? 32 : width < 360 ? 35 : 40, letterSpacing: -0.7 }}>THE {lessons.length}-LESSON{'\n'}TRADING CHALLENGE</Label>
-        <Label size={16} color="#5B6573" style={{ textAlign: 'center' }}>Trade with confidence</Label>
-        <View style={{ width: '100%', maxWidth: 320, gap: 8, marginTop: 2 }}>
-          <Row style={{ flexWrap: 'wrap' }}><Label size={12} color={c.muted}>{completedCount} of {lessons.length} complete</Label><Pressable accessibilityRole="button" onPress={() => setLibraryVisible(true)} style={{ minHeight: 44, justifyContent: 'center' }}><Label size={13} bold color={c.blue}>Lesson library</Label></Pressable></Row>
-          <View accessibilityRole="progressbar" accessibilityLabel="Trading challenge completion" accessibilityValue={{ min: 0, max: lessons.length, now: completedCount }} style={{ height: 5, borderRadius: 5, backgroundColor: '#E9ECF2', overflow: 'hidden' }}><View style={{ width: `${completedCount / lessons.length * 100}%`, height: 5, backgroundColor: '#31C6A0' }} /></View>
+  return <ReferenceScreen contentStyle={{ maxWidth: 680, gap: compact ? 12 : 18 }}>
+    <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
+      <Label bold size={compact ? 23 : 28} color={c.ink} style={{ fontFamily: fonts.extraBold }}>{am ? 'ትምህርቶች' : 'Learn'}</Label>
+      {langSwitch}
+    </Row>
+    <View style={{ padding: compact ? 14 : 20, gap: compact ? 10 : 15, borderRadius: 22, backgroundColor: c.charcoal }}>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Label size={13} color="#E4F0E4">{am ? 'ከ' + lessons.length + ' ውስጥ ' + count + ' ተጠናቋል' : count + ' of ' + lessons.length + ' complete'}</Label>
+        <View accessibilityRole="progressbar" accessibilityLabel={am ? 'የትምህርት ሂደት' : 'Course completion'} accessibilityValue={{ min: 0, max: lessons.length, now: count }}
+          style={{ flexGrow: 1, minWidth: 60, height: 6, borderRadius: 4, backgroundColor: '#525D54', overflow: 'hidden' }}>
+          <View style={{ height: 6, width: `${count / lessons.length * 100}%`, backgroundColor: c.mint }} />
         </View>
-      </View>
-      <View style={{ paddingHorizontal: 20 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Choose chapter" onPress={() => setChaptersVisible(true)} style={{ alignSelf: 'center', minHeight: 44, justifyContent: 'center', marginBottom: 8 }}>
-          <Row><Label size={13} bold color={c.muted}>Chapter {ordinals[chapterIndex]}</Label><Icon name="chevron-down" color={c.muted} size={15} /></Row>
-        </Pressable>
-        <View accessibilityLabel={`${chapter.title}, ${chapterCompleted} of ${chapterLessons.length} lessons complete`} style={{ padding: compact ? 14 : 20, minHeight: compact ? 88 : 110, borderRadius: 22, borderWidth: 2, borderColor: c.ink, backgroundColor: chapter.color, shadowColor: c.ink, shadowOffset: { width: 4, height: 5 }, shadowRadius: 0, shadowOpacity: 0.15, elevation: 2 }}>
-          <Row><View style={{ flex: 1, gap: 8 }}><Label size={24} bold color={c.ink} style={{ fontFamily: fonts.extraBold }}>{chapter.title}</Label><Row style={{ justifyContent: 'flex-start' }}><CoinMark /><Label size={11} color={c.muted}>{chapter.category}</Label></Row></View><Label size={20} bold color={c.ink}>{chapterCompleted} / {chapterLessons.length}</Label></Row>
-        </View>
-        <View onLayout={event => setPathWidth(event.nativeEvent.layout.width)}>
-          <Svg width="100%" height={compact ? 36 : 62} preserveAspectRatio="none" viewBox={`0 0 ${pathWidth} 62`}><Path d={`M${tileSize / 2} 0 V62`} stroke={c.ink} strokeWidth={3} strokeLinecap="round" fill="none" /></Svg>
-          {chapterLessons.map((item, index) => {
-            const done = completedSet.has(item.id);
-            const active = unlocked(item);
-            const reverse = index % 2 === 1;
-            const globalIndex = lessons.indexOf(item);
-            return <View key={item.id}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Lesson ${globalIndex + 1}: ${item.title}. ${done ? 'Completed, review lesson' : active ? 'Ready to start' : 'Complete earlier lessons to unlock'}`} accessibilityState={{ disabled: !active || !loaded }} disabled={!active || !loaded} onPress={() => openLesson(item)} style={({ pressed }) => ({ minHeight: compact ? 88 : 104, flexDirection: reverse ? 'row-reverse' : 'row', alignItems: 'center', gap: width < 360 ? 14 : 20, opacity: active ? pressed ? 0.7 : 1 : 0.42 })}>
-                <View style={{ width: tileSize, height: tileSize, borderRadius: 24, backgroundColor: done ? '#E4F8ED' : active ? chapter.color : '#EEF0F3', borderWidth: 2, borderColor: active ? c.ink : '#929AA3', alignItems: 'center', justifyContent: 'center', shadowColor: c.ink, shadowOffset: { width: 4, height: 5 }, shadowOpacity: 0.13, shadowRadius: 0, elevation: active ? 2 : 0 }}>
-                  {done ? <Icon name="checkmark" size={39} color="#1D9765" /> : globalIndex === 0 ? <TargetMark /> : <Icon name={item.icon} size={36} color={active ? c.ink : '#929AA3'} />}
-                  {!active && <View style={{ position: 'absolute', bottom: -7, right: -6, backgroundColor: '#F5F8FC', borderRadius: 12, padding: 4 }}><Icon name="lock-closed" size={13} color="#8993A0" /></View>}
-                </View>
-                <View style={{ flex: 1, gap: 5 }}>
-                  <Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap', gap: 10 }}><Label size={13} color={active ? c.ink : c.muted}>Lesson {globalIndex + 1}</Label><View style={{ width: 66, height: 5, borderRadius: 5, backgroundColor: '#E8EAF0' }}><View style={{ width: done ? '100%' : active ? '10%' : '0%', height: 5, borderRadius: 5, backgroundColor: '#2CC6A1' }} /></View></Row>
-                  <Label size={width < 360 ? 16 : 18} bold color={c.ink} style={{ fontFamily: fonts.extraBold }}>{item.title}</Label>
-                  {active && !done && <Label size={10} color={c.muted}>{item.minutes} min · Tap to start</Label>}
-                </View>
-              </Pressable>
-              {index < chapterLessons.length - 1 && <Svg width="100%" height={compact ? 44 : 70} preserveAspectRatio="none" viewBox={`0 0 ${pathWidth} 70`}>
-                <Path d={reverse ? `M${pathWidth - tileSize / 2} 0 V15 Q${pathWidth - tileSize / 2} 35 ${pathWidth - tileSize / 2 - 20} 35 H${tileSize / 2 + 20} Q${tileSize / 2} 35 ${tileSize / 2} 55 V70` : `M${tileSize / 2} 0 V15 Q${tileSize / 2} 35 ${tileSize / 2 + 20} 35 H${pathWidth - tileSize / 2 - 20} Q${pathWidth - tileSize / 2} 35 ${pathWidth - tileSize / 2} 55 V70`} stroke={done ? '#2CC6A1' : '#DEE4EB'} strokeWidth={3} strokeDasharray={done ? undefined : '2 9'} strokeLinecap="round" fill="none" />
-              </Svg>}
-            </View>;
-          })}
-        </View>
-        <View style={{ paddingTop: 32, paddingBottom: 12, gap: 14 }}>
-          <AppButton label={nextIndex < 0 ? 'Review the challenge' : `Continue lesson ${nextIndex + 1}`} icon="arrow-forward" disabled={!loaded} onPress={() => openLesson(nextLesson)} />
-          <Pressable accessibilityRole="button" onPress={() => setChaptersVisible(true)} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Label size={12} bold color={c.blue}>Explore all {lessonChapters.length} chapters</Label></Pressable>
-          <Label size={10} color={c.muted} style={{ textAlign: 'center', maxWidth: 420, alignSelf: 'center' }}>Short lessons, one clear idea at a time. Progress is saved on this device. Educational practice with virtual funds.</Label>
-        </View>
-      </View>
+      </Row>
+      <Label size={compact ? 18 : 22} bold color="white">{title(nextLesson)}</Label>
+      <LessonButton label={continueLabel} disabled={!ready} onPress={() => openLesson(nextLesson)} />
+      {starting && <Label size={13} color="#E4F0E4">{am ? 'ለክፍያ የሚያስፈልገውን ምንዛሬ በመለየት ይጀምሩ።' : 'Start by matching each person’s payment to the currency they need.'}</Label>}
     </View>
+    <LessonStatus language={lang} store={store} />
+    {review && <Pressable accessibilityRole="link" onPress={() => openPractice(review)} style={{ padding: 16, borderRadius: 18, backgroundColor: '#E4F3E7', gap: 6 }}>
+      <Label bold color="#175337">{(am ? 'አጭር ክለሳ · ' : 'Quick review · ') + title(review)}</Label>
+      <Label color={c.ink}>{am ? 'በመጀመሪያ ሙከራ ያመለጠዎትን እንደገና ይለማመዱ። ውጤትዎ አይቀየርም።' : 'This took more than one try. Practice it again without changing your score.'}</Label>
+    </Pressable>}
+    <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
+      <Pressable accessibilityRole="button" onPress={() => setLibraryVisible(true)} style={{ minHeight: 46, justifyContent: 'center' }}>
+        <Label bold color="#24563B" style={{ textDecorationLine: 'underline' }}>{libraryLabel}</Label>
+      </Pressable>
+      <LessonGlossary language={lang} />
+    </Row>
+    <Pressable accessibilityRole="link" accessibilityLabel={invitation + ' ' + challenge} onPress={() => router.push('/puzzle?code=PW21')}
+      style={({ pressed }) => ({ minHeight: 48, alignItems: 'center', flexDirection: direction, gap: 10, paddingVertical: 8, opacity: pressed ? .65 : 1 })}>
+      <Icon name="stats-chart-outline" color={c.green} />
+      <View style={{ flex: 1 }}><Label size={15} bold color={c.ink}>{invitation}</Label><Label size={13} color="#515D53">{challenge}</Label></View>
+      <Icon name={language === 'ar' ? 'arrow-back' : 'arrow-forward'} color={c.ink} />
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ምዕራፍ ይምረጡ' : 'Choose chapter'} onPress={() => setChaptersVisible(true)}
+      style={{ borderRadius: 18, padding: 16, gap: 6, backgroundColor: chapter.color }}>
+      <Row style={{ flexWrap: 'wrap' }}>
+        <Label color="#49594E" bold>{chapterLabel + ' ' + (chapterIndex + 1) + ' / ' + lessonChapters.length}</Label>
+        <Label bold>{chapterCompleted} / {chapterLessons.length}</Label>
+      </Row>
+      <Row><Label size={20} bold style={{ flex: 1 }}>{chapterTitle(chapter)}</Label><Icon name="chevron-down" color={c.ink} /></Row>
+    </Pressable>
+    <View style={{ paddingHorizontal: 4 }}>
+      {chapterLessons.map((item, index) => {
+        const done = completed.includes(item.id);
+        const active = unlocked(item.id);
+        const disabled = !active || !ready;
+        const number = numberOf(item);
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={lessonLabel + ' ' + number + ' · ' + title(item) + '. ' + status(item)}
+          accessibilityState={{ disabled }} disabled={disabled} onPress={() => openLesson(item)}
+          style={({ pressed }) => ({ flexDirection: direction, minHeight: 86, alignItems: 'center', gap: 16, opacity: pressed ? .7 : 1 })}>
+          <View style={{ width: 48, alignSelf: 'stretch', alignItems: 'center' }}>
+            <View style={{ width: 3, flex: 1, backgroundColor: !index ? 'transparent' : active ? '#5EAC8D' : '#D3DDD5' }} />
+            <View style={{ width: 46, height: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 23, backgroundColor: done ? '#C5F6DB' : active ? c.ink : '#E3E8E2' }}>
+              {done ? <Icon name="checkmark" color="#155B46" /> : active ? <Label bold size={17} color="white">{number}</Label> : <Icon name="lock-closed-outline" color="#526154" />}
+            </View>
+            <View style={{ width: 3, flex: 1, backgroundColor: index === chapterLessons.length - 1 ? 'transparent' : done ? '#5EAC8D' : '#D3DDD5' }} />
+          </View>
+          <View style={{ flex: 1, gap: 4, paddingVertical: 14 }}>
+            <Label size={13} color="#515D53">{lessonLabel + ' ' + number}</Label>
+            <Label bold size={17} color={active ? c.ink : '#536057'}>{title(item)}</Label>
+            {active && <Label size={13} color="#23563E">{status(item)}</Label>}
+          </View>
+          {bookmarks.includes(item.id) && <Icon name="bookmark" color="#285338" />}
+        </Pressable>;
+      })}
+    </View>
+    <Pressable accessibilityRole="button" onPress={() => setChaptersVisible(true)} style={{ minHeight: 46, alignItems: 'center', justifyContent: 'center' }}>
+      <Label bold color="#24563B">{am ? 'ሁሉንም ምዕራፎች ይመልከቱ' : 'Explore all chapters'}</Label>
+    </Pressable>
+    <Label size={13} color="#515D53">{am ? 'ሂደትዎ በዚህ መሣሪያ ይቀመጣል። ገንዘቡ ለልምምድ ብቻ ነው። የአማርኛ ትርጉሙ ረቂቅ ነው፣ የቋንቋ ባለሙያ ግምገማ ይጠብቃል።' : 'Your progress stays on this device. All examples use virtual funds. The Amharic translation is a draft awaiting fluent review.'}</Label>
 
-    <Sheet visible={chaptersVisible} title="Your learning chapters" onClose={() => setChaptersVisible(false)}>
-      {lessonChapters.map((item, index) => {
-        const done = item.lessonIds.filter(id => completedSet.has(id)).length;
-        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Chapter ${index + 1}, ${item.title}, ${done} of ${item.lessonIds.length} complete`} onPress={() => { setChapterId(item.id); setChaptersVisible(false); }} style={({ pressed }) => ({ padding: 16, borderRadius: 18, borderWidth: 1, borderColor: item.id === chapter.id ? c.blue : c.line, backgroundColor: item.color, opacity: pressed ? 0.7 : 1 })}><Row><View style={{ flex: 1 }}><Label size={10} color={c.muted}>CHAPTER {index + 1}</Label><Label size={18} bold color={c.ink}>{item.title}</Label></View><Label bold color={c.ink}>{done}/{item.lessonIds.length}</Label></Row></Pressable>;
+    <Sheet visible={chaptersVisible} title={am ? 'ምዕራፎች' : 'Chapters'} closeLabel={closeLabel} onClose={() => setChaptersVisible(false)}>
+      {chaptersVisible && lessonChapters.map((item, index) => {
+        const done = item.lessonIds.filter(id => completed.includes(id)).length;
+        return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item.id === chapter.id }}
+          onPress={() => { setChapterId(item.id); setChaptersVisible(false); }}
+          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: item.id === chapter.id ? c.ink : c.line, backgroundColor: item.color, gap: 4 }}>
+          <Label size={13}>{chapterLabel + ' ' + (index + 1) + ' · ' + done + '/' + item.lessonIds.length}</Label><Label size={17} bold>{chapterTitle(item)}</Label>
+        </Pressable>;
       })}
     </Sheet>
 
-    <Sheet visible={libraryVisible} title="Lesson library" onClose={() => setLibraryVisible(false)}>
-      <TextInput accessibilityLabel="Search lessons" value={search} onChangeText={setSearch} placeholder="Search a topic or lesson" placeholderTextColor={c.muted} style={{ minHeight: 48, borderWidth: 1, borderColor: c.line, borderRadius: 14, paddingHorizontal: 14, color: c.ink, fontFamily: fonts.medium, backgroundColor: '#F5F8FC' }} />
-      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: savedOnly }} onPress={() => setSavedOnly(value => !value)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}><Icon name={savedOnly ? 'checkbox' : 'square-outline'} color={c.blue} /><Label color={c.ink}>Saved lessons only</Label></Pressable>
-      {!filteredLessons.length && <Label color={c.muted}>No lessons match. Try another search or save a lesson for later.</Label>}
-      {filteredLessons.map(item => <Pressable key={item.id} disabled={!loaded || !unlocked(item)} accessibilityRole="button" accessibilityState={{ disabled: !loaded || !unlocked(item) }} onPress={() => openLesson(item)} style={{ paddingVertical: 12, borderBottomWidth: 1, borderColor: c.line, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: unlocked(item) ? 1 : 0.45 }}><Icon name={completedSet.has(item.id) ? 'checkmark-circle-outline' : unlocked(item) ? item.icon : 'lock-closed-outline'} color={c.blue} /><View style={{ flex: 1 }}><Label bold color={c.ink}>{item.title}</Label><Label size={10} color={c.muted}>{item.category} · {completedSet.has(item.id) ? 'Completed' : unlocked(item) ? 'Ready to start' : 'Complete earlier lessons to unlock'}</Label></View></Pressable>)}
+    <Sheet visible={libraryVisible} title={libraryLabel} closeLabel={closeLabel} onClose={() => setLibraryVisible(false)}>
+      <TextInput accessibilityLabel={am ? 'ትምህርቶች ይፈልጉ' : 'Search lessons'} value={search} onChangeText={setSearch} placeholder={am ? 'ርዕስ ወይም ቁጥር ይፈልጉ' : 'Search by topic or number'} placeholderTextColor="#56615A"
+        style={{ minHeight: 50, padding: 12, fontSize: 16, borderWidth: 1, borderColor: '#92A199', borderRadius: 14, color: c.ink, fontFamily: am ? fonts.ethiopic : fonts.medium }} />
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: savedOnly }} onPress={() => setSavedOnly(value => !value)} style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <Icon name={savedOnly ? 'checkbox' : 'square-outline'} color={c.blue} /><Label style={{ flex: 1 }}>{am ? 'የተቀመጡ ትምህርቶች ብቻ' : 'Saved lessons only'}</Label>
+      </Pressable>
+      {!filtered.length && <Label>{am ? 'የሚዛመድ ትምህርት የለም። ሌላ ቃል ይሞክሩ።' : 'No lessons match. Try another search or save a lesson for later.'}</Label>}
+      {filtered.map(item => <View key={item.id} style={{ paddingBottom: 10, borderBottomWidth: 1, borderColor: c.line }}>
+        <Pressable disabled={!ready || !unlocked(item.id)} accessibilityRole="button" accessibilityState={{ disabled: !ready || !unlocked(item.id) }} onPress={() => openLesson(item)} style={{ minHeight: 52, gap: 4 }}>
+          <Label bold>{numberOf(item) + '. ' + title(item)}</Label><Label size={13} color="#515D53">{status(item)}</Label>
+        </Pressable>
+        <Pressable accessibilityRole="link" accessibilityLabel={(am ? 'ያለ ውጤት ይለማመዱ · ' : 'Practice without credit · ') + title(item)} onPress={() => openPractice(item)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Label bold color="#24563B">{am ? 'ያለ ውጤት ይለማመዱ' : 'Practice without credit'}</Label>
+        </Pressable>
+      </View>)}
     </Sheet>
 
-    <Sheet visible={!!lesson} scrollKey={lesson?.id} title="Your learning moment" onClose={() => setQuiz(null)}>
-      {quiz && lesson && <>
-        <Row><Label size={11} color={c.muted}>LESSON {lessons.indexOf(lesson) + 1} / {lessons.length}</Label><Pressable accessibilityRole="button" accessibilityLabel={`${bookmarks.includes(lesson.id) ? 'Unsave' : 'Save'} lesson`} onPress={() => toggle('bookmarks', lesson.id)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><Icon name={bookmarks.includes(lesson.id) ? 'bookmark' : 'bookmark-outline'} color={c.blue} /></Pressable></Row>
-        <Label size={26} bold color={c.ink}>{lesson.title}</Label>
-        <Label size={11} color={c.muted}>{lesson.category} · {lesson.minutes} minute learning moment</Label>
-        {lesson.content.map((paragraph, index) => index === lesson.content.length - 1
-          ? <View key={index} style={{ gap: 4 }}><Label bold color={c.ink}>Try it</Label><Label size={15} color="#5D6E7E">{paragraph}</Label></View>
-          : <Label key={index} size={15} color={c.ink}>{paragraph}</Label>)}
-        <View style={{ height: 1, backgroundColor: c.line }} />
-        <Label bold size={17} color={c.ink}>Quick check</Label><Label color={c.ink}>{lesson.question}</Label>
-        <View accessibilityRole="radiogroup" accessibilityLabel={lesson.question} style={{ gap: 10 }}>
-          {quiz.order.map(index => <Pressable key={index} accessibilityRole="radio" accessibilityState={{ checked: answer === index }} onPress={() => setAnswer(index)} style={({ pressed }) => ({ minHeight: 56, justifyContent: 'center', borderRadius: 16, borderWidth: 1.5, borderColor: answer === index ? c.blue : c.line, backgroundColor: answer === index ? '#EAF3FF' : '#FFFFFF', padding: 14, opacity: pressed ? 0.7 : 1 })}><Label size={14} bold={answer === index} color={c.ink}>{lesson.answers[index]}</Label></Pressable>)}
-        </View>
-        {answer !== null && <View accessibilityRole="alert"><Label size={14} color={answer === lesson.correct ? '#116440' : '#A72D35'}>{answer === lesson.correct ? 'Correct.' : 'Review the explanation and try again.'}</Label></View>}
-        <AppButton label={completedCount === lessons.length ? 'Finish review' : completedSet.has(lesson.id) ? 'Continue learning' : completedCount + 1 === lessons.length ? 'Finish the challenge' : 'Complete & continue'} icon="arrow-forward" disabled={!loaded || answer !== lesson.correct} onPress={finishLesson} />
+    <Sheet visible={!!lesson} scrollKey={lesson?.id} title={lessonLabel + ' ' + (lesson ? numberOf(lesson) : '') + ' / ' + lessons.length} closeLabel={closeLabel} onClose={() => setLesson(undefined)}>
+      {lesson && <>
+        <Row style={{ flexWrap: 'wrap' }}>
+          {langSwitch}
+          <Pressable accessibilityRole="button" accessibilityLabel={bookmarks.includes(lesson.id) ? am ? 'ከተቀመጡ ትምህርቶች ያስወግዱ' : 'Unsave lesson' : am ? 'ትምህርቱን ያስቀምጡ' : 'Save lesson'}
+            onPress={() => toggle('bookmarks', lesson.id)} style={{ width: 46, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={bookmarks.includes(lesson.id) ? 'bookmark' : 'bookmark-outline'} color={c.ink} />
+          </Pressable>
+        </Row>
+        <LessonActivity lesson={lesson} mode="course" review={reviewing} language={lang} finishLabel={finishLabel} onFinish={finishLesson} />
       </>}
     </Sheet>
   </ReferenceScreen>;
-}
-
-function CoinMark() {
-  return <View style={{ width: 21, height: 21, borderRadius: 11, borderWidth: 1.5, borderColor: c.ink, backgroundColor: '#F3CE58', alignItems: 'center', justifyContent: 'center' }}><Label bold size={12} color={c.ink}>$</Label></View>;
-}
-function TargetMark() {
-  return <Svg width={57} height={57} viewBox="0 0 60 60"><Circle cx={30} cy={30} r={25} fill="#F4CED8" stroke={c.ink} strokeWidth={2} /><Circle cx={30} cy={30} r={16} fill="#F6FCFF" stroke={c.ink} strokeWidth={1.8} /><Circle cx={30} cy={30} r={5} fill="#EC6B7D" stroke={c.ink} strokeWidth={1.3} /></Svg>;
 }

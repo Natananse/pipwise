@@ -115,15 +115,15 @@ export default function DeleteAccount() {
 
   return <LegalPage title="Delete your PipWise account" subtitle="Use this page without installing PipWise. Sign in to verify ownership, then confirm permanent deletion.">
     <LegalSection title="What deletion removes">
-      <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, and account-linked chart-review usage are permanently deleted from the active service.</LegalText>
-      <LegalText>The app also clears local PipWise data on the device or browser where you confirm deletion. Local-only practice records on your other devices need to be cleared there. Independently shared files and app-store subscription billing are not removed by this action. Cancel any subscription through your store account.</LegalText>
+      <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, and account-linked AI review usage are permanently deleted from the active service.</LegalText>
+      <LegalText>Deletion also clears this account’s local practice records in the current app or browser. Demo records and other accounts stay separate. Clear local records on other devices there. Independently shared files and app-store subscriptions remain under your control. Cancel any subscription through your store account.</LegalText>
       <LegalText>Backup and provider security-log retention is described in the privacy policy. This page never asks for payment information or a new account.</LegalText>
       <LegalText>If you cannot sign in, email {legalDetails.contactEmail} from your account email address with the subject “PipWise account deletion”. We verify ownership and complete account-data deletion within 30 days. Feedback is kept for up to 12 months unless your account is deleted sooner.</LegalText>
       <AppButton label="Email a deletion request" variant="secondary" onPress={() => { void run(async () => { await Linking.openURL(`mailto:${legalDetails.contactEmail}?subject=PipWise%20account%20deletion`); }); }} />
     </LegalSection>
     {deleted ? <LegalSection title="Account deleted">
       <LegalText>Your PipWise account and associated active service data have been deleted.</LegalText>
-      <LegalText>{localCleared ? 'Saved PipWise information on this browser or device has also been cleared.' : 'Finish clearing saved information on this browser or device below.'}</LegalText>
+      <LegalText>{localCleared ? 'This account’s practice records have been cleared from this app or browser.' : 'Finish clearing this account’s saved information below.'}</LegalText>
       {!localCleared && <AppButton label="Finish clearing this device" busy={busy} onPress={() => { void run(clearLocal); }} />}
       <AppButton label="Return to onboarding" variant="secondary" disabled={busy || !localCleared} onPress={() => router.replace('/onboarding')} />
     </LegalSection> : <LegalSection title={session ? 'Confirm your account' : 'Verify account ownership'}>

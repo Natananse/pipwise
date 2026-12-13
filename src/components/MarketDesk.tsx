@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { ScreenSystemBars } from './ScreenSystemBars';
 import * as WebBrowser from 'expo-web-browser';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -8,7 +8,7 @@ import { type Asset, assets } from '../lib/market';
 import { analyzeMarket, type MarketAnalysis } from '../lib/marketAnalysis';
 import { useMarketResource } from '../lib/marketProvider';
 import { sampleMarket } from '../lib/marketSample';
-import { type MarketArticle, type MarketResource, type MarketTimeframe, marketTimeframes } from '../lib/marketTypes';
+import { completedAtCapture, type MarketArticle, type MarketResource, type MarketTimeframe, marketTimeframes } from '../lib/marketTypes';
 import { useWorkspace } from '../lib/workspace';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 import { MarketBadge } from './MarketBadge';
@@ -18,11 +18,12 @@ import { Icon, Label, Row } from './design';
 const c = { bg: '#0C100F', card: '#151B18', line: '#29332D', ink: '#F4F6EF', sub: '#A0AAA2', mint: '#6EE7BE', coral: '#FF9DA5', gold: '#EFCC83' };
 const emptyCandles: never[] = [];
 const stateLabels: Record<MarketResource<unknown>['state'], string> = {
-  idle: 'Not checked', loading: 'Connecting', ready: 'Available', stale: 'Saved data · refresh needed',
-  offline: 'Feed unreachable', unavailable: 'Not connected', error: 'Request failed',
+  idle: 'Not checked', loading: 'Connecting', ready: 'Available', stale: 'Stale · last available data',
+  offline: 'Feed unreachable', unavailable: 'Unavailable', error: 'Request failed',
 };
 
 export function MarketDesk() {
+  const focused = useIsFocused();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const layout = responsiveLayout({ width, height, insets });
@@ -34,17 +35,19 @@ export function MarketDesk() {
   const [linkError, setLinkError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    if (!focused) return;
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
-  }, []);
+  }, [focused]);
   const asset = assets.find(item => item.symbol === symbol) ?? assets[0];
   const sample = mode === 'sample';
-  const quote = useMarketResource('quote', symbol, timeframe, !sample);
-  const candles = useMarketResource('candles', symbol, timeframe, !sample);
-  const news = useMarketResource('news', symbol, timeframe, !sample);
+  const quote = useMarketResource('quote', symbol, timeframe, focused && !sample);
+  const candles = useMarketResource('candles', symbol, timeframe, focused && !sample);
+  const news = useMarketResource('news', symbol, timeframe, focused && !sample);
   const fixture = useMemo(() => sample ? sampleMarket(asset, timeframe) : null, [asset, sample, timeframe]);
   const shownQuote = fixture?.quote ?? quote.data;
   const series = fixture?.series ?? candles.data;
+  const forming = !!series && !completedAtCapture(series, series.candles.length - 1);
   const evaluationNow = Math.max(now, quote.lastCheckedAt ?? 0, candles.lastCheckedAt ?? 0, news.lastCheckedAt ?? 0);
   const analysis = useMemo(() => series ? analyzeMarket(series, { now: evaluationNow, sample, news: sample ? null : news.data }) : null, [news.data, evaluationNow, sample, series]);
   const articles = sample ? [] : (news.data?.articles ?? []).filter(article => article.publishedAt <= evaluationNow && evaluationNow - article.publishedAt <= 72 * 3600000);
@@ -74,7 +77,7 @@ export function MarketDesk() {
         <Pill label="Try sample data" selected={sample} onPress={() => setMode('sample')} />
       </Row>
       {sample ? <Notice title="SAMPLE DATA" detail="Synthetic prices and candles for testing the tools. These are fixed examples from October 2026, with no real news feed." color={c.gold} />
-        : <Notice title={quote.data || candles.data ? 'PROVIDER DATA' : 'LIVE FEEDS AWAITING ACCESS'} detail={quote.data || candles.data ? 'Each feed shows its own source and timestamp. Saved or delayed prices may differ from the current market.' : 'Market prices and news are not connected yet. You can save a watchlist and try all chart and analysis tools with sample data.'} color={c.mint} />}
+        : <Notice title={quote.data || candles.data ? 'PROVIDER DATA' : busy ? 'CHECKING FEEDS' : 'PROVIDER DATA UNAVAILABLE'} detail={quote.data || candles.data ? 'Each feed shows its own source and timestamp. Saved or delayed prices may differ from the current market.' : busy ? 'Checking the selected provider and instrument.' : 'Prices are unavailable. Try sample data to explore simulated candles offline.'} color={c.mint} />}
       {storageError && <Notice title="Watchlist storage" detail={storageError} color={c.coral} />}
 
       <View style={{ gap: 10 }}>
@@ -91,26 +94,26 @@ export function MarketDesk() {
             <Label size={11} color={c.sub}>{symbol === 'USD/JPY' ? 'JPY per USD' : symbol === 'SPX/USD' ? 'Index points' : 'Quoted in USD'}</Label>
             {shownQuote?.changePercent !== null && shownQuote?.changePercent !== undefined && <Label bold size={14} color={shownQuote.changePercent >= 0 ? c.mint : c.coral}>{shownQuote.changePercent >= 0 ? '+' : ''}{shownQuote.changePercent.toFixed(2)}% · {sample ? 'since the previous UTC close' : 'provider change'}</Label>}
           </View>
-          {shownQuote && <View style={{ gap: 5 }}><Label size={11} color={c.sub}>{shownQuote.source} · {sample ? 'synthetic' : shownQuote.kind}</Label><Label size={10} color={c.sub}>Price as of {utc(shownQuote.asOf)}</Label>{!sample && <Label size={10} color={c.sub}>Market {shownQuote.marketOpen === null ? 'hours unknown' : shownQuote.marketOpen ? 'open' : 'closed'}{quote.fromCache ? ' · cached' : ''}</Label>}</View>}
+          {shownQuote && <View style={{ gap: 5 }}><Label size={11} color={c.sub}>{shownQuote.source} · {sample ? 'synthetic' : shownQuote.kind}</Label><Label size={10} color={c.sub}>Price as of {utc(shownQuote.asOf)}</Label>{!sample && <Label size={10} color={c.sub}>Market at last update · {shownQuote.marketOpen === null ? 'hours unknown' : shownQuote.marketOpen ? 'open' : 'closed'}{quote.fromCache ? ' · cached' : ''}</Label>}</View>}
           {!sample && <FeedStatus label="Price" resource={quote} />}
           <View style={s.rule} /><Label size={11} color={c.sub}>Virtual orders use the moving practice market. The prices here are for research only.</Label>
         </View>
 
         <View style={[s.card, { flex: wide ? 0.64 : undefined, padding: 12 }]}>
           <TradingChart key={`${symbol}-${timeframe}-${mode}`} asset={asset} terminal referenceUI accentColor={c.mint} plotHeight={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 260, 140) : wide ? 330 : 260} external={{
-            candles: series?.candles ?? emptyCandles, timeframe, sample,
+            candles: series?.candles ?? emptyCandles, timeframe, sample, forming,
             loading: !sample && !series && candles.state === 'loading',
             error: !sample && !series && candles.state !== 'loading' ? candles.error ?? 'Candles are not connected yet. Try sample data to explore the chart.' : '',
             onTimeframeChange: value => { if (marketTimeframes.includes(value as MarketTimeframe)) setTimeframe(value as MarketTimeframe); },
             onRetry: () => { void candles.refresh(); },
           }} />
-          <Label size={10} color={c.sub}>{series ? `${series.source} · ${series.candles.length} bars · UTC` : 'Historical candles awaiting a connected feed'}</Label>
-          <Label size={10} color={c.sub}>Touch to inspect OHLC · Zoom and pan in chart tools. The latest candle may still be forming.</Label>
+          <Label size={10} color={c.sub}>{series ? `${series.source} · ${series.candles.length} bars · Latest open ${utc(series.candles[series.candles.length - 1].time)}` : 'No provider candles available'}</Label>
+          <Label size={10} color={c.sub}>Hold to inspect OHLC. {forming ? 'The last bar is unconfirmed and excluded from indicators.' : 'Only completed bars contribute to indicators.'}</Label>
           {!sample && <FeedStatus label="Candles" resource={candles} />}
         </View>
       </View>
 
-      <Outlook analysis={analysis} asset={asset} sample={sample} cached={!sample && candles.fromCache} />
+      <Outlook analysis={analysis} asset={asset} sample={sample} cached={!sample && candles.fromCache} stale={!sample && candles.state === 'stale'} />
 
       <View style={s.card}>
         <SectionTitle eyebrow="FUNDAMENTAL CONTEXT" title="News behind the market" icon="newspaper-outline" />
@@ -139,18 +142,19 @@ export function MarketDesk() {
 }
 
 function MarketTile({ asset, selected, sample, saved, onSelect, onStar }: { asset: Asset; selected: boolean; sample: boolean; saved: boolean; onSelect: () => void; onStar: () => void }) {
-  const quote = useMarketResource('quote', asset.symbol, '1h', !sample);
+  const focused = useIsFocused();
+  const quote = useMarketResource('quote', asset.symbol, '1h', focused && !sample);
   const fixture = useMemo(() => sample ? sampleMarket(asset, '1h').quote : null, [asset, sample]);
   const data = sample ? fixture : quote.data;
   return <View style={[s.tile, { borderColor: selected ? '#538B70' : c.line, backgroundColor: selected ? '#1C3026' : c.card }]}>
     <Row><MarketBadge asset={asset} size={25} /><Action label={`${saved ? 'Remove' : 'Add'} ${asset.symbol} ${saved ? 'from' : 'to'} watchlist`} icon={saved ? 'star' : 'star-outline'} selected={saved} onPress={onStar} /></Row>
     <Pressable accessibilityRole="button" accessibilityLabel={`View ${asset.symbol}${selected ? ', selected' : ''}`} accessibilityState={{ selected }} onPress={onSelect} style={({ pressed }) => ({ gap: 5, minHeight: 64, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
-      <Label bold size={13} color={c.ink}>{asset.symbol}</Label><Label bold size={14} color={c.ink}>{data ? formatPrice(asset, data.price) : '—'}</Label><Label size={9} color={sample ? c.gold : c.sub}>{sample ? 'SAMPLE' : quote.state === 'loading' ? 'Checking…' : data ? `${quote.fromCache ? 'Cached · ' : ''}${utc(data.asOf)}` : stateLabels[quote.state]}</Label>
+      <Label bold size={13} color={c.ink}>{asset.symbol}</Label><Label bold size={14} color={c.ink}>{data ? formatPrice(asset, data.price) : '—'}</Label><Label size={9} color={sample ? c.gold : c.sub}>{sample ? 'SIMULATED' : data ? `${quote.state === 'stale' ? 'Stale · ' : ''}${data.marketOpen === false ? 'Closed' : data.kind} · ${utc(data.asOf)}` : stateLabels[quote.state]}</Label>
     </Pressable>
   </View>;
 }
 
-function Outlook({ analysis, asset, sample, cached }: { analysis: MarketAnalysis | null; asset: Asset; sample: boolean; cached: boolean }) {
+function Outlook({ analysis, asset, sample, cached, stale }: { analysis: MarketAnalysis | null; asset: Asset; sample: boolean; cached: boolean; stale: boolean }) {
   const i = analysis?.indicators;
   const ready = analysis?.status === 'ready' && !!i;
   const color = analysis?.bias === 'bullish' ? c.mint : analysis?.bias === 'bearish' ? c.coral : c.gold;
@@ -162,6 +166,7 @@ function Outlook({ analysis, asset, sample, cached }: { analysis: MarketAnalysis
   ] : [];
   return <View style={s.card}>
     <SectionTitle eyebrow={sample ? 'SAMPLE OUTLOOK' : 'TECHNICAL OUTLOOK'} title="Trend, momentum & breakout levels" icon="analytics-outline" />
+    {stale && <Label bold size={12} color={c.gold}>Stale snapshot · refresh before using these readings.</Label>}
     {ready ? <><View style={[s.badge, { backgroundColor: `${color}16` }]}><Label bold size={13} color={color}>{sample ? 'Sample · ' : ''}{analysis.bias === 'mixed' ? 'Mixed conditions' : `${analysis.bias === 'bullish' ? 'Bullish' : 'Bearish'} alignment`}</Label></View>
       <Label size={13} color={c.sub}>{analysis.explanation}</Label>
       <Label size={10} color={c.sub}>{analysis.metadata.candlesUsed} completed {analysis.metadata.timeframe} candles · {analysis.metadata.timeframe === '1D' ? `Latest analyzed bar date ${new Date(analysis.metadata.lastClosedAt! - 86400000).toISOString().slice(0, 10)} (UTC date anchor)` : `Last close ${utc(analysis.metadata.lastClosedAt!)}`}{cached ? ' · saved data' : ''}</Label>
@@ -193,7 +198,7 @@ function Pill({ label, onPress, selected = false, disabled = false, icon }: { la
 function formatPrice(asset: Asset, value: number) {
   return value.toLocaleString('en-US', { minimumFractionDigits: asset.precision, maximumFractionDigits: asset.precision });
 }
-function utc(time: number) { return new Date(time).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
+function utc(time: number) { return new Date(time).toISOString().slice(0, 19).replace('T', ' ') + ' UTC'; }
 const fundamentalDrivers: Record<string, string> = {
   'EUR/USD': 'Compare ECB and Federal Reserve rate expectations, euro area and US inflation, and relative growth. A story about one currency does not automatically determine the pair’s direction.',
   'GBP/USD': 'Compare Bank of England and Federal Reserve expectations, UK and US inflation, employment, and growth. Assess the surprise relative to what markets expected.',

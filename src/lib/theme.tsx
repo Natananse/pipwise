@@ -5,6 +5,7 @@ import { StartupSystemBars } from '../components/ScreenSystemBars';
 
 export type Mode = 'system' | 'light' | 'dark';
 export const fonts = {
+  ethiopic: 'NotoSansEthiopic_500Medium',
   medium: 'Manrope_500Medium',
   semibold: 'Manrope_600SemiBold',
   bold: 'Manrope_700Bold',

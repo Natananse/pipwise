@@ -18,7 +18,9 @@ Inside the custom analysis workspace, **Provider data** is the default. With no 
 
 Practice orders, open positions and the latest candle close use the same simulated quote. Older fixed-price positions keep their original valuation rules. Research quotes never enter the practice wallet.
 
-The simulator and fixed samples each build one price history per instrument. The six UTC timeframes use the first open, highest high, lowest low and final close across their underlying bars. The simulator keeps up to 120 candles per timeframe. It generates older history only where the smaller bars no longer cover it. On restart it reconciles overlapping bars in earlier saves and keeps the executable quote and random sequence. When a pause spans several periods, the previous close carries forward until the next tick.
+The simulator and fixed samples each build one price history per instrument. The six UTC timeframes use the first open, highest high, lowest low and final close across their underlying bars. The simulator keeps up to 120 candles per timeframe. It generates older history only where the smaller bars no longer cover it. On restart it reconciles overlapping bars in earlier saves and keeps the executable quote and random sequence. The simulator rounds price observations to each instrument’s tick precision before aggregating. Regression checks compare those OHLC numbers exactly, with zero tolerance.
+
+The simulation clock starts at a UTC timestamp and advances one second for each active timer event. Pausing, leaving all active practice views, backgrounding or closing the app freezes it. Resuming waits for a new event and preserves the saved history. Device clock changes never generate price observations. The simulated clock can therefore differ from the device time. Older saves retain all validated bars, including genuinely flat intervals. No price movement or order execution is assumed during a pause.
 
 All sample timeframes share a fixed observation time. Sample percentage change uses the previous UTC daily close. The moving simulator reports change from its starting quote.
 
@@ -64,7 +66,7 @@ The private gate is an operator acknowledgement, not an automated entitlement ch
 
 Timeframes: `1m`, `5m`, `15m`, `1h`, `4h`, `1D`. Only the seven canonical symbols are accepted. Success is `{ data, cache: { hit, expiresAt } }`; failure is `{ error: { code, message } }`. Provider messages and keys are not echoed. Timeouts are ten seconds. HTTP/JSON provider rate limits are normalized to 429 and the server returns `Retry-After`.
 
-Prices/candles have a 15-minute cache TTL; news has one hour. These are deliberately conservative polling intervals, not a real-time streaming service. A quote's source timestamp is distinct from the time the app checked it. Data is labelled reference or delayed unless a future integration can establish real-time entitlements.
+Price and candle responses have a 15-minute cache TTL. News responses have one hour. A quote also becomes stale at 15 minutes from its market timestamp, including freshly downloaded quotes. A closed market retains its last quote with the reported session state and time. Without a session flag the app displays unknown hours. It never guesses whether a market is open from the local weekday. A failed refresh keeps a stale label on the previous value. Source staleness never bypasses the provider request budget. These are deliberately conservative polling intervals, not a real-time streaming service. A quote's source timestamp is distinct from the time the app checked it. Data is labelled reference or delayed unless a future integration can establish real-time entitlements.
 
 Server caching is bounded to 128 entries with in-flight deduplication. Per-worker counters cap prices at 8 requests/minute and 800/day, and news at 8/minute and 100/day. **Workers, restarts and deployments do not share these counters.** Before enabling a public feed at scale, add a durable shared quota/cache and appropriate endpoint abuse controls; these local guards do not guarantee an account-wide quota or hosting budget. No paid overage or billing setup has been enabled.
 
@@ -72,7 +74,7 @@ The separate device cache `pipwise.market.v1` stores at most 128 entries, valida
 
 ## Outlook methodology
 
-The engine requires at least 60 completed candles. It rejects malformed, overlapping, unordered and future bars. The server checks the provider interval when supplied. A newer cached observation takes precedence over an older response.
+The chart overlay takes the arithmetic mean of the last seven completed closes. It omits the forming bar. The outlook engine requires at least 60 completed candles. It rejects malformed, overlapping, unordered and future bars. The server checks the provider interval when supplied. A newer cached observation takes precedence over an older response.
 
 - [EMA20 and EMA50](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-overlays/moving-averages-simple-and-exponential) start with the arithmetic mean of the first 20 or 50 closes.
 - [RSI14](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays/technical-indicators/relative-strength-index-rsi) uses Wilder smoothing over price changes. The app displays 50 for a completely flat series.

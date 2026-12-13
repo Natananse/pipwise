@@ -114,7 +114,7 @@ function mergeBuckets(first: ChartBucket, last: ChartBucket): ChartBucket {
 }
 
 /** Build once when source data changes, never inside a gesture-frame callback. */
-export function prepareChartData(source: readonly ChartCandle[]): PreparedChartData {
+export function prepareChartData(source: readonly ChartCandle[], forming = false): PreparedChartData {
   'worklet';
   const candles: ChartCandle[] = [];
   const averages: (number | null)[] = [];
@@ -129,7 +129,7 @@ export function prepareChartData(source: readonly ChartCandle[]): PreparedChartD
     candles.push({ time: finite(raw.time, index), open, high, low, close });
     sum += close;
     if (index >= 7) sum -= candles[index - 7].close;
-    const average = index >= 6 ? sum / 7 : null;
+    const average = index >= 6 && (!forming || index < source.length - 1) ? sum / 7 : null;
     averages.push(average);
     base.push({
       start: index, end: index + 1, open, close, high, low,

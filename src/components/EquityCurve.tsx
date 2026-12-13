@@ -16,9 +16,10 @@ export function EquityCurve({ values, height = 190 }: { values: number[]; height
   const points = values.length === 1 ? [values[0], values[0]] : values;
   const path = points.map((v, i) => `${i ? 'L' : 'M'}${8 + i / (points.length - 1) * 584},${y(v)}`).join(' ');
   const color = values[values.length - 1] >= values[0] ? colors.up : colors.down;
-  return <View style={{ gap: 8 }}>
+  return <View style={{ gap: 8 }} accessible accessibilityRole="image"
+    accessibilityLabel={`Closed-trade balance curve. Starting ${money(values[0])}, ending ${money(values[values.length - 1])}. Low ${money(low)}, high ${money(high)}. ${values.length - 1} closed trades.`}>
     <Row><Label muted size={10}>{money(high)}</Label><Label muted size={10}>Closed-trade balance · USD</Label></Row>
-    <Svg width="100%" height={height} viewBox="0 0 600 190" preserveAspectRatio="none" accessible accessibilityLabel={`Closed-trade balance curve. Starting ${money(values[0])}, ending ${money(values[values.length - 1])}. ${values.length - 1} closed trades.`}>
+    <Svg width="100%" height={height} viewBox="0 0 600 190" preserveAspectRatio="none" aria-hidden>
       {[20, 92, 164].map(v => <Line key={v} x1={8} x2={592} y1={v} y2={v} stroke={colors.border} strokeDasharray="4 6" />)}
       <Path d={`${path} L592,180 L8,180 Z`} fill={color} fillOpacity={0.08} />
       <Path d={path} stroke={color} strokeWidth={2.5} fill="none" />

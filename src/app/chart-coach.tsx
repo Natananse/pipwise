@@ -17,10 +17,12 @@ import { useSession } from '../lib/session';
 import { ThemeSurface } from '../lib/theme';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 
-const unavailable: CoachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'In-app photo reviews are disabled until the owner connects a provider. Local file studies and manual ChatGPT prompts work now.' };
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 8 });
 
-export default function ChartCoach() { return <ThemeSurface tone="light"><CoachScreen /></ThemeSurface>; }
+export default function ChartCoach() {
+  const { session } = useSession();
+  return <ThemeSurface tone="light"><CoachScreen key={session?.user.id ?? 'demo'} /></ThemeSurface>;
+}
 
 function CoachScreen() {
   const layout = responsiveLayout({ ...useWindowDimensions(), insets: useSafeAreaInsets() });
@@ -44,8 +46,7 @@ function CoachScreen() {
   const [storedPhotoReport, storePhotoReport] = useState<{ key: string; value: PhotoReport } | null>(null);
   const photoReport = storedPhotoReport?.key === studyKey ? storedPhotoReport.value : null;
   const setPhotoReport = (value: PhotoReport | null) => storePhotoReport(value ? { key: studyKey, value } : null);
-  const [status, setStatus] = useState(unavailable);
-  const [checking, setChecking] = useState(true);
+  const [status, setStatus] = useState<CoachStatus | null>(null);
   const [storedError, storeError] = useState({ key: '', value: '' });
   const error = storedError.key === studyKey ? storedError.value : '';
   const setError = (value: string) => storeError({ key: studyKey, value });
@@ -53,7 +54,8 @@ function CoachScreen() {
   const busy = busyKey === studyKey;
   const setBusy = (value: boolean) => setBusyKey(value ? studyKey : null);
   const [picking, setPicking] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [consentKey, setConsentKey] = useState<string | null>(null);
+  const consent = consentKey === studyKey;
   const [handoffState, setHandoffState] = useState<{ key: string; prompt: string; notice: string } | null>(null);
   const handoff = handoffState?.key === studyKey ? handoffState : null;
   const [sharing, setSharing] = useState(false);
@@ -61,15 +63,20 @@ function CoachScreen() {
   const revision = useRef(0);
   const mounted = useRef(true);
   const image = !!upload?.base64;
-  const connectedPhotoAccess = status.available && (!status.requiresSubscription || premium) && !!session;
-  const photoProviderName = status.provider === 'openai' ? 'OpenAI' : 'Google Gemini';
+  const accountId = session?.user.id;
+  const connectedPhotoAccess = !!accountId && !!status?.available && !!status.provider && (!status.requiresSubscription || premium);
+  const photoProviderName = status?.provider === 'openai' ? 'OpenAI' : 'Google Gemini';
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; request.current?.abort(); }; }, []);
   useEffect(() => {
+    if (!accountId) return;
     const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 8000);
-    void getCoachStatus(controller.signal).then(value => { if (mounted.current) setStatus(value); }).catch(() => { if (mounted.current) setStatus(unavailable); }).finally(() => { if (mounted.current) setChecking(false); });
+    void getCoachStatus(controller.signal).then(value => {
+      if (mounted.current && !controller.signal.aborted) setStatus(value);
+    }).catch(() => { /* Local file studies and manual prompt export need no provider. */ })
+      .finally(() => clearTimeout(timer));
     return () => { clearTimeout(timer); controller.abort(); };
-  }, []);
+  }, [accountId]);
   useEffect(() => {
     // A report belongs to the input and account that requested it.
     revision.current++;
@@ -80,9 +87,9 @@ function CoachScreen() {
     if (picking) return;
     setPicking(true); setError('');
     try {
-      const selected = await pickChartUpload();
+      const selected = await pickChartUpload({ allowImages: connectedPhotoAccess });
       if (!selected || !mounted.current) return;
-      setUploadRevision(value => value + 1); setUpload(selected); setText(selected.text || ''); setExample(false); setConsent(false); setPaste(false);
+      setUploadRevision(value => value + 1); setUpload(selected); setText(selected.text || ''); setExample(false); setConsentKey(null); setPaste(false);
     } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'The file could not be opened.'); }
     finally { if (mounted.current) setPicking(false); }
   };
@@ -91,7 +98,7 @@ function CoachScreen() {
     // Freeze only completed candles. A paused partial bar cannot become a
     // final close while the user edits the notes or prepares a prompt.
     const data = series.candles.filter(bar => bar.time + timeframeMilliseconds[frame] <= series.receivedAt);
-    setText(JSON.stringify(data)); setUpload(null); setExample(true); setPaste(false); setConsent(false);
+    setText(JSON.stringify(data)); setUpload(null); setExample(true); setPaste(false); setConsentKey(null);
   };
   const prepareHandoff = () => {
     setError('');
@@ -136,13 +143,12 @@ function CoachScreen() {
       } catch (error) { setError(error instanceof Error ? error.message : 'The candle data could not be reviewed.'); }
       return;
     }
-    if (!session || status.requiresSubscription && !premium) { setError('The separate in-app photo service is unavailable for this account. Use the manual ChatGPT steps below.'); return; }
-    if (!status.available) { setError(status.message); return; }
+    if (!session || !connectedPhotoAccess || !status?.provider) { setError('Use the manual ChatGPT steps below to study this image.'); return; }
     if (!consent) { setError('Confirm that your chart may be sent for AI review.'); return; }
     const controller = new AbortController(); request.current = controller;
     const timeout = setTimeout(() => controller.abort(), 60000); setBusy(true);
     try {
-      const result = await reviewChartPhoto(input, upload!, controller.signal, session.user.id, status.provider!);
+      const result = await reviewChartPhoto(input, upload!, controller.signal, session.user.id, status.provider);
       if (mounted.current && id === revision.current) setPhotoReport(result);
     } catch (error) {
       if (mounted.current && id === revision.current) setError(controller.signal.aborted ? 'Review canceled or timed out. No complete review was returned.' : error instanceof Error ? error.message : 'Photo review failed.');
@@ -157,10 +163,10 @@ function CoachScreen() {
       <View style={{ gap: 8 }}><Label bold size={30}>Read the chart. Build a plan.</Label><Label muted>Study candle files on this device, or prepare a prompt to use in your own ChatGPT conversation.</Label></View>
       <GlassCard>
         <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>Your chart study</Label></Row>
-        <Label muted size={12}>CSV/JSON studies run on your device without a subscription. Photos are previewed on this device. For ChatGPT, you attach the image yourself.</Label>
-        <AppButton label={picking ? 'Opening files…' : 'Choose chart photo or candle file'} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
+        <Label muted size={13}>CSV and JSON studies run on your device for free.{connectedPhotoAccess ? ' You can also preview a photo before deciding whether to send it for review.' : ''}</Label>
+        <AppButton label={picking ? 'Opening files…' : connectedPhotoAccess ? 'Choose chart photo or candle file' : 'Choose candle file'} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
         <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => { setUpload(null); setText(''); setExample(false); setPaste(true); }} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={() => sample(symbol, timeframe)} /></Row>
-        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => { setUpload(null); setText(''); setConsent(false); }} /></Row>}
+        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => { setUpload(null); setText(''); setConsentKey(null); }} /></Row>}
         {image && <Image source={{ uri: upload!.uri }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
         {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={setText} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
         {example && <Label bold size={12} color="#836200">Simulated example selected. These candles are generated practice data.</Label>}
@@ -171,11 +177,10 @@ function CoachScreen() {
         <Label muted size={11}>{strategy === 'MSNR' ? 'MSNR-inspired: support/resistance and confirmed swing points.' : `${strategy}-inspired: structure, range liquidity sweeps and three-bar price gaps.`} These are basic educational rules, not an official or validated strategy system.</Label>
         <AppInput label="Fundamental notes (optional)" value={context} onChangeText={setContext} multiline maxLength={2000} placeholder="Add an event, date and source you want to consider." />
         <Label muted size={11}>No verified current news is attached. Your notes are treated as unverified context.</Label>
-        {image && !connectedPhotoAccess && <Label size={12} muted>{checking ? 'Your photo is ready for the manual ChatGPT steps below.' : !status.available ? 'In-app AI photo review is disabled in this beta. Prepare a text prompt below, then attach the photo yourself in ChatGPT.' : !session ? 'A verified account is required for the connected photo service. You can still use the manual ChatGPT steps below.' : 'Use the manual ChatGPT steps below. No image is sent automatically.'}</Label>}
-        {image && connectedPhotoAccess && <>
-          <Label size={12} muted>{status.provider === 'openai' ? 'The owner provides OpenAI review access for verified accounts, within shared capacity. No PipWise subscription is required. This is separate from your personal ChatGPT conversations.' : 'A separately configured Google Gemini service is available for your account.'} The manual ChatGPT workflow below does not use this service.</Label>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsent(value => !value)} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={12} style={{ flex: 1 }}>I agree to send this chart and my notes to {photoProviderName} for review. I have removed personal information.</Label></Pressable>
-          <Label muted size={11}>PipWise does not retain images or reports in its database. {photoProviderName}’s processing terms apply. Up to {status.monthlyLimit} attempts per account per UTC month, subject to shared service capacity; failed AI attempts also count.</Label>
+        {image && connectedPhotoAccess && status && <>
+          <Label size={13} muted>{photoProviderName} can review this chart separately from your personal ChatGPT conversations. The manual prompt below does not use this service.</Label>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} onPress={() => setConsentKey(consent ? null : studyKey)} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={13} style={{ flex: 1 }}>I agree to send this chart, selected market, timeframe, study method and notes to {photoProviderName} for review. I have removed personal information.</Label></Pressable>
+          <Label muted size={12}>PipWise does not retain images or reports in its database. {photoProviderName}’s processing terms apply. Up to {status.monthlyLimit} attempts per account per UTC month, subject to shared capacity. Failed AI attempts also count.</Label>
         </>}
         {!!error && <ErrorState message={error} />}
         {(!image || connectedPhotoAccess) && <AppButton label={image ? 'Request connected photo review' : 'Analyze candle file · free'} icon="sparkles-outline" disabled={picking || (image ? !consent : !text.trim())} busy={busy} onPress={() => { void analyze(); }} />}

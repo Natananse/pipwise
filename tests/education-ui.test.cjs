@@ -15,9 +15,15 @@ function load(path, imports = {}) {
 
 const bank = load('src/lib/lessons.ts');
 const practice = load('src/lib/chartPractice.ts', { './market': load('src/lib/market.ts') });
+const course = load('src/lib/lessonExercises.ts');
+const foundations = load('src/lib/readingsFoundations.ts');
+const practiceReadings = load('src/lib/readingsPractice.ts');
+const amReadings = { ...foundations.readingsFoundations, ...practiceReadings.readingsPractice };
+const attempts = load('src/lib/lessonAttempts.ts', { './lessonExercises': course, './lessons': bank });
 
-function renderScreen(name, state) {
+function renderScreen(name, state, params = {}) {
   const slots = [];
+  const routes = [];
   let cursor;
   const react = {
     createElement(type, props, ...children) {
@@ -29,64 +35,228 @@ function renderScreen(name, state) {
       return [slots[i], value => { slots[i] = typeof value === 'function' ? value(slots[i]) : value; }];
     },
     useMemo: callback => callback(),
+    useRef: initial => react.useState({ current: initial })[0],
+    useEffect: callback => callback(),
   };
   react.default = react;
   const workspace = {
-    loaded: true, completed: [], bookmarks: [], ...state,
+    loaded: true, completed: [], bookmarks: [], language: 'en', ...state,
     update: patch => Object.assign(workspace, patch),
     answerPrediction: (id, value) => { workspace.predictionAnswers[id] ??= value; },
   };
-  const Screen = load(`src/app/(tabs)/${name}.tsx`, {
-    react, 'expo-router': {}, 'react-native-svg': {},
-    'react-native': { Pressable: 'Pressable', View: 'View', useWindowDimensions: () => ({ width: 340, height: 600 }) },
+  const native = { Pressable: 'Pressable', TextInput: 'TextInput', View: 'View', useWindowDimensions: () => ({ width: 340, height: 600 }) };
+  const design = { AppButton: 'AppButton', Label: 'Label', Sheet: 'Sheet', Icon: 'Icon', Row: 'Row' };
+  const store = { ready: true, error: '', value: attempts.initialProgress, update: fn => { store.value = fn(store.value); } };
+  const progress = { useLessonProgress: () => store };
+  const engine = { ...attempts, openAttempt: (data, mode, id) => attempts.openAttempt(data, mode, id, () => 0) };
+  const lessonChart = load('src/components/LessonChart.tsx', {
+    react, 'react-native': native, 'react-native-svg': {}, './design': design, '../lib/theme': { fonts: {} }, '../lib/lessonExercises': course,
+  });
+  const reading = load('src/components/LessonReading.tsx', {
+    react, 'react-native': native, './design': design,
+    '../lib/readingsFoundations': foundations, '../lib/readingsPractice': practiceReadings,
+  });
+  const activity = load('src/components/LessonActivity.tsx', {
+    './LessonReading': reading,
+    react, 'react-native': native, './design': design, '../lib/theme': { fonts: {} }, './LessonChart': lessonChart,
+    '../lib/lessonExercises': course, '../lib/lessonAttempts': engine, '../lib/lessonProgress': progress,
+  });
+  const imports = {
+    react, 'expo-router': { useLocalSearchParams: () => params, router: { push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
+    'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}) },
-    '../../components/design': { AppButton: 'AppButton', Label: 'Label', Sheet: 'Sheet' },
+    '../../components/design': design, '../../components/LessonActivity': activity, '../../components/LessonGlossary': {},
+    '../../components/PuzzlePlayer': { PuzzlePlayer: 'PuzzlePlayer' },
     '../../components/PredictionChart': { PredictionChart: 'PredictionChart' },
     '../../components/reference': { referenceColors: {} },
     '../../lib/chartPractice': practice,
-    '../../lib/lessons': { ...bank, startQuiz: lesson => bank.startQuiz(lesson, () => 0) },
+    '../../lib/lessons': bank, '../../lib/lessonExercises': course, '../../lib/lessonAttempts': engine, '../../lib/lessonProgress': progress,
     '../../lib/responsiveLayout': { responsiveLayout: () => ({}) },
     '../../lib/theme': { fonts: {} },
     '../../lib/workspace': { useWorkspace: () => workspace },
-  }).default;
+  };
+  for (const name of Object.keys(imports)) if (name.startsWith('../../')) imports[name.slice(3)] = imports[name];
+  const Screen = load(name === 'mini-lesson' ? 'src/app/mini-lesson.tsx' : `src/app/(tabs)/${name}.tsx`, imports).default;
   function nodes(node) {
     if (Array.isArray(node)) return node.flatMap(nodes);
     if (!node || typeof node !== 'object' || node.visible === false) return [];
     return [node, ...nodes(node.children), ...nodes(node.footer)];
   }
-  return { workspace, render() { cursor = 0; return nodes(Screen()); } };
+  return { workspace, routes, store, render() { cursor = 0; return nodes(Screen()); } };
 }
 
+test('Learn offers the free fee challenge before the first chapter without changing progress', () => {
+  const { workspace, routes, render } = renderScreen('learn');
+  const nodes = render();
+  const links = nodes.filter(node => node.accessibilityLabel?.startsWith('Price went up. Did I profit?'));
+  assert.equal(links.length, 1);
+  assert.ok(nodes.indexOf(links[0]) < nodes.findIndex(node => node.accessibilityLabel === 'Choose chapter'));
+  links[0].onPress();
+  assert.deepEqual(routes, ['/puzzle?code=PW21']);
+  assert.deepEqual(workspace.completed, []);
+});
+
 test('shuffled answers are graded by identity and duplicate completion cannot unlearn a lesson', () => {
-  const { workspace, render } = renderScreen('learn');
+  const { workspace, render, store } = renderScreen('learn');
   const [first, second] = bank.lessons;
   const radios = () => render().filter(node => node.accessibilityRole === 'radio');
-  const action = () => render().find(node => node.label === 'Complete & continue');
+  const action = label => render().find(node => node.accessibilityLabel === label);
   const sheet = () => render().find(node => node.type === 'Sheet');
-  render().find(node => node.label === 'Continue lesson 1').onPress();
+  action('Start lesson 1').onPress();
   assert.equal(sheet().scrollKey, first.id);
-  assert.equal(action().disabled, true);
-  const text = option => option.children[0].children[0];
+  assert.equal(action('Check answer').disabled, true);
+  const text = option => option.accessibilityLabel;
+  const choices = course.exercises[first.id].choices;
   const options = radios().map(text);
-  assert.notDeepEqual(options, Array.from(first.answers));
-  radios().find(node => text(node) !== first.answers[first.correct]).onPress();
+  assert.notDeepEqual(options, Array.from(choices, choice => choice.label.en));
+  radios().find(node => text(node) === choices[1].label.en).onPress();
   assert.deepEqual(radios().map(text), options);
-  assert.equal(action().disabled, true);
-  action().onPress();
+  action('Check answer').onPress();
+  assert.ok(render().some(node => node.children.includes(choices[1].feedback.en)));
+  assert.ok(radios().every(node => node.disabled));
+  assert.equal(action('Complete & continue'), undefined);
   assert.equal(workspace.completed.length, 0);
-  radios().find(node => text(node) === first.answers[first.correct]).onPress();
-  assert.equal(action().disabled, false);
-  const complete = action().onPress;
+  action('Try again').onPress();
+  radios().find(node => text(node) === choices[0].label.en).onPress();
+  action('Check answer').onPress();
+  assert.equal(store.value.first[first.id], false);
+  assert.equal(action('Complete & continue').disabled, false);
+  const complete = action('Complete & continue').onPress;
   complete();
   complete();
   assert.deepEqual(Array.from(workspace.completed), [first.id]);
   assert.equal(sheet().scrollKey, second.id);
-  assert.equal(action().disabled, true);
+  assert.equal(action('Check answer').disabled, true);
   assert.ok(radios().every(option => !option.accessibilityState.checked));
+});
+
+test('switching from English to Amharic keeps the same choice, feedback, attempt and lesson ID', () => {
+  const { workspace, render, store } = renderScreen('learn', { language: 'ar' });
+  const action = label => render().find(node => node.accessibilityLabel === label);
+  const id = bank.lessons[0].id;
+  const correct = course.exercises[id].choices[0];
+  action('Start lesson 1').onPress();
+  action(correct.label.en).onPress();
+  const saved = store.value.course[id];
+  action('Switch lessons to Amharic').onPress();
+  assert.equal(workspace.language, 'ar', 'course language must preserve RTL navigation preferences');
+  assert.equal(action(correct.label.am).accessibilityState.checked, true);
+  assert.equal(store.value.course[id], saved);
+  assert.ok(!render().some(node => node.children.includes(correct.feedback.am)));
+  action('መልስ ያረጋግጡ').onPress();
+  assert.ok(render().some(node => node.children.includes(correct.feedback.am)));
+  action('አጠናቀው ይቀጥሉ').onPress();
+  assert.deepEqual(Array.from(workspace.completed), [id]);
+  assert.equal(store.value.first[id], true);
+});
+
+test('even a deep link to a locked lesson allows only practice and never changes course credit', () => {
+  const { render, store, workspace, routes } = renderScreen('mini-lesson', {}, { number: '67', mode: 'course' });
+  const action = label => render().find(node => node.accessibilityLabel === label);
+  action('−$0.23').onPress();
+  action('Check answer').onPress();
+  action('Done').onPress();
+  assert.deepEqual(routes, ['/(tabs)/learn']);
+  assert.equal(store.value.practice['order-fees'].checked, true);
+  assert.equal(Object.keys(store.value.first).length, 0);
+  assert.equal(Object.keys(store.value.course).length, 0);
+  assert.deepEqual(workspace.completed, []);
+});
+
+test('manual target example requires its own close and confirmation, then accepts a negative decimal', () => {
+  const { render, store, workspace } = renderScreen('mini-lesson', { wallet: { cash: 4321 } }, { number: '73' });
+  const action = label => render().find(node => node.accessibilityLabel === label);
+  assert.equal(action('Check answer'), undefined);
+  action('Close example position').onPress();
+  assert.equal(action('Check answer'), undefined);
+  action('Confirm example close').onPress();
+  render().find(node => node.type === 'TextInput').onChangeText('0,50');
+  action('Change sign · Exit minus target ($)').onPress();
+  action('Check answer').onPress();
+  assert.ok(action('Done'));
+  assert.deepEqual(Array.from(store.value.practice['manual-targets'].answers), ['-0,50']);
+  assert.deepEqual(workspace.wallet, { cash: 4321 });
+});
+
+test('a reflection keeps future closes out of the rendered tree until a note is saved', () => {
+  const { render, store } = renderScreen('mini-lesson', {}, { number: '81' });
+  const action = label => render().find(node => node.accessibilityLabel === label);
+  const visible = () => render().some(node => node.children.includes('5    97  ·  100  ·  96  ·  99'));
+  assert.equal(visible(), false);
+  assert.equal(action('Save and reveal').disabled, true);
+  render().find(node => node.type === 'TextInput').onChangeText('Three of the next five closes will exceed 100.');
+  action('Save and reveal').onPress();
+  assert.ok(visible());
+  assert.ok(action('I reviewed my answer · Done'));
+  assert.equal(Object.keys(store.value.first).length, 0);
+});
+
+test('all 83 lessons work through Learn controls when switching language before each submission', () => {
+  const { workspace, store, render } = renderScreen('learn');
+  const press = label => {
+    const node = render().find(item => item.accessibilityLabel === label || item.label === label);
+    assert.ok(node, label);
+    assert.ok(!node.disabled, label);
+    node.onPress();
+  };
+  const selectedLanguage = () => render().some(item => item.accessibilityLabel === 'Switch lessons to Amharic') ? 'en' : 'am';
+  press('Start lesson 1');
+  for (const [index, lesson] of bank.lessons.entries()) {
+    const { id } = lesson;
+    const ex = course.exercises[id];
+    const lang = selectedLanguage();
+    const am = lang === 'am';
+    assert.ok(render().some(item => item.scrollKey === id));
+    assert.ok(render().some(item => item.children.includes(ex.prompt[lang])), id);
+    if (id === 'manual-targets') {
+      press(am ? 'የምሳሌውን ግብይት ይዝጉ' : 'Close example position');
+      press(am ? 'የምሳሌውን መዘጋት ያረጋግጡ' : 'Confirm example close');
+    }
+    if (id === 'chart-types') {
+      assert.ok(!render().some(item => item.accessibilityRole === 'radio'));
+      press(am ? 'ሻማዎችን ያሳዩ' : 'Show candles');
+    }
+    if (ex.kind === 'number') {
+      for (const { label, expected } of ex.fields) {
+        render().find(node => node.type === 'TextInput' && node.accessibilityLabel === label[lang]).onChangeText(String(expected));
+      }
+    } else if (ex.kind === 'order') {
+      for (const item of ex.choices) press(item.label[lang]);
+    } else if (ex.kind === 'reflect') {
+      render().find(node => node.type === 'TextInput').onChangeText('I will review after the next three bars.');
+    } else press(ex.choices[0].label[lang]);
+    const previous = stableRecord(store.value.course[id]);
+    press(am ? 'የትምህርቱን ቋንቋ ወደ እንግሊዝኛ ይቀይሩ' : 'Switch lessons to Amharic');
+    const switched = selectedLanguage();
+    assert.notEqual(lang, switched);
+    assert.deepEqual(stableRecord(store.value.course[id]), previous);
+    assert.ok(render().some(item => item.children.includes(ex.prompt[switched])), id);
+    assert.ok(!render().some(item => item.children.includes(ex.solution[switched])), id);
+    assert.ok(!render().some(item => ['Read more', 'ተጨማሪ ያንብቡ'].includes(item.accessibilityLabel)), id);
+    const submit = id === 'trade-journal' || id === 'backtesting' ? ['Save and reveal', 'ያስቀምጡና ይግለጡ']
+      : ex.kind === 'reflect' ? ['Compare with example', 'ከምሳሌው ጋር ያነጻጽሩ'] : ['Check answer', 'መልስ ያረጋግጡ'];
+    press(submit[am ? 0 : 1]);
+    assert.ok(render().some(item => item.children.includes(ex.solution[switched])), id);
+    press(am ? 'Read more' : 'ተጨማሪ ያንብቡ');
+    for (const paragraph of am ? lesson.content : amReadings[id]) {
+      assert.ok(render().some(item => item.children.includes(paragraph)), id);
+    }
+    press(am ? 'Hide reading' : 'ተጨማሪ ንባቡን ይዝጉ');
+    const last = index + 1 === bank.lessons.length;
+    const finish = last ? ['Finish course', 'ትምህርቱን ያጠናቅቁ'] : ['Complete & continue', 'አጠናቀው ይቀጥሉ'];
+    const prefix = ex.kind === 'reflect' ? am ? 'I reviewed my answer · ' : 'መልሴን ገምግሜአለሁ · ' : '';
+    press(prefix + finish[am ? 0 : 1]);
+    assert.equal(workspace.completed[index], id);
+    assert.equal(store.value.first[id], ex.kind === 'reflect' ? undefined : true);
+  }
+  assert.equal(workspace.completed.length, 83);
+  assert.equal(workspace.language, 'en');
+  function stableRecord(record) { return JSON.parse(JSON.stringify(record)); }
 });
 
 test('jumping to the final chart cannot reset an unfinished exercise and a replay clears only current scores', () => {
   const { workspace, render } = renderScreen('analyse', { predictionAnswers: { 'chart-practice-v1-0': 'down' } });
+  render().find(node => node.type === 'PuzzlePlayer').onCharts();
   const progress = () => render().find(node => node.accessibilityRole === 'progressbar').accessibilityValue.now;
   const chart = () => render().find(node => node.type === 'PredictionChart');
   const action = () => render().find(node => node.type === 'AppButton');

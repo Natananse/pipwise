@@ -49,10 +49,10 @@ function preserveAnchor(viewport: ChartViewport, previous: readonly ChartCandle[
 }
 
 /** Data is prepared on JS once per array; all live viewport reads and tools run on the UI runtime. */
-export function useChartController({ candles, identity, initialCount }: {
-  candles: readonly ChartCandle[]; identity: string; initialCount: number;
+export function useChartController({ candles, identity, initialCount, forming = false }: {
+  candles: readonly ChartCandle[]; identity: string; initialCount: number; forming?: boolean;
 }) {
-  const preparedData = useMemo(() => prepareChartData(candles), [candles]);
+  const preparedData = useMemo(() => prepareChartData(candles, forming), [candles, forming]);
   const sharedCandles = useSharedValue(candles);
   const prepared = useSharedValue(preparedData);
   const viewport = useSharedValue(initialViewport(candles.length, initialCount));
@@ -76,7 +76,6 @@ export function useChartController({ candles, identity, initialCount }: {
     (next, previous) => {
       if (!previous || !sameControls(previous, next)) scheduleOnRN(publishControls, next);
     },
-    [publishControls],
   );
 
   useEffect(() => {

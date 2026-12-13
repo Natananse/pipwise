@@ -25,8 +25,17 @@ export const privacySections: readonly { title: string; paragraphs: readonly str
   {
     title: 'Practice information on your device',
     paragraphs: [
-      'Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers and virtual wallet and trades are saved on your device. Practice records are not synced to our account database. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.',
-      'Signing out keeps local practice records. Account deletion from the app also clears PipWise data on that installation. Deleting through this website clears data in that browser; it cannot remotely erase local-only practice records on your other devices. You can remove those records using the app deletion flow or Android app-storage controls.',
+      'Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice records are not synced to our account database. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.',
+      'Tutorials, daily puzzles, challenge runs and archived reports also stay on this device. To show your progress, PipWise uses local records of starts, first answers, explanations viewed, retries, closed trades, reflections and whether the puzzle share sheet opened. Opening it does not confirm a share. These learning events are not sent to a remote analytics service.',
+      'Signing out keeps local practice records. Demo practice and each signed-in account have separate wallets, notes and results. Language and setup answers can carry over when a new workspace is created. Anyone using demo mode on this device can see its entries and imported replay data. Keep private details out of shared demo records.',
+      'You can remove a journal entry and its plan from Portfolio. The financial record stays in simulated trade history. Account deletion clears that account’s local records on the installation or browser where you confirm. To remove local records elsewhere, use the storage controls on those devices.',
+    ],
+  },
+  {
+    title: 'Sharing your practice',
+    paragraphs: [
+      'PipWise can save a public puzzle code on this device to reopen the exercise after setup or sign-in. Public puzzle cards and captions use simulated examples and omit your answers, identity, trades, notes and uploads. A PNG you save, download or prepare for sharing may remain in your chosen folder or device cache.',
+      'If you preview and choose to share your learning report, the text includes the number of exercises completed, a comparison of first answers and one topic you answered correctly. It excludes account details, dates, balances, positions and notes. You choose a destination through your device’s share sheet. The destination’s privacy practices apply to any copy you send.',
     ],
   },
   {
@@ -39,9 +48,10 @@ export const privacySections: readonly { title: string; paragraphs: readonly str
     title: 'Charts, files and optional AI reviews',
     paragraphs: [
       'TradingView supplies optional embedded market charts. Its chart requests include the embedding page address, widget type, displayed symbol and network information such as your IP address. Provider charts are separate from PipWise simulated prices and virtual orders. TradingView processes these requests under its own privacy practices.',
-      'PipWise reads a chart file only after you select it. CSV and JSON candle studies run on your device. The app deletes its temporary picker copy after reading it into screen memory; your original file remains under your control. Imported files and reports are not saved into your virtual wallet.',
+      'PipWise reads a file after you select it. CSV and JSON studies run locally. The app removes its temporary picker copy after reading it. Your original file remains under your control. For replay, PipWise saves the parsed candles, symbol, timeframe, time zone, source description and decision log on this device so you can resume. These replay records stay separate from your practice wallet and are not uploaded.',
       'Preparing a manual ChatGPT prompt does not send text or an image to ChatGPT. You choose whether to share the text and separately attach a file there. Opening ChatGPT alone sends neither your prompt nor image. Information you choose to share is also subject to that service’s terms and privacy policy.',
-      'If automatic photo reviews are enabled, the app identifies the provider and asks for your consent before a selected image and study notes are sent through our server to OpenAI or Google Gemini. Your account is used to authorize access and enforce usage limits. Our database stores account-linked monthly attempt counts, including failed attempts, but does not intentionally store the uploaded image or generated report. The model provider may retain processing information according to its own terms; server processing in memory is not a promise of immediate provider deletion.',
+      'Optional AI trade explanations share only your simulated trade side and outcome category with the displayed provider after you preview and approve each request. Your journal text, plans, tags, trade amounts and screenshots stay on your device for this feature. Signed-in requests share the account checks, monthly counters and provider retention terms below.',
+      'If automatic photo reviews are enabled, the app identifies the provider and asks for your consent before a selected image and study notes are sent through our server to OpenAI or Google Gemini. For both kinds of AI review your account is used to authorize access and enforce shared usage limits. Our database stores account-linked monthly attempt counts, including failed attempts. We do not intentionally store uploaded images, trade categories or generated replies on the server. The model provider may retain processing information under its own terms.',
     ],
   },
   {
@@ -68,7 +78,7 @@ export const privacySections: readonly { title: string; paragraphs: readonly str
   {
     title: 'Your choices, deletion and privacy requests',
     paragraphs: [
-      'Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback and account-linked chart-review usage from the active database.',
+      'Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback and account-linked AI review usage from the active database.',
       'Deletion is permanent. It does not remove files you independently shared with another service or cancel an app-store subscription. Local-only records on other devices remain under your control as explained above. Aggregate counts that do not identify an account and provider security or backup records follow the retention terms above.',
       `Contact ${legalDetails.contactEmail} to ask about access, correction, deletion or other applicable privacy rights, or if you cannot regain access to your account. If you believe a child supplied personal information, contact us so we can investigate and remove it as appropriate. We publish policy changes on this page and update the effective date when needed.`,
     ],

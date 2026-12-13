@@ -24,6 +24,7 @@ import { useWorkspace } from '../../lib/workspace';
 import { useUiPreferences } from '../../lib/uiPreferences';
 import { useTradingWindow } from '../../lib/useTradingWindow';
 import { tradingLayout } from '../../lib/tradingLayout';
+import { startingTask, suggestedMarket } from '../../lib/walkthrough';
 import { tradeChrome } from '../../lib/tradeChrome';
 
 const displayOrder = ['EUR/USD', 'BTC/USD', 'USD/JPY', 'WTI/USD', 'GBP/USD', 'XAU/USD', 'SPX/USD'];
@@ -37,9 +38,15 @@ export default function Trade() {
 }
 
 function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
-  const { loaded, wallet, storageError, favorites, toggle } = useWorkspace();
+  const { loaded, wallet, storageError, favorites, toggle, preferences, lastSymbol, dismissedGuide, update } = useWorkspace();
   const { market, quotes, paused, setPaused, ready, storageError: demoStorageError } = useDemoMarket({ active: true });
-  const [selectedSymbol, setSelectedSymbol] = useState(() => markets.find(item => item.symbol === initialSymbol)?.symbol ?? markets[0].symbol);
+  const [picked, setSelectedSymbol] = useState(() => markets.find(item => item.symbol === initialSymbol)?.symbol);
+  const selectedSymbol = picked ?? suggestedMarket(preferences, lastSymbol);
+  const suggested = startingTask(preferences);
+  const showGuide = loaded && !!preferences?.experience && !dismissedGuide && !wallet.positions.length && !wallet.history.length;
+  useEffect(() => {
+    if (loaded && picked && lastSymbol !== picked) update({ lastSymbol: picked });
+  }, [loaded, picked, lastSymbol, update]);
   const [timeframe, setTimeframe] = useState<MarketTimeframe>('1m');
   const [marketList, setMarketList] = useState<'all' | 'watchlist'>('all');
   const [direction, setDirection] = useState<Direction | null>(null);
@@ -66,6 +73,8 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const asset = market.getAsset(selectedSymbol);
   const series = market.getSeries(selectedSymbol, timeframe);
   const levels = market.getLevels(selectedSymbol, timeframe);
+  const equity = summary(wallet, quotes).equity;
+  const equityText = equity === null ? 'Price unavailable' : money(equity);
   const wide = width > navigationLayout.wideBreakpoint;
   const bottomSpace = fullScreen ? insets.bottom + 8 : keyboardVisible ? 8 : wide ? insets.bottom + 12 : tabBarClearance(insets.bottom, landscape) + 8;
   const paneHeight = Math.max(80, bodySize.height - bottomSpace);
@@ -104,7 +113,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
 
   const openPortfolio = () => router.push('/portfolio');
   const marketHeader = <>
-      {landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={0} equity={money(summary(wallet, quotes).equity)} onInfo={() => setDetailsOpen(true)} />}
+      {landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={0} equity={equityText} onInfo={() => setDetailsOpen(true)} />}
       {visibleMarkets.length ? <ScrollView ref={marketRail} horizontal snapToInterval={160} decelerationRate="fast" showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 24, gap: 8 }}>
         {visibleMarkets.map(item => {
           const current = market.getAsset(item.symbol);
@@ -117,12 +126,29 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           </TradeAssetTile>;
         })}
       </ScrollView> : <View style={{ paddingHorizontal: 24, gap: 8 }}><Label bold>Your watchlist is empty</Label><Label muted size={12}>Save a market in Markets and watchlist.</Label><AppButton label="Browse all markets" variant="secondary" onPress={() => changeMarketList('all')} /></View>}
+      <Row style={{ paddingHorizontal: 20, flexWrap: 'wrap', columnGap: 10, rowGap: 2 }}>
+        <View style={{ flexGrow: 1 }}>
+          <Label bold size={14}>{asset.symbol}</Label>
+          <Label muted size={11}>Practice money · Simulated prices</Label>
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Price went up. Did I profit?"
+          onPress={() => router.push({ pathname: '/puzzle', params: { code: 'PW21' } })}
+          style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
+          <Label bold size={13} color="#10633D">Price went up. Did I profit? →</Label>
+        </Pressable>
+      </Row>
+      {showGuide && <Row style={{ paddingHorizontal: 20, flexWrap: 'wrap' }}>
+        <View style={{ flexGrow: 1, flexBasis: 200 }}>
+          <AppButton compact label={suggested === 'guide' ? `Try ${asset.symbol} step by step` : suggested === 'replay' ? 'Open decision replay' : 'Open my journal'} onPress={() => router.push(suggested === 'guide' ? '/walkthrough' : suggested === 'replay' ? '/replay' : { pathname: '/portfolio', params: { section: 'journal' } })} />
+          <Label muted size={11}>{suggested === 'guide' ? 'Try your chosen market in a separate tutorial wallet.' : 'Practice your process with your saved goal.'}</Label>
+        </View>
+        <AppButton variant="ghost" label="Skip" onPress={() => update({ dismissedGuide: true })} />
+      </Row>}
       <TradeHeroQuote asset={asset} quote={formatQuote(asset)} paused={paused} compact={landscape} />
-      {landscape && <View style={{ paddingHorizontal: 24 }}><Label muted size={11}>Practice money · Simulated prices</Label></View>}
   </>;
 
   return <TradeSurface onTouchStart={() => tradeChrome.reveal()} style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingTop: fullScreen || landscape ? insets.top : 0 }}>
-    <View style={{ display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={insets.top} equity={loaded && ready ? money(summary(wallet, quotes).equity) : '—'} onInfo={() => setDetailsOpen(true)} />}</View>
+    <View style={{ display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <TradeTopBar onPortfolio={openPortfolio} topInset={insets.top} equity={loaded && ready ? equityText : '—'} onInfo={() => setDetailsOpen(true)} />}</View>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1, paddingBottom: bottomSpace }} onLayout={event => { const next = event.nativeEvent.layout; setBodySize(previous => previous.width === next.width && previous.height === next.height ? previous : { width: next.width, height: next.height }); }}>
         {!loaded || !ready ? <TradeSkeleton /> : <ScrollView ref={mainScroll} style={{ flex: 1, minHeight: 0 }} scrollEnabled={!landscape && !fullScreen} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} automaticallyAdjustKeyboardInsets={false} showsVerticalScrollIndicator={false} scrollEventThrottle={32} onScroll={event => {
@@ -135,7 +161,6 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
             <TradeChartCard style={landscape || fullScreen ? { flex: 1, marginHorizontal: fullScreen ? 0 : 8, padding: fullScreen ? 8 : 12, borderRadius: fullScreen ? 0 : 28 } : undefined}>
               <TradingChart key={`${asset.symbol}-${timeframe}`} asset={asset} presentation="trade" referenceUI fullScreen={fullScreen} onFullScreenChange={next => { if (next) Keyboard.dismiss(); tradeChrome.reveal(); setFullScreen(next); }} fill={landscape || fullScreen} plotHeight={wide ? 380 : Math.max(230, Math.min(320, height - 540))} external={{ candles: series.candles, timeframe, loading: false, error: '', sample: true, moving: true, onRetry: () => {}, onTimeframeChange: next => { if (marketTimeframes.includes(next as MarketTimeframe)) setTimeframe(next as MarketTimeframe); } }} keyLevels={levels} />
             </TradeChartCard>
-            <View style={{ paddingHorizontal: 24, paddingVertical: 8, display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <Label muted size={11}>Practice money · Simulated prices</Label>}</View>
           </View>
           <View onLayout={event => { orderPaneTop.current = event.nativeEvent.layout.y; }} style={{ display: fullScreen ? 'none' : 'flex', width: landscape ? layout.panelWidth : '100%', height: landscape ? '100%' : panelHeight }}>
             <ScrollView ref={orderScroll} nestedScrollEnabled scrollEnabled={landscape} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={landscape} scrollEventThrottle={32} onScroll={event => {
@@ -159,9 +184,12 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
     </KeyboardAvoidingView>
     <Sheet visible={detailsOpen} title="Practice details" onClose={() => setDetailsOpen(false)}>
       <Label bold size={18}>Moving simulated prices</Label>
-      <Label muted size={13}>SIMULATED · No live market feed. Seven simulated markets update once a second. Quotes, candles and virtual orders use the same price source. The demo pauses in the background and when you leave demo screens.</Label>
+      <Label muted size={13}>SIMULATED · No live market feed. Seven simulated markets update once a second. Quotes, candles and virtual orders use the same price source. The demo pauses in the background and when you leave demo screens unless a virtual challenge has open positions in the foreground. Its clock freezes too. There are no invented candles while away.</Label>
       <AppButton label="Markets and watchlist" icon="search-outline" variant="secondary" onPress={openSelector} />
       <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Resume simulated market' : 'Pause simulated market'} onPress={() => { lightHaptic(); setPaused(!paused); }} style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.65 : 1 })}><Icon name={paused ? 'play' : 'pause'} /><Label bold>{paused ? 'Resume simulated market' : 'Pause simulated market'}</Label></Pressable>
+      <AppButton label="Guided first trade" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/walkthrough'); }} />
+      <AppButton label="Virtual challenge · No real funding" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/virtual-challenge'); }} />
+      <AppButton label="Change goals" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/settings'); }} />
       <Label bold>Reading this chart</Label>
       <Label muted size={13}>Pinch to zoom, drag sideways to pan, double-tap to zoom in, or hold and drag to inspect a candle. Chart tools provide zoom, pan, reset and moving-average controls. The percentage change compares this market with its demo starting price; it is not your return.</Label>
       <Label muted size={13}>The 7-period moving average smooths closing prices. Support and resistance use the previous 20 completed bars; the pivot uses the previous bar. These references exclude the forming candle and are not forecasts. Candle timestamps are UTC opening times; daily bars use a UTC date anchor.</Label>

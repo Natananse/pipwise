@@ -2,6 +2,12 @@
 
 Educational markets app with provider charts and a separate virtual trading simulator. No brokerage execution.
 
+## Try the fee challenge
+
+In a demo session, open **Analyse → More & codes**, enter **PW21**, and tap **Open code**. Choose an answer before opening **Show the math**. **Try another** opens the five-pip follow-up. Both exercises leave the practice wallet unchanged.
+
+See the [implementation checklist and demo](docs/PIPWISE_UPGRADE.md), [local screenshots](docs/evidence/README.md), [replay import format](docs/REPLAY.md) and [virtual challenge rules](docs/VIRTUAL_CHALLENGE.md).
+
 ## Folder guide
 - `src/app/`        screens and routes (Expo Router). `(tabs)/` = Trade, Learn, Analyse, Progress, Profile; News is a hidden supporting route.
 - `src/components/` shared UI (`index.ts` re-exports everything)

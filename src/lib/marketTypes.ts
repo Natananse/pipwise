@@ -1,4 +1,4 @@
-import type { Candle, MarketTimeframe } from './market';
+import { timeframeMilliseconds, type Candle, type MarketTimeframe } from './market';
 export { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from './market';
 
 export type MarketQuote = {
@@ -45,3 +45,14 @@ export type MarketResource<T> = {
   fromCache: boolean;
   lastCheckedAt: number | null;
 };
+
+export function candleMaxAge(timeframe: MarketTimeframe) {
+  return Math.max(3 * timeframeMilliseconds[timeframe], 30 * 60000);
+}
+
+/** Provider timestamps denote bar opens. Its latest daily exchange date alone
+ * cannot prove the session has closed. Cached partial bars stay partial. */
+export function completedAtCapture(series: MarketCandleSeries, index: number) {
+  return !(series.timeframe === '1D' && index === series.candles.length - 1)
+    && series.candles[index].time + timeframeMilliseconds[series.timeframe] <= series.receivedAt;
+}

@@ -13,5 +13,5 @@ export const Sparkline = memo(function Sparkline({ values, color, width = 64, he
   const min = Math.min(...series);
   const span = Math.max(...series) - min;
   const path = series.map((point, index) => `${index ? 'L' : 'M'}${3 + index / Math.max(1, series.length - 1) * (width - 6)},${span ? height - 3 - (point - min) / span * (height - 6) : height / 2}`).join(' ');
-  return <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} accessibilityElementsHidden importantForAccessibility="no"><Path d={path} fill="none" stroke={color || colors.sheetUp} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
+  return <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden><Path d={path} fill="none" stroke={color || colors.sheetUp} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
 });

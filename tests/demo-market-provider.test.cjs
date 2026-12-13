@@ -9,11 +9,11 @@ function load(file, imports = {}, globals = {}) {
     { module, exports: module.exports, require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; }, ...globals });
   return module.exports;
 }
-function fixture({ read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {} } = {}) {
+function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {} } = {}) {
   let clock = Date.UTC(2026, 10, 5, 12);
   class Clock extends Date { static now() { return clock; } }
   const intervals = new Map(), timeouts = new Map(), listeners = new Set(), writes = [];
-  let sequence = 0, focused = true, mounted = true, dirty = true, pending = [], current, value, contextValue;
+  let sequence = 0, focused = true, exposed = false, mounted = true, dirty = true, pending = [], current, value, contextValue;
   const records = new Map();
   const react = {
     createContext(initial) { const context = { value: initial }; context.Provider = { context }; return context; },
@@ -55,6 +55,7 @@ function fixture({ read = () => Promise.resolve(null), workspaceRead = () => Pro
     react, 'react-native': { AppState: { currentState: 'active', addEventListener(_event, callback) { listeners.add(callback); return { remove: () => listeners.delete(callback) }; } } },
     'expo-router': { useFocusEffect: callback => react.useEffect(() => focused ? callback() : undefined, [focused, callback]) },
     '@react-native-async-storage/async-storage': storage, './demoMarket': engine,
+    './learnerStorage': { scopedKey: (scope, name) => [scope, name].join('.') },
     './persistence': load('src/lib/persistence.ts', {}, globals), './startupTasks': load('src/lib/startupTasks.ts', {}, globals),
   }, globals);
   function renderComponent(id, callback) {
@@ -65,7 +66,8 @@ function fixture({ read = () => Promise.resolve(null), workspaceRead = () => Pro
     if (!mounted) return;
     for (let count = 0; count < 20; count++) {
       dirty = false; pending = [];
-      contextValue = renderComponent('provider', () => provider.DemoMarketProvider({ children: null })).props.value;
+      contextValue = renderComponent('provider', () => provider.DemoMarketProvider({ children: null, ...props })).props.value;
+      renderComponent('challenge', () => provider.useChallengeMarketActivity(exposed));
       value = renderComponent('screen', () => provider.useDemoMarket({ active: true }));
       pending.forEach(effect => effect());
       if (!dirty) return;
@@ -75,15 +77,35 @@ function fixture({ read = () => Promise.resolve(null), workspaceRead = () => Pro
   render();
   return {
     render, writes, intervals, timeouts, engine, persist: provider.persistDemoMarket,
+    changeOwner(next) { props = next; render(); },
+    jump(delta) { clock += delta; },
     get value() { return value; }, get context() { return contextValue; },
     async settle() { for (let i = 0; i < 16; i++) { await Promise.resolve(); render(); } },
     tick() { clock += 1000; for (const timer of [...intervals.values()]) if (timer.ms === 1000) timer.cb(); render(); },
     focus(next) { focused = next; render(); },
+    exposure(next) { exposed = next; render(); },
     state(next) { for (const listener of listeners) listener(next); render(); },
     timeout() { for (const timer of [...timeouts.values()]) timer.cb(); timeouts.clear(); render(); },
     unmount() { mounted = false; for (const record of records.values()) record.slots.forEach(slot => slot?.cleanup?.()); records.clear(); },
   };
 }
+
+test('active challenge exposure keeps exactly one clock across tabs while respecting pause and background', async () => {
+  const h = fixture();
+  await h.settle();
+  const started = h.engine.demoMarket.getSnapshot().asOf;
+  h.exposure(true); h.tick();
+  h.focus(false); h.tick();
+  assert.equal(h.engine.demoMarket.getSnapshot().asOf, started + 2000);
+  h.state('background'); h.tick();
+  h.context.setPaused(true); h.state('active'); h.tick();
+  assert.equal(h.engine.demoMarket.getSnapshot().asOf, started + 2000);
+  h.context.setPaused(false); h.render(); h.tick();
+  assert.equal(h.engine.demoMarket.getSnapshot().asOf, started + 3000);
+  h.exposure(false); h.tick();
+  assert.equal(h.engine.demoMarket.getSnapshot().asOf, started + 3000);
+  h.unmount();
+});
 
 test('clock waits for hydration and stops offscreen, in background and during manual pause', async () => {
   let resolve;
@@ -175,5 +197,47 @@ test('a successful retry clears a previous demo-price save error', async () => {
   h.value.setPaused(true); h.render();
   await h.settle();
   assert.equal(h.value.storageError, '');
+  h.unmount();
+});
+
+test('background, focus, pause and clock adjustments never create a tick until the next active interval', async () => {
+  const h = fixture();
+  await h.settle();
+  const read = () => h.engine.demoMarket.getSnapshot();
+  const first = read();
+  h.state('background'); h.jump(480 * 60000); h.state('active');
+  h.focus(false); h.jump(120 * 60000); h.focus(true);
+  h.value.setPaused(true); h.render(); h.jump(30 * 60000); h.value.setPaused(false); h.render();
+  h.state('active'); h.focus(true);
+  assert.equal(read(), first);
+  assert.equal(h.intervals.size, 2);
+  h.tick();
+  assert.equal(read().asOf, first.asOf + 1000);
+  h.jump(-86400000); h.tick();
+  assert.equal(read().asOf, first.asOf + 2000);
+  h.unmount();
+});
+
+test('scoped restore waits for the learner and never writes marks to the wrong owner', async () => {
+  const h = fixture({ props: { storageScope: 'learner-a', restored: null } });
+  await h.settle();
+  assert.equal(h.value.ready, false);
+  assert.equal(h.writes.length, 0);
+  const blank = { prices: null, workspace: null };
+  h.changeOwner({ storageScope: 'learner-a', restored: blank });
+  await h.settle();
+  const start = h.engine.demoMarket.getQuote('EUR/USD').price;
+  h.tick();
+  const moved = h.engine.demoMarket.getQuote('EUR/USD').price;
+  assert.notEqual(moved, start);
+  await h.persist('learner-a');
+  h.changeOwner({ storageScope: 'learner-b', restored: blank });
+  assert.equal(h.value.ready, false);
+  await h.settle();
+  assert.equal(h.engine.demoMarket.getQuote('EUR/USD').price, start);
+  await assert.rejects(h.persist('learner-a'));
+  await h.persist('learner-b');
+  assert.ok(h.writes.every(({ key, value }) => value.quotes['EUR/USD'].price === (key === 'learner-a.prices.v1' ? moved : start)));
+  assert.equal(h.writes.at(-1).key, 'learner-b.prices.v1');
   h.unmount();
 });

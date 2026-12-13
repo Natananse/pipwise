@@ -1,5 +1,5 @@
 import type { Candle } from './market';
-import { timeframeMilliseconds, type MarketArticle, type MarketCandleSeries, type MarketNews, type MarketTimeframe } from './marketTypes';
+import { candleMaxAge, completedAtCapture, timeframeMilliseconds, type MarketArticle, type MarketCandleSeries, type MarketNews, type MarketTimeframe } from './marketTypes';
 
 export type MarketIndicators = {
   ema20: number; ema50: number; rsi14: number;
@@ -108,6 +108,22 @@ function recentNews(news: MarketNews | null | undefined, symbol: string, now: nu
   };
 }
 
+/** Input must contain only the completed bars visible at this step. */
+export function closedIndicators(closed: Candle[]): MarketIndicators | null {
+  if (closed.length < 60) return null;
+  const closes = closed.map(candle => candle.close);
+  const last = closes.length - 1;
+  const ema20 = ema(closes, 20)[last]!;
+  const ema50 = ema(closes, 50)[last]!;
+  const fast = ema(closes, 12);
+  const slow = ema(closes, 26);
+  const macdValues = closes.slice(25).map((_, i) => fast[i + 25]! - slow[i + 25]!);
+  const macd = macdValues[macdValues.length - 1];
+  const macdSignal = ema(macdValues, 9)[macdValues.length - 1]!;
+  const indicators: MarketIndicators = { ema20, ema50, rsi14: rsi(closes, 14), macd, macdSignal, macdHistogram: macd - macdSignal, atr14: atr(closed, 14) };
+  return Object.values(indicators).every(Number.isFinite) ? indicators : null;
+}
+
 /** Historical indicator rules and conditional scenarios, not a calibrated price forecast. */
 export function analyzeMarket(series: MarketCandleSeries, options: { now?: number; sample?: boolean; news?: MarketNews | null; maxAgeMs?: number } = {}): MarketAnalysis {
   const now = options.now ?? Date.now();
@@ -135,15 +151,7 @@ export function analyzeMarket(series: MarketCandleSeries, options: { now?: numbe
       || ![candle.open, candle.high, candle.low, candle.close].every(value => typeof value === 'number' && Number.isFinite(value) && value > 0)
       || candle.low > Math.min(candle.open, candle.close) || candle.high < Math.max(candle.open, candle.close) || candle.low > candle.high) return result;
     previousTime = candle.time;
-    // Daily timestamps are provider calendar-date anchors, not verified
-    // exchange session boundaries. Even yesterday's date can identify a
-    // session still open today (for example FX). Omit the latest daily bar
-    // until the response contract includes its actual session close time.
-    // lastClosedAt remains a UTC period-end convention for older daily bars.
-    const latestDaily = series.timeframe === '1D' && index === series.candles.length - 1;
-    // A cached bar captured mid-period never becomes a final close just
-    // because the device clock advances. Wait for the next market snapshot.
-    if (!latestDaily && candle.time + interval <= series.receivedAt) closed.push(candle);
+    if (completedAtCapture(series, index)) closed.push(candle);
   }
   metadata.candlesUsed = closed.length;
   metadata.lastClosedAt = closed.length ? closed[closed.length - 1].time + interval : null;
@@ -152,27 +160,20 @@ export function analyzeMarket(series: MarketCandleSeries, options: { now?: numbe
     result.explanation = `At least 60 completed ${series.timeframe} candles are needed; ${closed.length} are available.`;
     return result;
   }
-  const maxAge = options.maxAgeMs ?? Math.max(interval * 3, 30 * 60 * 1000);
+  const maxAge = options.maxAgeMs ?? candleMaxAge(series.timeframe);
   if (!sample && now - metadata.lastClosedAt! > maxAge) {
     result.status = 'stale';
     result.explanation = 'The latest completed candle is too old for a current outlook. Market closure or a delayed feed may explain the gap.';
     return result;
   }
-  const closes = closed.map(candle => candle.close);
-  const last = closes.length - 1;
-  const ema20 = ema(closes, 20)[last]!;
-  const ema50 = ema(closes, 50)[last]!;
-  const fast = ema(closes, 12);
-  const slow = ema(closes, 26);
-  const macdValues = closes.slice(25).map((_, i) => fast[i + 25]! - slow[i + 25]!);
-  const macd = macdValues[macdValues.length - 1];
-  const macdSignal = ema(macdValues, 9)[macdValues.length - 1]!;
-  const indicators: MarketIndicators = { ema20, ema50, rsi14: rsi(closes, 14), macd, macdSignal, macdHistogram: macd - macdSignal, atr14: atr(closed, 14) };
-  if (!Object.values(indicators).every(Number.isFinite)) return result;
-  const tolerance = Number.EPSILON * Math.max(1, closes[last]) * 32;
-  const bullish = closes[last] > ema20 + tolerance && ema20 > ema50 + tolerance && macd > tolerance
+  const indicators = closedIndicators(closed);
+  if (!indicators) return result;
+  const { ema20, ema50, macd } = indicators;
+  const close = closed[closed.length - 1].close;
+  const tolerance = Number.EPSILON * Math.max(1, close) * 32;
+  const bullish = close > ema20 + tolerance && ema20 > ema50 + tolerance && macd > tolerance
     && indicators.macdHistogram >= -tolerance && indicators.rsi14 >= 50;
-  const bearish = closes[last] < ema20 - tolerance && ema20 < ema50 - tolerance && macd < -tolerance
+  const bearish = close < ema20 - tolerance && ema20 < ema50 - tolerance && macd < -tolerance
     && indicators.macdHistogram <= tolerance && indicators.rsi14 <= 50;
   result.status = 'ready';
   result.indicators = indicators;

@@ -1,4 +1,5 @@
 import { Platform } from 'react-native';
+import { parseTradeCopy, validTradeFacts, type TradeFacts } from './tradeCoach';
 import type { ReviewInput } from './chartReview';
 import type { ChartUpload } from './chartUploads';
 import { getAuthSession, getBackendCredentials, subscribeAuth } from './neonAuth';
@@ -12,7 +13,10 @@ function endpoint() {
     return `${url.origin}/api/chart-coach`;
   } catch { throw new Error('The chart coach service is not connected yet.'); }
 }
-export type CoachStatus = { available: boolean; provider: 'openai' | 'gemini' | null; requiresSubscription: boolean; monthlyLimit: number; message: string };
+export function hasCoachEndpoint() {
+  try { endpoint(); return true; } catch { return false; }
+}
+export type CoachStatus = { available: boolean; supportsTradeReview?: boolean; provider: 'openai' | 'gemini' | null; requiresSubscription: boolean; monthlyLimit: number; message: string };
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 export async function getCoachStatus(signal: AbortSignal): Promise<CoachStatus> {
   const response = await fetch(endpoint(), { signal });
@@ -21,9 +25,30 @@ export async function getCoachStatus(signal: AbortSignal): Promise<CoachStatus> 
     || typeof body.requiresSubscription !== 'boolean' || body.available && (body.provider === null || body.requiresSubscription !== (body.provider === 'gemini')) || !Number.isInteger(body.monthlyLimit)
     || (body.monthlyLimit as number) < 1 || (body.monthlyLimit as number) > 50 || typeof body.message !== 'string' || !body.message.trim() || body.message.length > 500)
     throw new Error('The chart coach connection could not be checked.');
-  return { available: body.available, provider: body.provider as 'openai' | 'gemini' | null, requiresSubscription: body.requiresSubscription, monthlyLimit: body.monthlyLimit as number, message: body.message };
+  return { available: body.available, ...(body.supportsTradeReview === true ? { supportsTradeReview: true } : {}), provider: body.provider as 'openai' | 'gemini' | null, requiresSubscription: body.requiresSubscription, monthlyLimit: body.monthlyLimit as number, message: body.message };
 }
 export async function reviewChartPhoto(input: ReviewInput, upload: ChartUpload, signal: AbortSignal, accountId: string, provider: 'openai' | 'gemini'): Promise<{ review: string; source: string; generatedAt: number }> {
+  return requestReview({ input, image: { mimeType: upload.mimeType, base64: upload.base64 }, consent: true, provider }, signal, accountId);
+}
+
+/** The preview and the POST request use the same allowlisted structure. */
+export function tradeReviewPayload(input: TradeFacts, status: CoachStatus) {
+  if (!status.available || !status.supportsTradeReview || (status.provider !== 'openai' && status.provider !== 'gemini') || !validTradeFacts(input))
+    throw new Error('Trade review is unavailable.');
+  return { kind: 'trade', provider: status.provider, consent: true, input: { result: input.result, side: input.side } } as const;
+}
+
+export async function reviewTrade(input: TradeFacts, status: CoachStatus, consent: boolean, signal: AbortSignal, accountId: string) {
+  if (consent !== true) throw new Error('Trade review needs your consent.');
+  const payload = tradeReviewPayload(input, status);
+  const result = await requestReview(payload, signal, accountId);
+  const copy = parseTradeCopy(payload.input, result.review);
+  if (!copy || result.source !== (payload.provider === 'openai' ? 'OpenAI' : 'Google Gemini'))
+    throw new Error('The trade explanation could not be verified.');
+  return copy;
+}
+
+async function requestReview(payload: object, signal: AbortSignal, accountId: string) {
   if (signal.aborted) throw new Error('Review canceled.');
   const url = endpoint();
   const controller = new AbortController();
@@ -43,7 +68,7 @@ export async function reviewChartPhoto(input: ReviewInput, upload: ChartUpload, 
     checkAccount();
     const response = await fetch(url, {
       method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${credentials.token}`, 'X-Pipwise-Session': credentials.sessionToken },
-      body: JSON.stringify({ input, image: { mimeType: upload.mimeType, base64: upload.base64 }, consent: true, provider }),
+      body: JSON.stringify(payload),
     });
     checkAccount();
     const body: unknown = await response.json();

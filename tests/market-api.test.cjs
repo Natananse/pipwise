@@ -318,3 +318,24 @@ test('the Expo API route exposes GET and fails closed without server configurati
   assert.equal(result.status, 503);
   assert.equal((await result.json()).error.code, 'NOT_CONFIGURED');
 });
+
+test('provider UTC seconds, milliseconds and explicit offsets agree, and future market times fail closed', async () => {
+  for (const value of [initialTime / 1000, initialTime, '2026-11-05T09:00:00+03:00', '2026-11-05 06:00:00']) {
+    const api = createMarketApi({ env: configured, now: () => initialTime, fetch: async () => response({ ...quote(), last_quote_at: value }) });
+    const { body } = await call(api);
+    assert.equal(body.data.asOf, initialTime);
+  }
+  for (const value of [initialTime + 1, '2026-11-05T06:00:01Z', null, '']) {
+    const api = createMarketApi({ env: configured, now: () => initialTime, fetch: async () => response({ close: 1.13, last_quote_at: value }) });
+    assert.equal((await call(api)).result.status, 502);
+  }
+});
+
+test('mapped references show the exact provider instrument and reject unrelated products', async () => {
+  const apiFor = type => createMarketApi({ env: configured, now: () => initialTime, fetch: async () => response({ ...quote(), type }) });
+  const mapped = await call(apiFor('CFD'), 'quote', 'SPX/USD');
+  assert.match(mapped.body.data.source, /Twelve Data.*VERIFIED_SP500.*CFD/);
+  for (const type of ['ETF', 'etf', 'Index', 'Future', 'CFD']) {
+    assert.equal((await call(apiFor(type), 'quote', 'EUR/USD')).result.status, 502);
+  }
+});

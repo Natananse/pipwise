@@ -66,7 +66,7 @@ function ProfileWorkspace() {
   const accountEmail = session?.user.email;
   const { quotes, ready: demoQuotesReady } = useDemoMarket({ active: true });
   const stats = summary(wallet, quotes);
-  const gain = (stats.equity / initialWallet.cash - 1) * 100;
+  const gain = stats.equity === null ? null : (stats.equity / initialWallet.cash - 1) * 100;
   const wins = wallet.history.filter(position => (position.pnl ?? 0) > 0).length;
   const complete = lessons.filter(lesson => completed.includes(lesson.id)).length;
   const positions = trades === 'Open' ? wallet.positions : wallet.history;
@@ -160,7 +160,6 @@ function ProfileWorkspace() {
         <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: compact ? undefined : 1, alignItems: 'center', width: '100%', maxWidth: 1000, alignSelf: 'center', paddingHorizontal: 20, paddingBottom: compact ? 36 : undefined }}>
           <View style={{ alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'flex-end', gap: 12, paddingTop: compact ? 6 : 12 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Profile settings" onPress={() => router.push('/settings')} style={({ pressed }) => [styles.heroButton, { width: 42, opacity: pressed ? 0.65 : 1 }]}><Icon name="settings-outline" size={24} color="#FFFFFF" /></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Explore Pro" onPress={() => router.push('/paywall')} style={({ pressed }) => [styles.heroButton, { paddingHorizontal: 18, opacity: pressed ? 0.65 : 1 }]}><Text style={{ fontFamily: fonts.extraBold, fontSize: 15, color: c.lemon }}>{plan === 'free' ? 'PRO' : plan.toUpperCase()}</Text></Pressable>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Edit your profile and avatar" onPress={openEditor} style={({ pressed }) => ({ marginTop: compact ? 4 : wide ? 5 : 17, opacity: pressed ? 0.8 : 1 })}>
             <AvatarPortrait avatar={identity.avatarId} size={compact ? 64 : wide ? 104 : 94} />
@@ -174,7 +173,7 @@ function ProfileWorkspace() {
         <View onLayout={event => setCardWidth(event.nativeEvent.layout.width)} style={styles.statsCard}>
           <ScrollView ref={carousel} horizontal pagingEnabled showsHorizontalScrollIndicator={false} onMomentumScrollEnd={event => { const next = Math.max(0, Math.min(1, Math.round(event.nativeEvent.contentOffset.x / Math.max(1, event.nativeEvent.layoutMeasurement.width)))); selectedPage.current = next; setPage(next); }}>
             <View style={[styles.statPage, { width: cardWidth }]}>
-              <StatCell icon="trending-up-outline" value={demoQuotesReady ? `${Math.abs(gain) < 0.005 ? '0' : gain.toFixed(2)}%` : '…'} caption="Total return" onPress={() => router.push('/portfolio')} />
+              <StatCell icon="trending-up-outline" value={demoQuotesReady ? gain === null ? '—' : `${Math.abs(gain) < 0.005 ? '0' : gain.toFixed(2)}%` : '…'} caption="Total return" onPress={() => router.push('/portfolio')} />
               <StatCell icon="wallet-outline" value={demoQuotesReady ? money(stats.equity).replace(/\.00$/, '') : '…'} caption="Portfolio" onPress={() => router.push('/portfolio')} divided />
               <StatCell icon="people-outline" caption="Friends" action="INVITE" onPress={() => router.push('/invite')} divided />
             </View>
@@ -198,6 +197,7 @@ function ProfileWorkspace() {
             {!!(detailsError || accountDetailsError) && <View accessibilityRole="alert" style={{ gap: 4 }}><Label size={12} color={c.red}>{detailsError || accountDetailsError}</Label><Pressable accessibilityRole="button" accessibilityLabel="Retry account details" disabled={detailsLoading} onPress={() => { void retryAccountDetails(); setDetailsAttempt(value => value + 1); }} style={{ minHeight: 44, justifyContent: 'center' }}><Label bold size={12} color={c.blue}>Retry account details</Label></Pressable></View>}
           </>}
           <InformationRow label="Membership" value={plan === 'free' ? 'Free' : plan === 'pro' ? 'Pro' : 'Elite'} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Membership and restore purchases" onPress={() => router.push('/paywall')} style={({ pressed }) => ({ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}><Label size={13} bold color={c.blue}>Membership and restore purchases →</Label></Pressable>
           <View style={{ height: 1, backgroundColor: c.line, marginVertical: 2 }} />
           <Label bold size={13} color={c.ink}>Learning preferences</Label>
           <Label size={11} color={c.muted}>Saved on this device. Update these in Settings.</Label>
@@ -269,11 +269,11 @@ function openTradeList(closed: boolean) {
 }
 
 function ProfileTrade({ position, closed, quote, quotesReady }: { position: Position; closed: boolean; quote?: number; quotesReady: boolean }) {
-  const result = closed ? position.pnl ?? 0 : pnl(position, quote);
+  const result = closed ? position.pnl ?? null : pnl(position, quote);
   return <Pressable accessibilityRole="button" accessibilityLabel={`View ${position.symbol} ${position.direction} trade`} onPress={() => openTradeList(closed)} style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: 1, borderColor: '#EBEFF4', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}>
     <View style={{ width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: position.direction === 'buy' ? '#E5F7EC' : '#FDEBEC' }}><Icon name={position.direction === 'buy' ? 'arrow-up' : 'arrow-down'} color={position.direction === 'buy' ? c.green : c.red} size={16} /></View>
     <View style={{ flex: 1 }}><Text style={{ fontFamily: fonts.bold, color: c.ink, fontSize: 12 }}>{position.symbol}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10 }}>{position.direction.toUpperCase()} · {position.quantity} units</Text></View>
-    <View style={{ alignItems: 'flex-end' }}><Text style={{ color: result < 0 ? c.red : c.green, fontFamily: fonts.bold, fontSize: 12 }}>{!closed && !quotesReady ? '…' : `${result > 0 ? '+' : result < 0 ? '−' : ''}${money(Math.abs(result))}`}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 9 }}>{closed ? 'NET RESULT' : 'OPEN P&L'}</Text></View>
+    <View style={{ alignItems: 'flex-end' }}><Text style={{ color: result === null ? c.muted : result < 0 ? c.red : c.green, fontFamily: fonts.bold, fontSize: 12 }}>{!closed && !quotesReady ? '…' : result === null ? 'Price unavailable' : `${result > 0 ? '+' : result < 0 ? '−' : ''}${money(Math.abs(result))}`}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 9 }}>{closed ? 'NET RESULT' : 'OPEN P&L'}</Text></View>
   </Pressable>;
 }
 

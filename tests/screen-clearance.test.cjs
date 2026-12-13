@@ -107,7 +107,7 @@ function referenceHarness({ width = 390, segments = ['(tabs)', 'analyse'], foote
     return predicate(value) ? value : find(value.props?.children, predicate);
   }
   return {
-    render() { cursor = 0; return expand(reference.ReferenceScreen({ children: 'content', footer })); },
+    render(props = {}) { cursor = 0; return expand(reference.ReferenceScreen({ children: 'content', footer, ...props })); },
     find, insets,
   };
 }
@@ -121,6 +121,8 @@ test('ReferenceScreen distinguishes standalone routes from tabs and retains side
   ]) {
     const h = referenceHarness({ segments, width });
     const tree = h.render();
+    assert.equal(h.find(tree, node => node.props.accessibilityLabel === 'Explore Pro'), null);
+    assert.ok(h.find(tree, node => node.props.accessibilityLabel === 'Open free Chart coach'));
     const scroll = h.find(tree, element => element.type === 'ScrollView');
     assert.equal(scroll.props.contentContainerStyle.paddingBottom, expected);
     assert.equal(scroll.props.automaticallyAdjustKeyboardInsets, false, 'the outer keyboard owner must not be duplicated');
@@ -130,6 +132,15 @@ test('ReferenceScreen distinguishes standalone routes from tabs and retains side
     assert.equal(bars.props.style, 'light', 'the existing ReferenceHeader remains dark');
     assert.equal(bars.props.navigationStyle, 'dark', 'the bottom surface remains light');
   }
+});
+
+test('compact puzzle keeps its scrolling viewport above the dock and clear of both Android insets', () => {
+  const h = referenceHarness({width:360});
+  const tree = h.render({header:null, reserveDock:true});
+  const scroll = h.find(tree, element => element.type === 'ScrollView');
+  assert.equal(scroll.props.style.marginBottom, 70 + 12 + h.insets.bottom);
+  assert.equal(scroll.props.contentContainerStyle.paddingBottom, 20);
+  assert.ok(h.find(tree, node => node.type === 'View' && node.props.style?.height === h.insets.top));
 });
 
 test('ReferenceScreen recalculates clearance from actual footer height for large text', () => {

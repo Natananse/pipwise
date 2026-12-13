@@ -22,6 +22,16 @@ function isSavedPosition(value: unknown, closed: boolean): value is Position {
     || (value.stopLoss !== undefined && !positive(value.stopLoss))
     || (value.takeProfit !== undefined && !positive(value.takeProfit))
     || (value.exit !== undefined && !positive(value.exit))) return false;
+  const plan = value.entryPlan;
+  if (plan !== undefined && (!isRecord(plan) || plan.quantity !== value.quantity
+    || typeof plan.reason !== 'string' || plan.reason.length > 280
+    || typeof plan.plannedExit !== 'string' || plan.plannedExit.length > 280
+    || (plan.lossLimit !== undefined && !positive(plan.lossLimit)))) return false;
+  const journal = value.journal;
+  if (journal !== undefined && (!closed || !isRecord(journal) || !timestamp(journal.reviewedAt)
+    || typeof journal.answer !== 'string' || !['yes', 'changed', 'none', 'skip'].includes(journal.answer)
+    || typeof journal.note !== 'string' || journal.note.length > 1000
+    || (journal.emotion !== undefined && (typeof journal.emotion !== 'string' || journal.emotion.length > 40)))) return false;
   if (closed) {
     if (!timestamp(value.closed) || typeof value.pnl !== 'number' || !Number.isFinite(value.pnl)) return false;
   } else if (value.closed !== undefined || value.pnl !== undefined || value.exit !== undefined) return false;
