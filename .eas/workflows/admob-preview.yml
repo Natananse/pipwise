@@ -1,0 +1,36 @@
+name: Check Pipwise AdMob web preview
+on:
+  push:
+    branches: ['admob-preview-fcbf34f']
+    paths: ['.eas/workflows/admob-preview.yml']
+
+defaults:
+  tools:
+    node: '24.18.0'
+    pnpm: '11.20.0'
+
+jobs:
+  preview:
+    name: Validate and deploy without changing the live alias
+    type: deploy
+    environment: preview
+    env:
+      EXPO_NO_DOTENV: '1'
+    params:
+      prod: false
+    hooks:
+      after_install_node_modules:
+        - name: Check the app
+          run: |
+            set -eu
+            pnpm lint
+            pnpm typecheck
+      before_deploy:
+        - name: Verify public files and web export
+          run: |
+            set -eu
+            test "$(cat public/app-ads.txt)" = "google.com, pub-3677004432811896, DIRECT, f08c47fec0942fa0"
+            cmp public/app-ads.txt dist/client/app-ads.txt
+            cmp public/native-auth.html dist/client/native-auth.html
+            cmp public/native-auth-return.js dist/client/native-auth-return.js
+            test -d dist/server
