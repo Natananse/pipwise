@@ -1,6 +1,6 @@
 # PipWise Privacy Policy
 
-Effective 13 December 2026
+Effective 25 December 2026
 
 ## Who operates PipWise
 
@@ -60,7 +60,19 @@ PipWise is free to use. This version does not offer in-app purchases or collect 
 
 Expo hosts the application and API routes. Neon provides account authentication and the account database. These hosting, database, authentication and email providers process information needed to deliver requested features and protect the service. Optional chart and AI providers process the information described above. Information may be processed outside your country, in regions used by those providers.
 
-PipWise does not display third-party advertisements in this version. No standalone advertising, crash-reporting or behavioral analytics SDK is configured in the app source. Portfolio analytics are calculated from your local practice wallet.
+PipWise calculates your portfolio statistics from your local practice wallet.
+
+## Optional rewarded ads on Android
+
+In Android versions with Google AdMob, you can choose to watch two ads to unlock the next group of lessons. You choose each ad separately. You can decline or close an ad and keep using your unlocked lessons and practice tools. The reward is access to lessons for that learner only. It has no cash value and cannot be transferred.
+
+PipWise saves completed ad credits and unlocked lessons separately for each learner on this device. Unlocks do not expire while those records remain on the device. They do not sync across devices. Clearing app storage or uninstalling PipWise can erase them. PipWise does not send your practice trades, lesson answers or journal to Google for advertising.
+
+Google’s consent service checks which privacy choices apply when you start the app and records your choices. Where available, you can review or change them in Settings → Ad privacy options. Choosing to watch an ad is separate from your privacy choices.
+
+PipWise requests non-personalized ads. Google’s Mobile Ads SDK can still collect and share your IP address, app and ad interactions, performance data such as crash logs, and device or account identifiers. Your IP address can indicate your approximate location. Google and its advertising partners process data to deliver ads, analyze performance and prevent fraud. They may use the Android advertising ID to limit repeated ads and produce aggregate reports. Google may use the App Set ID for analytics and fraud prevention.
+
+You can reset or delete your advertising ID in Android settings. Google applies its own retention periods to data it collects. See https://policies.google.com/technologies/partner-sites and https://policies.google.com/technologies/retention for details and controls.
 
 ## Security and retention
 
