@@ -15,6 +15,7 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
     '@expo/vector-icons': { Ionicons: { font: iconFont } },
     '@expo-google-fonts/noto-sans-ethiopic/500Medium': { NotoSansEthiopic_500Medium: 'ethiopic' },
     'expo-font': { useFonts(map) { for (const [key, value] of Object.entries(map)) registered.set(key, value); return [true, null]; } },
+    '../ads/seasonAd': { refreshAdConsent: async () => {} },
     '../lib/pendingPuzzle': {},
     'expo-router': { useGlobalSearchParams: () => ({}), Slot: () => React.createElement('span', { 'data-icon': true }, registered.has('ionicons') ? '\uf100' : ''), useRouter: () => ({}), useSegments: () => [top] },
     'expo-splash-screen': { preventAutoHideAsync: async () => {}, hide() {} },

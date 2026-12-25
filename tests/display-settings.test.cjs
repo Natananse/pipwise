@@ -20,6 +20,7 @@ function fixture() {
     react, 'expo-router': { router: { push(path) { calls.push(['push', path]); }, replace() {} } },
     'react-native': { Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View' },
     '../components/design': Object.fromEntries(['AppButton', 'AppInput', 'ConfirmationDialog', 'Label', 'Sheet'].map(name => [name, name])),
+    '../ads/seasonAd': { supportsSeasonAds: true, showAdPrivacyOptions: async () => { calls.push(['adPrivacy']); return 'shown'; } },
     '../components/BuildIdentity': { BuildIdentity: 'BuildIdentity' },
     '../components/LanguageSelector': { LanguageSelector: 'LanguageSelector' },
     '../components/reference': { ReferenceCard: 'ReferenceCard', ReferenceScreen: 'ReferenceScreen', referenceColors: { blue: '#125', line: '#ddd', red: '#a00' } },
@@ -43,6 +44,12 @@ function fixture() {
     nativeError(message) { nativeError = message; render(); },
   };
 }
+
+test('Settings offers the native ad privacy form in demo mode', async () => {
+  const h = fixture();
+  await h.button('Ad privacy options').props.onPress();
+  assert.deepEqual(h.calls, [['adPrivacy']]);
+});
 
 test('Settings opens the public deletion instructions within the app even in demo mode', () => {
   const h = fixture();

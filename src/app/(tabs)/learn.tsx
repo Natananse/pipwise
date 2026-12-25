@@ -1,11 +1,13 @@
 import { router } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
+import { supportsSeasonAds } from '../../ads/seasonAd';
+import { LessonSeasonUnlock } from '../../components/LessonSeasonUnlock';
 import { Icon, Label, Row, Sheet } from '../../components/design';
 import { CourseSwitch, LessonActivity, LessonButton, LessonStatus } from '../../components/LessonActivity';
 import { LessonGlossary } from '../../components/LessonGlossary';
 import { ReferenceScreen, referenceColors as c } from '../../components/reference';
-import { canFinish, completeLesson, coursePath, openAttempt, suggestedReview } from '../../lib/lessonAttempts';
+import { canFinish, completeLesson, coursePath, getSeasonGate, openAttempt, suggestedReview, type SeasonGate } from '../../lib/lessonAttempts';
 import { courseLanguage, exercises, type CourseLanguage } from '../../lib/lessonExercises';
 import { useLessonProgress } from '../../lib/lessonProgress';
 import { type Lesson, lessonChapters, lessons } from '../../lib/lessons';
@@ -42,6 +44,7 @@ export default function Learn() {
   const review = suggestedReview(store.value);
   const [chapterId, setChapterId] = useState<string>();
   const [lesson, setLesson] = useState<Lesson>();
+  const [offer, setOffer] = useState<SeasonGate & { practice?: number }>();
   const activeId = useRef<string | undefined>(undefined);
   const [chaptersVisible, setChaptersVisible] = useState(false);
   const [libraryVisible, setLibraryVisible] = useState(false);
@@ -52,8 +55,18 @@ export default function Learn() {
   const chapterLessons = lessons.filter(item => item.chapterId === chapter.id);
   const chapterCompleted = chapterLessons.filter(item => completed.includes(item.id)).length;
   const ready = loaded && store.ready;
+  const gateFor = (item: Lesson, saved = completed) =>
+    supportsSeasonAds ? getSeasonGate(store.value, numberOf(item), saved) : null;
+  const nextGate = ready && next ? gateFor(next) : null;
   const openLesson = (item: Lesson) => {
     if (!ready || !unlocked(item.id)) return;
+    const gate = gateFor(item);
+    if (gate) {
+      setLibraryVisible(false);
+      if (gate.eligible) setOffer(gate);
+      return;
+    }
+    setOffer(undefined);
     store.update(previous => openAttempt(previous, 'course', item.id));
     setChapterId(item.chapterId);
     setLibraryVisible(false);
@@ -62,6 +75,9 @@ export default function Learn() {
   };
   const openPractice = (item: Lesson) => {
     setLibraryVisible(false);
+    const gate = gateFor(item);
+    if (gate?.eligible) { setOffer({ ...gate, practice: numberOf(item) }); return; }
+    setOffer(undefined);
     router.push({ pathname: '/mini-lesson', params: { number: String(numberOf(item)), lang } });
   };
   const reviewing = !!lesson && completed.includes(lesson.id);
@@ -72,6 +88,14 @@ export default function Learn() {
     if (saved !== completed) update({ completed: saved });
     const following = coursePath(saved).next;
     if (following && !reviewing) {
+      // Never create a course attempt in a locked season, even on auto-advance.
+      const gate = gateFor(following, saved);
+      if (gate) {
+        setLesson(undefined);
+        setChapterId(following.chapterId);
+        if (gate.eligible) setOffer(gate);
+        return;
+      }
       store.update(previous => openAttempt(previous, 'course', following.id));
       activeId.current = following.id;
       setChapterId(following.chapterId);
@@ -83,8 +107,10 @@ export default function Learn() {
     && (/^\d+$/.test(query) ? numberOf(item) === Number(query) :
       [item.title, item.category, exercises[item.id].titleAm, exercises[item.id].intro.en, exercises[item.id].intro.am]
         .some(value => value.toLowerCase().includes(query)))) : [];
+  const rewardStatus = (gate: SeasonGate) => am ? 'ከ2 ማስታወቂያዎች ' + gate.earned + ' ተጠናቋል' : gate.earned + ' of 2 video ads completed';
   const status = (item: Lesson) => completed.includes(item.id) ? am ? 'ተጠናቋል · ይከልሱ' : 'Completed · Review'
     : !unlocked(item.id) ? am ? 'ለመክፈት የቀደሙትን ያጠናቅቁ' : 'Complete earlier lessons to unlock'
+      : nextGate ? rewardStatus(nextGate)
       : store.value.course[item.id] ? am ? 'ይቀጥሉ' : 'In progress' : am ? 'ለመጀመር ዝግጁ' : 'Ready to start';
   const closeLabel = am ? 'ዝጋ' : 'Close';
   const chapterLabel = am ? 'ምዕራፍ' : 'Chapter';
@@ -93,7 +119,8 @@ export default function Learn() {
   const invitation = am ? 'ዋጋው ጨመረ። አትርፌያለሁ?' : 'Price went up. Did I profit?';
   const challenge = am ? 'በትንተና ውስጥ የክፍያ ልምምዱን በነጻ ይሞክሩ' : 'Try the free fee challenge in Analyse';
   const starting = next === lessons[0] && !store.value.course[next.id];
-  const continueLabel = !next ? am ? 'ትምህርቶቹን ይከልሱ' : 'Review lessons'
+  const continueLabel = nextGate ? am ? 'ዙር ' + nextGate.season + ' ይክፈቱ' : 'Unlock season ' + nextGate.season
+    : !next ? am ? 'ትምህርቶቹን ይከልሱ' : 'Review lessons'
     : starting ? am ? 'ትምህርት 1 ይጀምሩ' : 'Start lesson 1'
       : am ? 'ትምህርት ' + numberOf(next) + ' ይቀጥሉ' : 'Continue lesson ' + numberOf(next);
   const finishLabel = reviewing ? am ? 'ክለሳ ይጨርሱ' : 'Finish review' : count + 1 === lessons.length ? am ? 'ትምህርቱን ያጠናቅቁ' : 'Finish course'
@@ -115,6 +142,8 @@ export default function Learn() {
       </Row>
       <Label size={compact ? 18 : 22} bold color="white">{title(nextLesson)}</Label>
       <LessonButton label={continueLabel} disabled={!ready} onPress={() => openLesson(nextLesson)} />
+      {nextGate && <Label color="#E4F0E4" size={13}>{rewardStatus(nextGate)}</Label>}
+      {supportsSeasonAds && starting && <Label color="#E4F0E4" size={13}>{am ? 'የመጀመሪያዎቹ 10 ትምህርቶች ያለ ማስታወቂያ ይቀርባሉ። ከዚያ በኋላ እያንዳንዱን ዙር ለመክፈት ሁለት የቪዲዮ ማስታወቂያዎችን ይመልከቱ።' : 'The first 10 lessons are ad-free. Two video ads unlock each new season.'}</Label>}
       {starting && <Label size={13} color="#E4F0E4">{am ? 'ለክፍያ የሚያስፈልገውን ምንዛሬ በመለየት ይጀምሩ።' : 'Start by matching each person’s payment to the currency they need.'}</Label>}
     </View>
     <LessonStatus language={lang} store={store} />
@@ -147,6 +176,7 @@ export default function Learn() {
         const done = completed.includes(item.id);
         const active = unlocked(item.id);
         const disabled = !active || !ready;
+        const locked = !active || !!gateFor(item);
         const number = numberOf(item);
         return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={lessonLabel + ' ' + number + ' · ' + title(item) + '. ' + status(item)}
           accessibilityState={{ disabled }} disabled={disabled} onPress={() => openLesson(item)}
@@ -154,7 +184,7 @@ export default function Learn() {
           <View style={{ width: 48, alignSelf: 'stretch', alignItems: 'center' }}>
             <View style={{ width: 3, flex: 1, backgroundColor: !index ? 'transparent' : active ? '#5EAC8D' : '#D3DDD5' }} />
             <View style={{ width: 46, height: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 23, backgroundColor: done ? '#C5F6DB' : active ? c.ink : '#E3E8E2' }}>
-              {done ? <Icon name="checkmark" color="#155B46" /> : active ? <Label bold size={17} color="white">{number}</Label> : <Icon name="lock-closed-outline" color="#526154" />}
+              {done ? <Icon name="checkmark" color="#155B46" /> : !locked ? <Label bold size={17} color="white">{number}</Label> : <Icon name="lock-closed-outline" color="#526154" />}
             </View>
             <View style={{ width: 3, flex: 1, backgroundColor: index === chapterLessons.length - 1 ? 'transparent' : done ? '#5EAC8D' : '#D3DDD5' }} />
           </View>
@@ -200,6 +230,8 @@ export default function Learn() {
       </View>)}
     </Sheet>
 
+    {offer && <LessonSeasonUnlock key={offer.season} offer={offer} language={lang}
+      onClose={() => setOffer(undefined)} onStart={() => offer.practice ? openPractice(lessons[offer.practice - 1]) : openLesson(lessons[offer.first - 1])} />}
     <Sheet visible={!!lesson} scrollKey={lesson?.id} title={lessonLabel + ' ' + (lesson ? numberOf(lesson) : '') + ' / ' + lessons.length} closeLabel={closeLabel} onClose={() => setLesson(undefined)}>
       {lesson && <>
         <Row style={{ flexWrap: 'wrap' }}>

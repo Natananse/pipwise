@@ -9,7 +9,7 @@ function load(path, imports = {}) {
   const { outputText } = ts.transpileModule(fs.readFileSync(path, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 },
   });
-  vm.runInNewContext(outputText, { module, exports: module.exports, require: name => imports[name] });
+  vm.runInNewContext(outputText, { module, exports: module.exports, AbortController, require: name => imports[name] });
   return module.exports;
 }
 
@@ -21,7 +21,7 @@ const practiceReadings = load('src/lib/readingsPractice.ts');
 const amReadings = { ...foundations.readingsFoundations, ...practiceReadings.readingsPractice };
 const attempts = load('src/lib/lessonAttempts.ts', { './lessonExercises': course, './lessons': bank });
 
-function renderScreen(name, state, params = {}) {
+function renderScreen(name, state, params = {}, ads = { supportsSeasonAds: false }) {
   const slots = [];
   const routes = [];
   let cursor;
@@ -61,7 +61,12 @@ function renderScreen(name, state, params = {}) {
     react, 'react-native': native, './design': design, '../lib/theme': { fonts: {} }, './LessonChart': lessonChart,
     '../lib/lessonExercises': course, '../lib/lessonAttempts': engine, '../lib/lessonProgress': progress,
   });
+  const unlock = load('src/components/LessonSeasonUnlock.tsx', {
+    react, 'react-native': native, './design': design, './LessonActivity': activity, '../ads/seasonAd': ads,
+    '../lib/lessonAttempts': engine, '../lib/lessonProgress': progress, '../lib/workspace': { useWorkspace: () => workspace },
+  });
   const imports = {
+    '../../ads/seasonAd': ads, '../../components/LessonSeasonUnlock': unlock,
     react, 'expo-router': { useLocalSearchParams: () => params, router: { push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
     'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}) },
@@ -279,4 +284,88 @@ test('jumping to the final chart cannot reset an unfinished exercise and a repla
   action().onPress();
   assert.equal(progress(), 0);
   assert.deepEqual(Object.keys(workspace.predictionAnswers), ['chart-practice-v1-0']);
+});
+
+test('Android completion stops before lesson 11, opt-ins are separate, retries preserve credit and replay stays free', async () => {
+  const calls = [];
+  const replies = ['closed', 'earned', 'unavailable', 'earned'];
+  const ads = {
+    supportsSeasonAds: true,
+    async showSeasonAd(earn) {
+      const result = replies.shift();
+      calls.push(result);
+      if (result === 'earned') { earn(); earn(); }
+      return result;
+    },
+  };
+  const { render, store, workspace } = renderScreen('learn', { completed: bank.lessons.slice(0, 9).map(l => l.id) }, {}, ads);
+  const action = label => render().find(item => item.accessibilityLabel === label || item.label === label);
+  const press = label => {
+    const button = action(label);
+    assert.ok(button, label);
+    assert.ok(!button.disabled, label);
+    return button.onPress();
+  };
+  const tenth = bank.lessons[9].id;
+  const eleventh = bank.lessons[10].id;
+  press('Continue lesson 10');
+  for (const { label, expected } of course.exercises[tenth].fields) {
+    render().find(node => node.type === 'TextInput' && node.accessibilityLabel === label.en).onChangeText(String(expected));
+  }
+  press('Check answer');
+  press('Complete & continue');
+  assert.equal(workspace.completed.length, 10);
+  assert.equal(store.value.course[eleventh], undefined);
+  assert.deepEqual(calls, []);
+  press('Not now');
+  press('Unlock season 2');
+  assert.deepEqual(calls, []);
+  await press('Watch ad 1 of 2');
+  assert.equal(store.value.seasonRewards, undefined);
+  await press('Watch ad 1 of 2');
+  assert.equal(store.value.seasonRewards[2], 1);
+  assert.deepEqual(calls, ['closed', 'earned']);
+  press('Not now');
+  press('Unlock season 2');
+  await press('Watch ad 2 of 2');
+  assert.equal(store.value.seasonRewards[2], 1);
+  assert.equal(store.value.course[eleventh], undefined);
+  await press('Watch ad 2 of 2');
+  assert.equal(store.value.seasonRewards[2], 2);
+  press('Start lesson 11');
+  assert.ok(store.value.course[eleventh]);
+  assert.equal(workspace.completed.length, 10);
+  render().find(node => node.scrollKey === eleventh).onClose();
+  press('Continue lesson 11');
+  assert.equal(calls.length, 4);
+  assert.ok(render().some(node => node.scrollKey === eleventh));
+});
+
+test('Android practice and deep links cannot create or reveal a locked season exercise', () => {
+  const { render, store, routes } = renderScreen('mini-lesson', {}, { number: '67' }, { supportsSeasonAds: true });
+  const lesson = bank.lessons[66];
+  store.value = attempts.openAttempt(store.value, 'practice', lesson.id);
+  const before = store.value;
+  const nodes = render();
+  assert.ok(!nodes.some(node => node.children.includes(course.exercises[lesson.id].prompt.en)));
+  nodes.find(node => node.label === 'Go to Learn').onPress();
+  assert.deepEqual(routes, ['/(tabs)/learn']);
+  assert.equal(store.value, before);
+  const fresh = renderScreen('mini-lesson', { language: 'am' }, { number: '11' }, { supportsSeasonAds: true });
+  assert.ok(fresh.render().some(node => node.label === 'ወደ ትምህርቶች ይሂዱ'));
+  assert.equal(Object.keys(fresh.store.value.practice).length, 0);
+});
+
+test('unlocking from the library keeps the selected non-credit practice target', async () => {
+  const ads = { supportsSeasonAds: true, showSeasonAd: async earn => { earn(); return 'earned'; } };
+  const { render, store, routes } = renderScreen('learn', { completed: bank.lessons.slice(0, 10).map(l => l.id) }, {}, ads);
+  const press = label => render().find(n => n.label === label || n.accessibilityLabel === label).onPress();
+  render().find(n => n.accessibilityRole === 'button' && n.children.some(child => child?.children?.includes('Lesson library'))).onPress();
+  press('Practice without credit · ' + bank.lessons[14].title);
+  await press('Watch ad 1 of 2');
+  await press('Watch ad 2 of 2');
+  press('Practice lesson 15');
+  assert.equal(routes[0].pathname, '/mini-lesson');
+  assert.equal(routes[0].params.number, '15');
+  assert.equal(Object.keys(store.value.course).length, 0);
 });

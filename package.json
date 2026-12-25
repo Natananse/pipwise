@@ -39,6 +39,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-google-mobile-ads": "17.6.1",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
@@ -73,6 +74,13 @@
     "beta:android": "pnpm beta:check --profile preview && pnpm dlx eas-cli@latest build --platform android --profile preview",
     "beta:ios": "pnpm beta:check --profile testflight && pnpm dlx eas-cli@latest build --platform ios --profile testflight",
     "beta:ios:submit": "pnpm dlx eas-cli@latest submit --platform ios --profile testflight"
+  },
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "exclude": ["react-native-google-mobile-ads"]
+      }
+    }
   },
   "private": true,
   "packageManager": "pnpm@11.20.0"

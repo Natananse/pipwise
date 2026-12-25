@@ -2,7 +2,7 @@
   "expo": {
     "name": "PipWise",
     "slug": "pipwise",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "icon": "./assets/android-icon-backgrounds.png",
     "userInterfaceStyle": "automatic",
@@ -59,6 +59,13 @@
         }
       ],
       ["expo-secure-store", { "configureAndroidBackup": false }],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3677004432811896~1103366397",
+          "delayAppMeasurementInit": true
+        }
+      ],
       "./plugins/withPrivateDataRules.cjs",
       "./plugins/withPortraitLaunch.cjs"
     ],

@@ -11,7 +11,8 @@
       "developmentClient": false,
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0"
+        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0",
+        "EXPO_PUBLIC_ADMOB_LIVE": "0"
       },
       "android": {
         "buildType": "apk"
@@ -42,7 +43,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0"
+        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0",
+        "EXPO_PUBLIC_ADMOB_LIVE": "1"
       }
     }
   },

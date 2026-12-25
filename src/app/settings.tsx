@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { AppButton, AppInput, ConfirmationDialog, Label, Sheet } from '../components/design';
+import { showAdPrivacyOptions, supportsSeasonAds } from '../ads/seasonAd';
 import { BuildIdentity } from '../components/BuildIdentity';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { ReferenceCard, ReferenceScreen, referenceColors as c } from '../components/reference';
@@ -19,6 +20,17 @@ export default function Settings() {
   const display = useUiPreferences();
   const orientation = useOrientationStatus();
   const [dialog, setDialog] = useState<'logout' | 'delete' | null>(null);
+  const [adNotice, setAdNotice] = useState('');
+  const [adBusy, setAdBusy] = useState(false);
+  const adPrivacy = async () => {
+    setAdBusy(true);
+    setAdNotice('');
+    try {
+      const status = await showAdPrivacyOptions();
+      if (status === 'not-required') setAdNotice('Google has no additional ad privacy choices for this device.');
+      else if (status !== 'shown') setAdNotice('Ad privacy choices are unavailable right now. Please try again later.');
+    } finally { setAdBusy(false); }
+  };
   const [privacy, setPrivacy] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -108,6 +120,8 @@ export default function Settings() {
       <AppButton label="Market reading" variant="secondary" icon="newspaper-outline" onPress={() => router.push('/news')} />
       <AppButton label="Send feedback" variant="secondary" icon="chatbubble-ellipses-outline" onPress={() => router.push('/feedback')} />
       <AppButton label="About your data" variant="secondary" icon="shield-checkmark-outline" onPress={() => setPrivacy(true)} />
+      {supportsSeasonAds && <AppButton label="Ad privacy options" icon="options-outline" variant="secondary" busy={adBusy} onPress={adPrivacy} />}
+      {!!adNotice && <View accessibilityLiveRegion="polite"><Label muted>{adNotice}</Label></View>}
       <AppButton label="Privacy policy" variant="secondary" icon="document-text-outline" onPress={() => router.push('/privacy-policy')} />
       <AppButton label="Account deletion instructions" variant="secondary" icon="document-text-outline" onPress={() => router.push('/delete-account')} />
       <AppButton label="Trading disclaimer" variant="secondary" icon="information-circle-outline" onPress={() => router.push('/disclaimer')} />
@@ -128,6 +142,6 @@ export default function Settings() {
       <AppButton label="Confirm deletion" variant="danger" busy={deleting} onPress={() => { void deleteAccount(); }} />
       {!deletedOnServer && <AppButton label="Keep my account" variant="secondary" disabled={deleting} onPress={() => setDialog(null)} />}
     </Sheet>
-    <Sheet visible={privacy} title="About your data" onClose={() => setPrivacy(false)}><Label>Preferences, virtual trades, journal entries, parsed replay data, challenge results and learning activity stay on this device. Anyone using this demo can read demo entries. Local practice storage is not encrypted. Native sign-in credentials use secure device storage.</Label><Label muted>When you create an account, Neon Auth processes your name, email and authentication information. Your country and optional phone number are saved to the account backend. Feedback you submit includes your message, account identifier, rating, category, app version, platform and language. You can report an AI response privately without attaching the response or your input.</Label><Label muted>Provider charts can load TradingView content. Chart files are read only after you select them. Optional photo reviews send your chosen image and study notes to the displayed AI provider with your consent. For trade explanations you can approve sending just the trade side and outcome category.</Label><Label muted>Puzzle cards use public examples. An optional learning report shares your exercise count, first-answer comparison and a topic you got right. You choose what to send after previewing it.</Label><Label muted>Read the privacy policy for operator contact details, retention and account deletion instructions.</Label><AppButton label="Close" onPress={() => setPrivacy(false)} /></Sheet>
+    <Sheet visible={privacy} title="About your data" onClose={() => setPrivacy(false)}><Label>Preferences, virtual trades, journal entries, parsed replay data, challenge results and learning activity stay on this device. Anyone using this demo can read demo entries. Local practice storage is not encrypted. Native sign-in credentials use secure device storage.</Label><Label muted>When you create an account, Neon Auth processes your name, email and authentication information. Your country and optional phone number are saved to the account backend. Feedback you submit includes your message, account identifier, rating, category, app version, platform and language. You can report an AI response privately without attaching the response or your input.</Label><Label muted>Provider charts can load TradingView content. Chart files are read only after you select them. Optional photo reviews send your chosen image and study notes to the displayed AI provider with your consent. For trade explanations you can approve sending just the trade side and outcome category.</Label><Label muted>Puzzle cards use public examples. An optional learning report shares your exercise count, first-answer comparison and a topic you got right. You choose what to send after previewing it.</Label>{supportsSeasonAds && <Label muted>Optional video ads unlock new lesson seasons. Google may collect your IP address, device identifiers, interactions and diagnostics. You can review available choices in Settings under Ad privacy options.</Label>}<Label muted>Read the privacy policy for operator contact details, retention and account deletion instructions.</Label><AppButton label="Close" onPress={() => setPrivacy(false)} /></Sheet>
   </ReferenceScreen>;
 }

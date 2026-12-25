@@ -5,6 +5,7 @@ import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
+import { refreshAdConsent } from '../ads/seasonAd';
 import { pendingCode, rememberCode } from '../lib/pendingPuzzle';
 import { Slot, useRouter, useSegments, useGlobalSearchParams } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -87,6 +88,7 @@ export default function Root() {
   const publicPage = top === 'privacy-policy' || top === 'delete-account';
   const [fontsLoaded, fontError] = useFonts({ ...Ionicons.font, NotoSansEthiopic_500Medium, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   const [fontFallback, setFontFallback] = useState(false);
+  useEffect(() => { void refreshAdConsent(); }, []);
   useEffect(() => {
     if (fontsLoaded || fontError) return;
     const fallback = setTimeout(() => setFontFallback(true), 5000);
