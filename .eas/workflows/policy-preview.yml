@@ -1,0 +1,73 @@
+name: Verify PipWise privacy policy on Expo Hosting
+on:
+  push:
+    branches: ['policy-preview-fcbf34f']
+    paths: ['.eas/workflows/policy-preview.yml']
+
+defaults:
+  tools:
+    node: '24.18.0'
+    pnpm: '11.20.0'
+
+jobs:
+  preview:
+    name: Publish immutable policy preview only
+    type: deploy
+    environment: preview
+    params:
+      prod: false
+    env:
+      EXPO_NO_DOTENV: '1'
+    hooks:
+      after_install_node_modules:
+        - name: Validate release policy and application
+          run: |
+            set -eu
+            node --test tests/free-release.test.cjs
+            pnpm lint
+            pnpm typecheck
+      before_deploy:
+        - name: Verify exact policy, server rendering, routes and public files
+          run: |
+            set -eu
+            test "$(cat public/app-ads.txt)" = "google.com, pub-3677004432811896, DIRECT, f08c47fec0942fa0"
+            for asset in app-ads.txt native-auth.html native-auth-return.js; do
+              cmp "public/$asset" "dist/client/$asset"
+            done
+            node <<'NODE'
+            const assert = require('node:assert/strict');
+            const fs = require('node:fs');
+            const {createHash} = require('node:crypto');
+            const digest = path => createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+            assert.equal(digest('src/lib/legal.ts'), 'e582ea20c57b41fc7478ced26e1f97fbcbeca05437fa0b7846c9c5d25226c294');
+            assert.equal(digest('docs/PRIVACY_POLICY_DRAFT.md'), '1022f51fa757d6d1311f3d505809db8b4a3bd105343bb8000c91e2e190fe5892');
+            const {expo} = require('./app.json');
+            assert.equal(expo.extra.eas.projectId, '65b6f1aa-e283-46bd-8c3c-ad8ba7205c4b');
+            assert.equal(expo.web.output, 'server');
+            const {htmlRoutes, apiRoutes} = require('./dist/server/_expo/routes.json');
+            const {getStreamingContent} = require('./dist/server/_expo/server/render.js');
+            const pages = '/(tabs)/analyse /(tabs)/learn /(tabs)/news /(tabs)/practice /(tabs)/profile /(tabs)/top /_sitemap /auth /auth-callback /chart-coach /delete-account /disclaimer /feedback /index /invite /market-tools /markets /mini-lesson /onboarding /portfolio /presentation /privacy-policy /puzzle /replay /reset-password /settings /virtual-challenge /walkthrough';
+            assert.deepEqual(htmlRoutes.map(r => r.page).sort(), pages.split(' '));
+            assert.deepEqual(apiRoutes.map(r => r.page).sort(), [
+              '/api/account-details', '/api/auth-email', '/api/chart-coach',
+              '/api/delete-account', '/api/feedback', '/api/market'
+            ]);
+            for (const route of apiRoutes) assert.ok(fs.statSync('dist/server/' + route.file).size > 0);
+            const origin = 'https://pipwise--beta.expo.app';
+            async function render(path) {
+              const route = htmlRoutes.find(r => r.page === path);
+              const url = new URL(path, origin);
+              return getStreamingContent(url, {route, request:new Request(url), assets:route.assets, output:'static'});
+            }
+            (async () => {
+              const privacy = await render('/privacy-policy');
+              for (const expected of ['25 December 2026', 'Optional rewarded ads on Android', 'PipWise requests non-personalized ads.', 'Android advertising ID']) {
+                assert.ok(privacy.includes(expected), 'Missing policy text: ' + expected);
+              }
+              assert.match(await render('/delete-account'), /Delete your PipWise account/);
+              const {GET} = require('./dist/server/_expo/functions/api/account-details+api.js');
+              const res = await GET(new Request(origin + '/api/account-details'));
+              assert.equal(res.status, 401);
+              console.log('Policy, deletion page, 28 HTML routes, 6 API routes and anonymous access checked.');
+            })().catch(error => {console.error(error.message); process.exitCode = 1;});
+            NODE
