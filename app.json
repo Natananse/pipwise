@@ -67,6 +67,7 @@
         }
       ],
       "./plugins/withPrivateDataRules.cjs",
+      "./plugins/withWorkDatabaseRules.cjs",
       "./plugins/withPortraitLaunch.cjs"
     ],
     "scheme": "pipwise",
