@@ -6,7 +6,10 @@ const { withDangerousMod } = require('expo/config-plugins');
 // constructor by reflection during WorkManager startup, before JS can run.
 const rules = `# PipWise: keep WorkManager's Room database entry point for R8
 -keep class androidx.work.impl.WorkDatabase
--keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }`;
+-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }
+# WorkerWrapper loads input mergers by name for one-time AdMob jobs.
+-keep class androidx.work.OverwritingInputMerger { public <init>(); }
+-keep class androidx.work.ArrayCreatingInputMerger { public <init>(); }`;
 
 module.exports = function withWorkDatabaseRules(config) {
   return withDangerousMod(config, ['android', async mod => {

@@ -21,6 +21,9 @@ test('release prebuild preserves the Room constructor used by WorkManager at sta
   assert.ok(rules.startsWith(original + '\n'));
   assert.match(rules, /^-keep class androidx\.work\.impl\.WorkDatabase$/m);
   assert.match(rules, /^-keep class androidx\.work\.impl\.WorkDatabase_Impl \{ public <init>\(\); \}$/m);
+  for (const merger of ['OverwritingInputMerger', 'ArrayCreatingInputMerger']) {
+    assert.ok(rules.split('\n').includes(`-keep class androidx.work.${merger} { public <init>(); }`));
+  }
   await run();
   assert.equal(await readFile(file, 'utf8'), rules);
 });

@@ -10,6 +10,10 @@ import { useSession } from '../lib/session';
 import { withStartupTimeout } from '../lib/startupTasks';
 import { legalDetails } from '../lib/legal';
 
+const phoneRemovalSubject = 'PipWise phone number removal';
+const phoneRemovalBody = 'Please remove only the optional phone number from my PipWise profile. Keep my account active.';
+const phoneRemovalLink = `mailto:${legalDetails.contactEmail}?subject=${encodeURIComponent(phoneRemovalSubject)}&body=${encodeURIComponent(phoneRemovalBody)}`;
+
 export default function DeleteAccount() {
   const { ready, session, authConfigured, initializationError, retryInitialization, finishAccountDeletion, signOut } = useSession();
   const [email, setEmail] = useState('');
@@ -119,8 +123,16 @@ export default function DeleteAccount() {
     }
   });
 
-  return <LegalPage title="Delete your PipWise account" subtitle="Use this page without installing PipWise. Sign in to verify ownership, then confirm permanent deletion.">
-    <LegalSection title="What deletion removes">
+  return <LegalPage title="Delete your PipWise account" subtitle="You can remove just your phone number or delete your entire account. Both options are available without reinstalling PipWise.">
+    {!deleted && <LegalSection title="Remove your phone number and keep your account">
+      <LegalText>This removes only the optional contact phone number from your active profile. You keep your account, name, email, country or region, and all other account data. Your practice records stay on your device.</LegalText>
+      <LegalText>Sign in to PipWise and open Profile. Next to Account information, tap Edit. Clear the Phone number (optional) field, leave your country or region selected, then tap Save profile. Check that Phone number now shows “Not added”.</LegalText>
+      <LegalText>Without the app, email {legalDetails.contactEmail} from your account email address with the subject “{phoneRemovalSubject}”. Ask us to remove only your phone number and keep your account active. Leave out your phone number, password and verification codes.</LegalText>
+      <LegalText>Service providers may keep backups and security logs until their retention periods expire, as described in the privacy policy. To keep your account, skip the account deletion form below.</LegalText>
+      <AppButton label="Email a phone removal request" variant="secondary" disabled={busy} onPress={() => { void run(() => Linking.openURL(phoneRemovalLink)); }} />
+    </LegalSection>}
+    <LegalSection title="Permanently delete your entire account">
+      <LegalText>Use the form below only if you want to close your account. Sign in to verify ownership, review the account shown and confirm permanent deletion.</LegalText>
       <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, and account-linked AI review usage are permanently deleted from the active service.</LegalText>
       <LegalText>Deletion also clears this account’s local practice records in the current app or browser. Demo records and other accounts stay separate. To remove practice records on another device, clear PipWise storage on that device. Files you shared elsewhere remain under your control.</LegalText>
       <LegalText>Backup and provider security-log retention is described in the privacy policy. This page never asks for payment information or a new account.</LegalText>
