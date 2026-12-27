@@ -9,7 +9,7 @@ function load(file, imports = {}, globals = {}) {
     { module, exports: module.exports, require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; }, ...globals });
   return module.exports;
 }
-function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {}, activatingAtMount = false } = {}) {
+function fixture({ screen = { active: true }, props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {}, activatingAtMount = false } = {}) {
   let clock = Date.UTC(2026, 10, 5, 12);
   class Clock extends Date { static now() { return clock; } }
   const intervals = new Map(), timeouts = new Map(), listeners = new Set(), writes = [];
@@ -88,7 +88,7 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
       dirty = false; pending = [];
       contextValue = renderComponent('provider', () => provider.DemoMarketProvider({ children: null, ...props })).props.value;
       renderComponent('challenge', () => provider.useChallengeMarketActivity(exposed));
-      value = renderComponent('screen', () => provider.useDemoMarket({ active: true }));
+      value = renderComponent('screen', () => provider.useDemoMarket(screen));
       pending.forEach(effect => effect());
       if (!dirty) return;
     }
@@ -324,4 +324,18 @@ test('direct text persistence retains v1 prices and rejects damaged saves withou
     assert.equal(feed.getSnapshot(), snapshot);
   }
   h.unmount();
+});
+
+test('a profile with no moving positions neither starts the price clock nor redraws for an active challenge', async () => {
+  const screen = { active: false, observe: false };
+  const h = fixture({ screen });
+  await h.settle();
+  assert.equal(h.intervals.size, 0);
+  h.exposure(true);
+  for (let i = 0; i < 10; i++) h.tick();
+  assert.equal(h.screenNotifications, 0);
+  screen.active = screen.observe = true;
+  h.render();
+  for (let i = 0; i < 10; i++) h.tick();
+  assert.equal(h.screenNotifications, 10);
 });

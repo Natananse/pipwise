@@ -135,7 +135,7 @@ export function useChallengeMarketActivity(enabled: boolean) {
   useEffect(() => enabled && activate ? activate() : undefined, [activate, enabled]);
 }
 
-export function useDemoMarket({ active = false }: { active?: boolean } = {}) {
+export function useDemoMarket({ active = false, observe = true }: { active?: boolean; observe?: boolean } = {}) {
   const context = useContext(DemoContext);
   if (!context) throw new Error('DemoMarketProvider is missing.');
   const { activate } = context;
@@ -143,7 +143,7 @@ export function useDemoMarket({ active = false }: { active?: boolean } = {}) {
   useFocusEffect(useCallback(() => active ? activate() : undefined, [active, activate]));
   // An exposed challenge can keep the feed running while Trade is hidden.
   // Read the current snapshot on focus without rebuilding hidden charts.
-  const snapshot = useSyncExternalStore(focused ? demoMarket.subscribe : skipUpdates, demoMarket.getSnapshot, demoMarket.getSnapshot);
+  const snapshot = useSyncExternalStore(focused && observe ? demoMarket.subscribe : skipUpdates, demoMarket.getSnapshot, demoMarket.getSnapshot);
   const quotes = useMemo<Record<string, number>>(() => context.ready ? Object.fromEntries(Object.entries(snapshot.quotes).map(([symbol, quote]) => [symbol, quote.price])) : {}, [context.ready, snapshot]);
   return { market: demoMarket, snapshot, quotes, paused: context.paused, setPaused: context.setPaused, ready: context.ready, storageError: context.storageError };
 }

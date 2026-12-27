@@ -84,3 +84,27 @@ test('the UTC refresh sleeps when hidden, runs only at midnight and cleans up on
   assert.equal(subscription, null);
   assert.equal(timers.size, 0);
 });
+
+test('the in-app Profile reminder skips pending, failed and completed days and opens one daily challenge', () => {
+  const { emptyPractice, beginDaily, advance } = load('src/lib/practiceLog');
+  const now = new Date();
+  const log = { ready: false, value: emptyPractice, update: fn => { log.value = fn(log.value); } };
+  const routes = [];
+  const { PracticeReminder } = local({
+    react: { createElement: (type, props) => ({ type, props }) },
+    'react-native': { Pressable: 'press' }, 'expo-router': { router: { push: value => routes.push(value) } },
+    '../lib/learnerRecords': { useLearnerRecord: () => log }, '../lib/usePracticeDay': { usePracticeDay: () => now },
+    '../lib/workspace': { useWorkspace: () => ({ language: 'en' }) }, './design': {},
+  })('src/components/PracticeReminder');
+  assert.equal(PracticeReminder(), null);
+  log.ready = true;
+  log.error = 'failed';
+  assert.equal(PracticeReminder(), null);
+  log.error = '';
+  PracticeReminder().props.onPress();
+  assert.equal(log.value.active, beginDaily(emptyPractice, now).active);
+  assert.equal(routes[0].params.open, 'daily');
+  assert.equal(PracticeReminder().props.accessibilityLabel, 'Resume daily challenge');
+  log.value = advance(log.value, log.value.active, 'answer', log.value.attempts[log.value.active].order[0]);
+  assert.equal(PracticeReminder(), null);
+});

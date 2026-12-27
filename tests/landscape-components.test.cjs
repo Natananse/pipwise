@@ -136,6 +136,8 @@ test('Profile keeps the selected statistics page when its measured width changes
     'react-native': { Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width, height }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
     'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' },
+    '../../components/PracticeReminder': { PracticeReminder: 'PracticeReminder' },
+    '../../lib/useReducedMotion': { useReducedMotion: () => true },
     '../../components/AvatarPortrait': { AvatarPortrait: 'AvatarPortrait' },
     '../../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
@@ -154,7 +156,7 @@ test('Profile keeps the selected statistics page when its measured width changes
     '../../lib/startupTasks': {},
     '../../lib/simulator': { initialWallet: { cash: 10000 }, summary: () => ({ equity: 10000 }) },
     '../../lib/theme': { fonts: {}, ThemeSurface: 'ThemeSurface' },
-    '../../lib/workspace': { useWorkspace: () => ({ wallet: { cash: 10000, positions: [], history: [] }, completed: [], profile: {}, preferences: { markets: [], goal: '', experience: '' }, language: 'en' }) },
+    '../../lib/workspace': { useWorkspace: () => ({ wallet: { cash: 10000, positions: [], history: [] }, completed: [], profile: {}, preferences: { markets: [], goal: '', experience: '' }, language: 'en', t: value => value }) },
   });
   const render = () => { h.begin(); const result = nodes(Profile()); return result; };
   let rendered = render();

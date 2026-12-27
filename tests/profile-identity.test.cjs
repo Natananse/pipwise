@@ -61,6 +61,11 @@ test('workspace accepts legacy profiles and validates account ownership without 
   const saved = { wallet, completed: ['saved-lesson'], profile: { displayName: 'Local trader', avatarId: 'owl' } };
   const legacy = parseWorkspaceData(JSON.stringify(saved));
   assert.equal(legacy.wallet.cash, 4321);
+  assert.equal(legacy.practiceReminder, undefined);
+  assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, notifications: true })).practiceReminder, undefined);
+  assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, practiceReminder: true })).practiceReminder, true);
+  assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, practiceReminder: 'yes' })), /reminder preference/);
+  assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, completedReplay: 1 })), /replay milestone/);
   assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'XAU/USD' })).lastSymbol, 'XAU/USD');
   assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'unknown' })), /Invalid saved market/);
   assert.equal(legacy.completed[0], 'saved-lesson');
@@ -71,7 +76,7 @@ test('workspace accepts legacy profiles and validates account ownership without 
   }
 });
 
-function profileHarness() {
+function profileHarness(language = 'en') {
   const slots = [];
   let cursor = 0;
   const writes = [];
@@ -105,7 +110,7 @@ function profileHarness() {
   const workspace = {
     wallet: { cash: 10000, positions: [], history: [] }, completed: [],
     profile: { displayName: 'Previous account name', avatarId: 'owl', accountId: 'member-b' },
-    preferences: { experience: 'Beginner', markets: ['Forex', 'Gold'], goal: 'Build confidence' }, language: 'am',
+    preferences: { experience: 'Beginner', markets: ['Forex', 'Gold'], goal: 'Build confidence' }, language, t: value => value,
     update: patch => writes.push(patch), storageError: '',
   };
   const api = load('src/app/(tabs)/profile.tsx', {
@@ -115,6 +120,8 @@ function profileHarness() {
     'react-native': { Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width: 390, height: 844 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
     'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' },
+    '../../components/PracticeReminder': { PracticeReminder: 'PracticeReminder' },
+    '../../lib/useReducedMotion': { useReducedMotion: () => true },
     '../../components/AvatarPortrait': { AvatarPortrait: 'AvatarPortrait' },
     '../../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
@@ -125,7 +132,7 @@ function profileHarness() {
     '../../lib/accountDetails': { getAccountDetails: () => loadDetails(), syncPendingRegistrationDetails: async () => {}, saveAccountDetails: async value => { detailWrites.push(value); return saveDetails(value); } },
     '../../lib/registrationDetails': registration,
     '../../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {}, ready: true }) },
-    '../../lib/languages': { languageInfo: () => ({ nativeName: 'አማርኛ' }) },
+    '../../lib/languages': { languageInfo: value => ({ nativeName: value === 'am' ? 'አማርኛ' : 'English' }) },
     '../../lib/navigation': load('src/lib/navigation.ts'),
     '../../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
     '../../lib/market': { money: value => `$${value}` },
@@ -326,4 +333,19 @@ test('profile has no offers, membership controls or purchase links', () => {
   assert.equal(find(tree, n => /membership|purchase|subscribe/i.test(n.props.accessibilityLabel)), null);
   assert.doesNotMatch(texts(tree), /membership|purchase|subscribe/i);
   assert.ok(find(tree, n => n.props.accessibilityLabel === 'Profile settings'));
+});
+
+test('Amharic profile keeps identity, a reachable edit form and opt-in only reminder', () => {
+  const h = profileHarness('am');
+  let tree = h.render();
+  assert.match(texts(tree), /አማርኛ/);
+  assert.match(texts(tree), /member@example.test/);
+  assert.equal(find(tree, n => n.type === 'PracticeReminder'), null);
+  assert.equal(find(tree, n => n.props.accessibilityLabel === 'ወደ መገለጫው መጀመሪያ ይመለሱ'), null);
+  find(tree, n => n.props.accessibilityLabel === 'የመገለጫ መረጃን ያስተካክሉ').props.onPress();
+  h.workspace.practiceReminder = true;
+  tree = h.render();
+  assert.ok(find(tree, n => n.type === 'PracticeReminder'));
+  assert.equal(find(tree, n => n.props.title === 'መገለጫዎን ያስተካክሉ').props.visible, true);
+  assert.ok(find(tree, n => n.props.label === 'መገለጫዬን አስቀምጥ'));
 });

@@ -16,7 +16,7 @@ export type Preferences = { experience: string; markets: string[]; goal: string 
 export type OnboardingStep = 0 | 1 | 2 | 3;
 export type OnboardingDraft = { language: Language; preferences: Preferences; step: OnboardingStep };
 export type ProfilePreferences = { displayName: string; avatarId: 'trader' | 'bull' | 'owl'; accountId?: string };
-type Data = { lastSymbol?: string; completedReplay?: boolean; dismissedGuide?: boolean; profile: ProfilePreferences; practiceSet?: number; predictionAnswers: Record<string, 'up' | 'down'>; language: Language; preferences: Preferences; onboardingDraft: OnboardingDraft | null; onboardingVersion: number; favorites: string[]; bookmarks: string[]; completed: string[]; notifications: boolean; wallet: Wallet };
+type Data = { lastSymbol?: string; completedReplay?: boolean; practiceReminder?: boolean; dismissedGuide?: boolean; profile: ProfilePreferences; practiceSet?: number; predictionAnswers: Record<string, 'up' | 'down'>; language: Language; preferences: Preferences; onboardingDraft: OnboardingDraft | null; onboardingVersion: number; favorites: string[]; bookmarks: string[]; completed: string[]; notifications: boolean; wallet: Wallet };
 const defaults: Data = { profile: { displayName: '', avatarId: 'trader' }, predictionAnswers: {}, language: 'en', preferences: { experience: '', markets: [], goal: '' }, onboardingDraft: null, onboardingVersion: 0, favorites: ['EUR/USD', 'BTC/USD', 'XAU/USD'], bookmarks: [], completed: [], notifications: true, wallet: initialWallet };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -65,6 +65,8 @@ export function parseWorkspaceData(raw: string, requireWallet = false): Data {
     throw new Error('Invalid guide setting.');
   if (parsed.completedReplay !== undefined && typeof parsed.completedReplay !== 'boolean')
     throw new Error('Invalid replay milestone.');
+  if (parsed.practiceReminder !== undefined && typeof parsed.practiceReminder !== 'boolean')
+    throw new Error('Invalid reminder preference.');
   const predictionAnswers = parsed.predictionAnswers;
   if (parsed.practiceSet !== undefined && (typeof parsed.practiceSet !== 'number'
     || !Number.isInteger(parsed.practiceSet) || parsed.practiceSet < 0 || parsed.practiceSet > 55))
