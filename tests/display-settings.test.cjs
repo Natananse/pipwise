@@ -92,6 +92,14 @@ test('Settings offers the native ad privacy form in demo mode', async () => {
   assert.deepEqual(h.calls, [['adPrivacy']]);
 });
 
+test('Settings pushes the requested setup step without clearing completed onboarding', async () => {
+  for (const [label, start] of [['Replay onboarding', 'language'], ['Onboarding questions', 'questions']]) {
+    const h = fixture();
+    await h.button(label).props.onPress();
+    assert.deepEqual(structuredClone(h.calls), [['push', { pathname: '/onboarding', params: { start } }]]);
+  }
+});
+
 test('Settings opens the public deletion instructions within the app even in demo mode', () => {
   const h = fixture();
   h.button('Account deletion instructions').props.onPress();

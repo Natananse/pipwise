@@ -39,13 +39,13 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   const finishSplash = useCallback(() => setSplashFinished(true), []);
   const top = useSegments()[0] as string | undefined;
   const router = useRouter();
-  const { code } = useGlobalSearchParams();
+  const { code, start } = useGlobalSearchParams();
   const finishingAuth = top === 'auth-callback' || top === 'reset-password';
   const error = restoreError || workspaceError || demoPricesError || (finishingAuth && canContinueOffline ? '' : initializationError);
   const offerDemo = canContinueOffline && loaded && demoPricesReady && !restoreError && !workspaceError && !demoPricesError;
   const hasCurrentSetup = onboardingVersion >= CURRENT_ONBOARDING_VERSION;
   const resourcesReady = fontsReady && ready && loaded && demoPricesReady && !error;
-  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), disclaimerAccepted, authenticated: !!session || demo, top, passwordRecovery }) : null;
+  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), disclaimerAccepted, authenticated: !!session || demo, top, passwordRecovery, start }) : null;
 
   useEffect(() => {
     if (top === 'puzzle' && (redirect || !resourcesReady)) rememberCode(code);

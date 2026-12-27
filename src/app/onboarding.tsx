@@ -25,17 +25,19 @@ function saveError(cause: unknown) {
 
 export default function Onboarding() {
   const { loaded, onboardingDraft, preferences, onboardingVersion } = useWorkspace();
-  const { onboarded } = useSession();
+  const { onboarded, onboardingPreviewActive } = useSession();
   const { start } = useLocalSearchParams<{ start?: string | string[] }>();
   const explicitStart = start === 'questions' || start === 'language';
-  const initialStep = explicitStart ? onboardingStartStep(start) : onboardingDraft?.step ?? (!onboarded && onboardingVersion >= CURRENT_ONBOARDING_VERSION && hasCompleteOnboardingAnswers(preferences) ? 3 : 0);
-  return <ThemeSurface tone="light">{loaded ? <OnboardingWizard initialStep={initialStep} /> : null}</ThemeSurface>;
+  const complete = onboardingVersion >= CURRENT_ONBOARDING_VERSION && hasCompleteOnboardingAnswers(preferences);
+  const reviewing = explicitStart && onboarded && complete && !onboardingPreviewActive;
+  const initialStep = explicitStart ? onboardingStartStep(start) : onboardingDraft?.step ?? (!onboarded && complete ? 3 : 0);
+  return <ThemeSurface tone="light">{loaded ? <OnboardingWizard initialStep={initialStep} reviewing={reviewing} /> : null}</ThemeSurface>;
 }
 
-function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
+function OnboardingWizard({ initialStep, reviewing }: { initialStep: OnboardingStep; reviewing: boolean }) {
   const { start } = useLocalSearchParams<{ start?: string | string[] }>();
   const { language, preferences, onboardingDraft, persistOnboarding, persistOnboardingDraft } = useWorkspace();
-  const { finishOnboarding, session, leaveDemo } = useSession();
+  const { finishOnboarding, onboardingPreviewActive, session, leaveDemo } = useSession();
   const { width, fontScale } = useWindowDimensions();
   const small = width < 360 || fontScale > 1.25;
   const reducedMotion = useReducedMotion();
@@ -43,11 +45,12 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
   const saving = useRef(false);
   const [step, setStep] = useState<OnboardingStep>(initialStep);
   const [draft, setDraft] = useState(() => {
-    const source = onboardingDraft?.preferences ?? preferences;
+    const savedDraft = reviewing ? null : onboardingDraft;
+    const source = savedDraft?.preferences ?? preferences;
     // Unsupported legacy options have no checkbox to remove them. Keep saved
     // preferences intact until the learner explicitly completes setup.
     return {
-      language: onboardingDraft?.language ?? language,
+      language: savedDraft?.language ?? language,
       preferences: {
         experience: onboardingQuestions[0].options.some(option => option.value === source.experience) ? source.experience : '',
         markets: source.markets.filter(market => onboardingQuestions[1].options.some(option => option.value === market)),
@@ -68,27 +71,31 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [step]);
 
   const moveBack = useCallback(async () => {
-    if (saving.current || step === 0) return;
+    if (saving.current) return;
+    if (reviewing && step === initialStep) { router.dismissTo('/settings'); return; }
+    if (step === 0) return;
     saving.current = true; setBusy(true); setError('');
     const previous = (step - 1) as OnboardingStep;
     try {
-      await persistOnboardingDraft(latest.current.preferences, latest.current.language, previous);
-      if (start === 'questions' || start === 'language') router.setParams({ start: undefined });
+      if (!reviewing) {
+        await persistOnboardingDraft(latest.current.preferences, latest.current.language, previous);
+        if (start === 'questions' || start === 'language') router.setParams({ start: undefined });
+      }
       setStep(previous);
     } catch (cause) { setError(saveError(cause)); }
     finally { saving.current = false; setBusy(false); }
-  }, [persistOnboardingDraft, start, step]);
+  }, [initialStep, persistOnboardingDraft, reviewing, start, step]);
 
   useFocusEffect(useCallback(() => {
     if (Platform.OS !== 'android') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (saving.current) return true;
-      if (step === 0) return false;
+      if (step === 0 && !reviewing) return false;
       void moveBack();
       return true;
     });
     return () => subscription.remove();
-  }, [moveBack, step]));
+  }, [moveBack, reviewing, step]));
 
   const next = async () => {
     if (saving.current || !valid) return;
@@ -97,13 +104,17 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
     try {
       if (step < 3 || !hasCompleteOnboardingAnswers(answers)) {
         const nextStep = step === 3 ? 1 : (step + 1) as OnboardingStep;
-        await persistOnboardingDraft(answers, selectedLanguage, nextStep);
-        if (start === 'questions' || start === 'language') router.setParams({ start: undefined });
+        if (!reviewing) {
+          await persistOnboardingDraft(answers, selectedLanguage, nextStep);
+          if (start === 'questions' || start === 'language') router.setParams({ start: undefined });
+        }
         lightHaptic(); setStep(nextStep);
       } else {
-        if (!session) await leaveDemo();
+        // A development preview deliberately exercises sign-in after setup.
+        if (onboardingPreviewActive && !session) await leaveDemo();
         await persistOnboarding(answers, selectedLanguage);
-        await finishOnboarding();
+        if (reviewing) router.dismissTo('/settings');
+        else await finishOnboarding();
       }
     } catch (cause) { setError(saveError(cause)); }
     finally { saving.current = false; setBusy(false); }
@@ -116,6 +127,8 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
     const selection = { language: selectedLanguage, preferences: answers };
     latest.current = selection;
     setDraft(selection);
+    // A review may be cancelled. Only Save commits its changes.
+    if (reviewing) return;
     // Workspace serializes selections and navigation in the same write queue.
     // A failed, superseded selection must not obscure the next step.
     void persistOnboardingDraft(answers, selectedLanguage, step).catch(cause => {
@@ -135,7 +148,7 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
     <View style={styles.frame}>
       <Row style={{ ...styles.header, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         <Row style={{ justifyContent: 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', gap: 10 }}>
-          {step > 0 ? <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={tx('Back')} accessibilityState={{ disabled: busy }} onPress={() => { void moveBack(); }} style={({ pressed }) => [styles.back, { opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}><Icon name={rtl ? 'arrow-forward' : 'arrow-back'} size={20} color={ink} /></Pressable> : <AppLogo size={40} decorative />}
+          {step > 0 || reviewing ? <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={tx('Back')} accessibilityState={{ disabled: busy }} onPress={() => { void moveBack(); }} style={({ pressed }) => [styles.back, { opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}><Icon name={rtl ? 'arrow-forward' : 'arrow-back'} size={20} color={ink} /></Pressable> : <AppLogo size={40} decorative />}
           {fontScale < 1.7 && <Label bold size={22} color={ink} style={{ fontFamily: fonts.extraBold, letterSpacing: -0.8 }}>pipwise<Label size={22} color="#82A637">.</Label></Label>}
         </Row>
         <View style={styles.stepBadge}><Label size={13} bold color={ink}>{step + 1} / 4</Label></View>
@@ -153,7 +166,7 @@ function OnboardingWizard({ initialStep }: { initialStep: OnboardingStep }) {
             </View>
             <Label size={20} bold color={ink} style={textStyle}>{tx('Choose your language')}</Label>
             <LanguageSelector light value={draftLanguage} onSelect={value => remember(latest.current.preferences, value)} disabled={busy} />
-            <Label size={12} color={muted} style={textStyle}>{tx('Your language and progress are saved as you go.')}</Label>
+            {!reviewing && <Label size={12} color={muted} style={textStyle}>{tx('Your language and progress are saved as you go.')}</Label>}
           </View> : question && <View style={{ gap: 16 }}>
             <View style={{ gap: 8 }}>
               <View accessibilityRole="header">

@@ -20,7 +20,7 @@ export default function Settings() {
   const t = (text: string) => onboardingText(language, text);
   const rtl = languageInfo(language).rtl;
   const direction = rtl ? 'row-reverse' as const : 'row' as const;
-  const { signOut, leaveDemo, resetOnboarding, session, demo, finishAccountDeletion } = useSession();
+  const { signOut, leaveDemo, session, demo, finishAccountDeletion } = useSession();
   const display = useUiPreferences();
   const orientation = useOrientationStatus();
   const [dialog, setDialog] = useState<'logout' | 'delete' | 'privacy' | 'language' | null>(null);
@@ -128,13 +128,11 @@ export default function Settings() {
       setError(session ? 'Could not sign out. Please try again.' : 'Could not leave demo mode. Please try again.');
     } finally { pending.current = false; setBusy(false); }
   };
-  const review = async (questions: boolean) => {
+  const review = (start: 'questions' | 'language') => {
     if (pending.current) return;
-    pending.current = true;
-    setBusy(true); setError('');
-    try { await resetOnboarding(); router.replace({ pathname: '/onboarding', params: { start: questions ? 'questions' : 'language' } }); }
+    // Keep completed setup intact so the startup guard cannot race this route.
+    try { router.push({ pathname: '/onboarding', params: { start } }); }
     catch { setError('Could not open your preferences. Please try again.'); }
-    finally { pending.current = false; setBusy(false); }
   };
 
   const displayDisabled = !display.loaded || display.saving;
@@ -232,8 +230,8 @@ export default function Settings() {
         <Label bold>{t('Your goal')}</Label>
         <Label color="#555F53">{t(preferences.goal || 'Explore financial markets')}</Label>
       </View>
-      <AppButton label={t('Onboarding questions')} variant="secondary" icon="options-outline" onPress={() => review(true)} disabled={busy} />
-      <AppButton label={t('Replay onboarding')} variant="secondary" icon="refresh-outline" onPress={() => review(false)} disabled={busy} />
+      <AppButton label={t('Onboarding questions')} variant="secondary" icon="options-outline" onPress={() => review('questions')} disabled={busy} />
+      <AppButton label={t('Replay onboarding')} variant="secondary" icon="refresh-outline" onPress={() => review('language')} disabled={busy} />
       <Label size={13} color="#555F53">{t('Review your language and three setup answers. Your virtual funds and lesson progress stay on this device.')}</Label>
       {!!error && !dialog && <View accessibilityRole="alert"><Label color={c.red}>{t(error)}</Label></View>}
     </ReferenceCard>

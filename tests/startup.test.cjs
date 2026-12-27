@@ -162,6 +162,18 @@ test('the explicit questions entry opens question one without accepting arbitrar
   }
 });
 
+test('only explicit Settings reviews survive the completed setup redirect, after recovery, disclaimer and login', () => {
+  const review = (start, extra) => redirectWithAnswers(completeAnswers, { top: 'onboarding', start, ...extra });
+  for (const start of ['questions', 'language']) {
+    assert.equal(review(start), null);
+    assert.equal(review(start, { passwordRecovery: true }), '/reset-password');
+    assert.equal(review(start, { disclaimerAccepted: false }), '/disclaimer');
+    assert.equal(review(start, { authenticated: false }), '/auth');
+    assert.equal(review(start, { top: 'auth' }), '/practice');
+  }
+  for (const start of [undefined, '3', 'Language', ['questions']]) assert.equal(review(start), '/practice');
+});
+
 test('cold confirmation and recovery links finish before onboarding and authentication redirects', () => {
   for (const top of ['auth-callback', 'reset-password']) {
     for (const onboarded of [false, true]) {
