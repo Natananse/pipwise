@@ -157,7 +157,7 @@ test('a missing v1 wallet cannot turn into a fresh account during migration, and
 
 test('mounted routes wait for a resolved learner, and expired callbacks cannot recreate deleted activity', async () => {
   const h = fixture([]);
-  const records = load('learnerRecord.ts', { './learnerStorage': h });
+  const records = load('learnerRecord.ts', { './learnerStorage': h, './startupTasks': load('startupTasks.ts') });
   const session = { ready: false, demo: false, session: null };
   const workspace = { storageScope: 'demo', loaded: false };
   const subscriptions = [];

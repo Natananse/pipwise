@@ -94,3 +94,65 @@ test('partial and complete rewards survive other writes and reloads, and stay wi
   resumed.update(earn(1));
   assert.equal(getSeasonGate((await restore('demo')).snapshot().value, 11, completed(10)), null);
 });
+
+test('a stalled learner read is retryable and a late empty result cannot erase a saved credit', async () => {
+  const stalled = Promise.withResolvers();
+  const saved = grantSeasonReward(initialProgress, 2, 0, completed(10));
+  let timeout;
+  let reads = 0;
+  const { createRecord } = local({
+    './learnerStorage': {
+      readLearnerData: () => ++reads === 1 ? stalled.promise : Promise.resolve(JSON.stringify(saved)),
+      saveLearnerData: () => assert.fail('never write defaults over unread progress'),
+    },
+  }, { setTimeout: fn => { timeout = fn; return 1; }, clearTimeout() {} })('src/lib/learnerRecord');
+  const record = createRecord('demo', 'lessons.v1', initialProgress, validProgress);
+  const first = record.retry();
+  timeout();
+  await first;
+  assert.equal(record.snapshot().ready, false);
+  assert.ok(record.snapshot().error);
+  record.update(() => saved);
+  await record.retry();
+  stalled.resolve(null);
+  await new Promise(setImmediate);
+  assert.equal(record.snapshot().value.seasonRewards[2], 1);
+  assert.equal(record.snapshot().error, '');
+});
+
+test('reward writes expose pending and failed saves across sheet reopens and retry the same credit', async () => {
+  let disk = null;
+  const stalled = Promise.withResolvers();
+  let timeout;
+  let attempts = 0;
+  const { createRecord } = local({
+    './learnerStorage': {
+      readLearnerData: async () => disk,
+      saveLearnerData: async (_, __, text) => {
+        attempts++;
+        if (attempts === 1) await stalled.promise;
+        disk = text;
+      },
+    },
+  }, { setTimeout: fn => { timeout = fn; return 1; }, clearTimeout() {} })('src/lib/learnerRecord');
+  const create = () => createRecord('demo', 'lessons.v1', initialProgress, validProgress);
+  const record = create();
+  await record.retry();
+  record.update(p => grantSeasonReward(p, 2, 0, completed(10)), { confirmSave: true });
+  assert.equal(attempts, 1);
+  assert.equal(record.snapshot().saving, true);
+  await record.retry();
+  assert.equal(attempts, 1);
+  timeout();
+  await new Promise(setImmediate);
+  assert.equal(record.snapshot().saving, false);
+  assert.ok(record.snapshot().error);
+  assert.equal(record.snapshot().value.seasonRewards[2], 1);
+  stalled.reject(new Error('write failed'));
+  await record.retry();
+  assert.equal(record.snapshot().saving, false);
+  assert.equal(record.snapshot().error, '');
+  const restarted = create();
+  await restarted.retry();
+  assert.equal(restarted.snapshot().value.seasonRewards[2], 1);
+});

@@ -77,10 +77,20 @@ export async function showAdPrivacyOptions(): Promise<AdPrivacyResult> {
   }
 }
 
-export async function showSeasonAd(onEarned: () => void, signal?: AbortSignal): Promise<SeasonAdResult> {
+export async function showSeasonAd(onEarned: () => void, owner?: AbortSignal): Promise<SeasonAdResult> {
   if (!supportsSeasonAds) return 'unavailable';
-  if (signal?.aborted) return 'closed';
+  if (owner?.aborted || AppState.currentState !== 'active') return 'closed';
   if (busy || formPending) return 'busy';
+  // A user leaving during a slow request must choose again, even if the app
+  // is active by the time the next SDK callback arrives. Android also marks
+  // PipWise backgrounded when the ad opens, so stop cancelling once showing.
+  const request = new AbortController();
+  const signal = request.signal;
+  const cancel = () => request.abort();
+  owner?.addEventListener('abort', cancel);
+  const foreground = AppState.addEventListener('change', state => {
+    if (state !== 'active') cancel();
+  });
   busy = true;
   try {
     const sdk = await import('react-native-google-mobile-ads');
@@ -98,10 +108,13 @@ export async function showSeasonAd(onEarned: () => void, signal?: AbortSignal): 
     });
     await waitFor(initialization, undefined, signal);
     if (signal?.aborted || AppState.currentState !== 'active') return 'closed';
+    foreground.remove();
     return await presentAd(sdk, onEarned, signal);
   } catch {
     return signal?.aborted ? 'closed' : 'unavailable';
   } finally {
+    foreground.remove();
+    owner?.removeEventListener('abort', cancel);
     busy = false;
   }
 }
@@ -119,11 +132,22 @@ function presentAd(sdk: AdsSdk, onEarned: () => void, signal?: AbortSignal): Pro
     let earned = false;
     let finished = false;
     let timer = setTimeout(fail, 20000);
+    const appState = AppState.addEventListener('change', state => {
+      if (!showing) {
+        if (state !== 'active') cancel();
+        return;
+      }
+      // Retain both the presentation lock and the SDK reward listener while
+      // another Activity is on top. Restart the watchdog on return to PipWise.
+      clearTimeout(timer);
+      if (state === 'active') timer = setTimeout(fail, 300000);
+    });
 
     function finish(result: 'closed' | 'unavailable') {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
+      appState.remove();
       signal?.removeEventListener('abort', cancel);
       resolve(earned ? 'earned' : result);
       ad.destroy();

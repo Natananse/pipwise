@@ -19,13 +19,16 @@ export function LessonButton({ label, onPress, disabled = false }: { label: stri
 export function CourseSwitch({ language, setLanguage }: { language: CourseLanguage; setLanguage: (language: CourseLanguage) => void }) {
   const am = language === 'am';
   return <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የትምህርቱን ቋንቋ ወደ እንግሊዝኛ ይቀይሩ' : 'Switch lessons to Amharic'}
-    onPress={() => setLanguage(am ? 'en' : 'am')} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, gap: 6, paddingHorizontal: 6, flexShrink: 1 }}>
+    onPress={() => setLanguage(am ? 'en' : 'am')} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 48, gap: 6, paddingHorizontal: 6, flexShrink: 1 }}>
     <Icon name="language-outline" color="#285338" size={19} /><Label bold color="#285338" style={{ flexShrink: 1 }}>{am ? 'English' : 'አማርኛ'}</Label>
   </Pressable>;
 }
 
 export function LessonStatus({ language, store }: { language: CourseLanguage; store: ReturnType<typeof useLessonProgress> }) {
   const am = language === 'am';
+  if (store.saving) return <View accessibilityLiveRegion="polite">
+    <Label>{am ? 'ሂደትዎ እየተቀመጠ ነው…' : 'Saving progress…'}</Label>
+  </View>;
   if (store.error) return <View accessibilityRole="alert" style={{ gap: 8 }}>
     <Label color="#9D3233">{store.ready
       ? am ? 'ለውጦቹ ገና አልተቀመጡም። እንደገና ይሞክሩ።' : 'Changes are only in memory. Retry saving on this device.'

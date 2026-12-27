@@ -388,3 +388,23 @@ test('library waits for saved season access before offering practice or ads', ()
   assert.equal(routes[0].pathname, '/mini-lesson');
   assert.equal(routes[0].params.number, '15');
 });
+
+test('a new opt-in is disabled while a prior reward is saving or failed, including after closing the offer', async () => {
+  const ads = { supportsSeasonAds: true, showSeasonAd: () => assert.fail('no further requests yet') };
+  const { render, store } = renderScreen('learn', { completed: bank.lessons.slice(0, 10).map(l => l.id) }, {}, ads);
+  const action = label => render().find(n => n.accessibilityLabel === label || n.label === label);
+  store.value = { ...store.value, seasonRewards: { 2: 1 } };
+  store.saving = true;
+  action('Unlock season 2').onPress();
+  assert.ok(render().some(node => node.children.includes('Saving progress…')));
+  assert.equal(action('Watch ad 2 of 2').disabled, true);
+  await action('Watch ad 2 of 2').onPress();
+  action('Not now').onPress();
+  store.saving = false;
+  store.error = 'Storage full';
+  action('Unlock season 2').onPress();
+  assert.equal(action('Watch ad 2 of 2').disabled, true);
+  await action('Watch ad 2 of 2').onPress();
+  store.error = '';
+  assert.equal(action('Watch ad 2 of 2').disabled, false);
+});

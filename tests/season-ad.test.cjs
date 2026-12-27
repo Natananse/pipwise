@@ -9,7 +9,20 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
   const events = [];
   const timers = new Map();
   const info = { canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' };
-  const appState = { currentState: 'active' };
+  const subscribers = new Set();
+  const appState = {
+    currentState: 'active',
+    addEventListener(event, listener) {
+      assert.equal(event, 'change');
+      subscribers.add(listener);
+      return { remove: () => subscribers.delete(listener) };
+    },
+    change(state) {
+      this.currentState = state;
+      for (const notify of subscribers) notify(state);
+    },
+    get subscribed() { return subscribers.size; },
+  };
   const listeners = {};
   const sdk = {
     MobileAds: () => ({ initialize: async () => { events.push('initialize'); } }),
@@ -40,7 +53,7 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
     'react-native': { AppState: appState },
     ...(!missingSdk && { 'react-native-google-mobile-ads': sdk }),
   }, {
-    __DEV__: dev,
+    __DEV__: dev, AbortController,
     process: { env: { EXPO_PUBLIC_ADMOB_LIVE: live ? '1' : undefined } },
     setTimeout(fn, ms) { timers.set(ms, fn); return ms; },
     clearTimeout(ms) { timers.delete(ms); },
@@ -95,6 +108,50 @@ test('missing inventory, timeout, cancellation and backgrounding never credit or
     assert.deepEqual(events.slice(-2), ['load', 'destroy']);
     assert.equal(timers.size, 0);
   }
+});
+
+test('a quick background and return invalidates pending consent, initialization and loading', async () => {
+  for (const phase of ['consent', 'initialization', 'load']) {
+    const { appState, events, info, listeners, sdk, show, timers } = setup();
+    const wait = Promise.withResolvers();
+    if (phase === 'consent') sdk.AdsConsent.loadAndShowConsentFormIfRequired = () => wait.promise;
+    if (phase === 'initialization') sdk.MobileAds = () => ({ initialize: () => wait.promise });
+    const result = show();
+    await tick();
+    appState.change('background');
+    appState.change('active');
+    wait.resolve(info);
+    assert.equal(await result, 'closed');
+    if (phase === 'load') {
+      listeners.loaded();
+      listeners.earned();
+    }
+    await tick();
+    assert.equal(events.includes('show'), false);
+    assert.equal(events.includes('credit'), false);
+    assert.equal(appState.subscribed, 0);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test('an Android full-screen ad can outlive the timeout in another Activity and still earn exactly once', async () => {
+  const { appState, events, listeners, show, timers, api } = setup();
+  const result = show();
+  await tick();
+  listeners.loaded();
+  appState.change('background');
+  assert.equal(timers.has(300000), false);
+  listeners.earned();
+  appState.change('active');
+  assert.equal(timers.has(300000), true);
+  assert.equal(await show(), 'busy');
+  assert.equal(await api.showAdPrivacyOptions(), 'busy');
+  listeners.earned();
+  listeners.closed();
+  assert.equal(await result, 'earned');
+  assert.equal(events.filter(event => event === 'credit').length, 1);
+  assert.equal(appState.subscribed, 0);
+  assert.equal(timers.size, 0);
 });
 
 test('only a production release selects the live unit and no build rewards a failed show', async () => {

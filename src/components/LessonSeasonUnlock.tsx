@@ -25,6 +25,7 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SeasonAdResult>();
   const pending = useRef<AbortController | null>(null);
+  const canWatch = !loading && !unlocked && offer.eligible && store.ready && !store.error && !store.saving;
   useEffect(() => () => pending.current?.abort(), []);
 
   const close = () => {
@@ -32,7 +33,7 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
     onClose();
   };
   const watch = async () => {
-    if (pending.current || unlocked || !offer.eligible || !store.ready || store.error) return;
+    if (pending.current || !canWatch) return;
     const request = new AbortController();
     pending.current = request;
     setLoading(true);
@@ -40,7 +41,7 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
     try {
       // Persist when Google grants the reward, even if the app closes before the end card.
       const outcome = await showSeasonAd(() => {
-        store.update(previous => grantSeasonReward(previous, season, earned, completed));
+        store.update(previous => grantSeasonReward(previous, season, earned, completed), { confirmSave: true });
       }, request.signal);
       if (!request.signal.aborted) setResult(outcome);
     } catch {
@@ -52,7 +53,7 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
   };
   const title = am ? 'የትምህርት ዙር ' + season : 'Season ' + season;
   const range = (am ? 'ትምህርት ' : 'Lessons ') + first + '–' + last;
-  const progress = am ? 'ከ2 ማስታወቂያዎች ' + earned + ' ተጠናቋል' : earned + ' of 2 ads completed';
+  const progress = earned + '/2 · ' + (am ? 'የተጠናቀቁ ቪዲዮዎች' : 'Videos completed');
   const watchLabel = am ? 'ከ2 ማስታወቂያዎች ' + (earned + 1) + 'ኛውን ይመልከቱ' : 'Watch ad ' + (earned + 1) + ' of 2';
   return <Sheet visible title={title} closeLabel={am ? 'ዝጋ' : 'Close'} onClose={close}>
     <View style={{ backgroundColor: '#202622', padding: 18, gap: 14, borderRadius: 20 }}>
@@ -65,25 +66,27 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
         {[1, 2].map(step => <View key={step} style={{ flex: 1, height: 7, borderRadius: 5, backgroundColor: step <= earned ? '#C8F169' : '#566258' }} />)}
       </View>
       <View accessibilityLiveRegion="polite">
-        <Label color="#E4F0E4" bold>{unlocked ? (am ? 'ይህ ዙር ተከፍቷል።' : 'Season unlocked') : progress}</Label>
+        <Label color="#E4F0E4" bold>{unlocked ? (am ? '2/2 · ይህ ዙር ተከፍቷል።' : '2/2 · Season unlocked') : progress}</Label>
       </View>
     </View>
     <LessonStatus language={language} store={store} />
     {unlocked ? <LessonButton label={offer.practice
         ? am ? 'ትምህርት ' + offer.practice + ' ይለማመዱ' : 'Practice lesson ' + offer.practice
-        : am ? 'ትምህርት ' + first + ' ይጀምሩ' : 'Start lesson ' + first} onPress={onStart} /> : <>
+        : am ? 'ትምህርት ' + first + ' ይጀምሩ' : 'Start lesson ' + first} disabled={loading || store.saving} onPress={onStart} /> : <>
       <Label size={16}>{am
         ? 'ይህን ዙር ለመክፈት ሁለት የቪዲዮ ማስታወቂያዎችን እስከ መጨረሻ ይመልከቱ። እያንዳንዱን ሲጨርሱ ሂደትዎ በዚህ መሣሪያ ይቀመጣል።'
         : 'Finish two video ads to unlock this season. Each completed ad counts once, and your progress stays on this device.'}</Label>
       <Label muted>{am ? 'በኋላ መመለስ ይችላሉ። የተከፈቱትን ትምህርቶች መከለስና መለማመድ ይችላሉ።'
         : 'You can come back later. Your unlocked lessons and practice tools stay available.'}</Label>
       {!loading && result && result !== 'earned' && <View accessibilityRole="alert">
-        <Label color="#913124">{result === 'closed'
+        <Label color="#913124">{result === 'busy'
+          ? am ? 'አሁን የተከፈተውን ማስታወቂያ ወይም የግላዊነት ቅጽ ይዝጉና ደግመው ይሞክሩ።' : 'Close the current ad or privacy form before trying again.'
+          : result === 'closed'
           ? am ? 'ማስታወቂያው አልተጠናቀቀም። ሂደትዎ አልተቀየረም።' : 'The ad ended early. Your progress hasn’t changed.'
           : am ? 'አሁን ማስታወቂያ የለም። የበይነመረብ ግንኙነትዎን ያረጋግጡና ቆይተው ይሞክሩ።' : 'No ad is available right now. Check your connection and try again later.'}</Label>
       </View>}
       <LessonButton label={loading ? am ? 'በመጫን ላይ…' : 'Loading ad…' : watchLabel}
-        disabled={loading || !store.ready || !!store.error} onPress={watch} />
+        disabled={!canWatch} onPress={watch} />
       <AppButton label={am ? 'በኋላ' : 'Not now'} variant="secondary" onPress={close} />
     </>}
   </Sheet>;
