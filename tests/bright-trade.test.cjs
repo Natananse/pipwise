@@ -559,3 +559,14 @@ test('Amharic market names, selection, pause and order directions share one prac
   h.press('የልምምድ ገበያውን አቁም');
   assert.equal(h.node('TradingChart').props.external.clock.paused, true);
 });
+
+test('portrait charts reserve room for the market rail on common Android sizes and stay usable at 320dp', () => {
+  const h = fixture();
+  for (const [width, height] of [[320, 640], [360, 800], [390, 844], [412, 915]]) {
+    h.resize(width, height);
+    const plot = h.node('TradingChart').props;
+    assert.equal(plot.fill, false);
+    assert.ok(plot.plotHeight >= 192, 'Compact plots retain a touchable price area');
+    if (height >= 800) assert.ok(plot.plotHeight <= height - 572, 'The market rail has space above the dock');
+  }
+});
