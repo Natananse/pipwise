@@ -196,6 +196,30 @@ test('GH3 composition lets pan and pinch cooperate while inspection and double t
   assert(h.find('inspection').config.minDistance > 1000, 'inspection activation must come from the hold timer, not immediate distance-zero activation');
 });
 
+test('the page yields to a pinch, recovers after cancellation, and still accepts one-finger vertical swipes', () => {
+  const parentScroll = { gesture: {}, enabled: { value: true, set(value) { this.value = value; } } };
+  const h = harness({ parentScroll });
+  assert.equal(h.find('pan').config.block, parentScroll.gesture);
+  assert.deepEqual([...h.find('pan').config.failOffsetY], [-10, 10]);
+  assert.equal(h.find('pinch').config.simultaneousWith, parentScroll.gesture);
+  h.fire('pan', 'onBegin');
+  assert.equal(parentScroll.enabled.value, true);
+  const two = { numberOfPointers: 2 };
+  h.fire('pinch', 'onBegin', two);
+  assert.equal(parentScroll.enabled.value, false);
+  h.fire('pinch', 'onActivate', two);
+  h.fire('pinch', 'onUpdate', { ...two, scale: 0.5 });
+  assert.equal(h.options.viewport.get().count, 159);
+  h.fire('pinch', 'onFinalize');
+  assert.equal(parentScroll.enabled.value, true);
+  for (const interrupt of [() => h.fire('pinch', 'onTouchesCancel'), () => h.result.cancelInteractions(), () => h.unmount()]) {
+    h.fire('pinch', 'onBegin', two);
+    assert.equal(parentScroll.enabled.value, false);
+    interrupt();
+    assert.equal(parentScroll.enabled.value, true);
+  }
+});
+
 test('moving-focal pinch keeps its candle anchor and pan handoff drops pointer-change jumps', () => {
   const h = harness();
   h.beginPan();

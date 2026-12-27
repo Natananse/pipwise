@@ -136,6 +136,24 @@ test('tools use the live UI viewport and keep zoom anchored in historical data',
   assert.equal(h.read().viewport.start, 84);
 });
 
+test('Trade can zoom out from 28 bars, reach all 120 bars, and return to the latest without resetting zoom', () => {
+  const h = fixture({ initialCount: 28 });
+  assert.equal(h.value.controls.canZoomOut, true);
+  h.invoke('zoomOut');
+  const zoomed = h.read().viewport;
+  assert.ok(zoomed.count > 28);
+  assert.equal(zoomed.start + zoomed.count, 120);
+  h.invoke('panEarlier');
+  assert.equal(h.value.controls.canLater, true);
+  h.invoke('latest');
+  assert.deepEqual(h.read().viewport, zoomed);
+  for (let i = 0; i < 5; i++) h.invoke('zoomOut');
+  assert.deepEqual(h.read().viewport, { start: 0, count: 120 });
+  assert.equal(h.value.controls.canZoomOut, false);
+  h.invoke('reset');
+  assert.deepEqual(h.read().viewport, { start: 92, count: 28 });
+});
+
 test('new bars follow the latest edge only while the user is not interacting', () => {
   const h = fixture();
   h.update({ candles: series(0, 121) });

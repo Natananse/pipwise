@@ -13,9 +13,10 @@ export function suggestedMarket(preferences?: Preferences, last?: string) {
   return preferred[interests.includes('Gold and Silver') ? 'Gold and Silver' : interests[0]] ?? 'EUR/USD';
 }
 export function startingTask(p?: Preferences) {
-  if (p?.experience === 'Experienced' || p?.experience === 'Intermediate') {
-    return p.goal === 'Improve strategies' ? 'journal' : 'replay';
-  }
+  if (p?.goal === 'Learn financial markets') return 'learn';
+  if (p?.goal === 'Understand market analysis') return 'analyse';
+  // The suggestion is shown only before the first order, when the journal is empty.
+  if (p?.experience === 'Experienced' || p?.experience === 'Intermediate') return 'replay';
   return 'guide';
 }
 export function sizeHint(asset: Asset) {

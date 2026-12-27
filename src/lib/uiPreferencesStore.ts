@@ -6,19 +6,19 @@ export type UiPreferences = { rotation: RotationPreference; immersive: boolean }
 export type UiPreferencesSnapshot = UiPreferences & { loaded: boolean; error: string; saving: boolean };
 type Storage = { getItem: (key: string) => Promise<string | null>; setItem: (key: string, value: string) => Promise<void> };
 export const UI_PREFERENCES_KEY = 'pipwise.ui-preferences.v1';
-const initial: UiPreferencesSnapshot = { rotation: 'auto', immersive: true, loaded: false, error: '', saving: false };
+const initial: UiPreferencesSnapshot = { rotation: 'auto', immersive: false, loaded: false, error: '', saving: false };
 const readError = 'Could not load display preferences. Try again. Your other saved data has not changed.';
 const writeError = 'Could not save display preferences. Try again.';
 
 export function parseUiPreferences(raw: string | null): UiPreferences {
-  if (raw === null) return { rotation: 'auto', immersive: true };
+  if (raw === null) return { rotation: 'auto', immersive: false };
   const value: unknown = JSON.parse(raw);
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(readError);
   const data = value as Record<string, unknown>;
   if ((data.version !== undefined && data.version !== 1)
     || (data.rotation !== undefined && data.rotation !== 'auto' && data.rotation !== 'portrait')
     || (data.immersive !== undefined && typeof data.immersive !== 'boolean')) throw new Error(readError);
-  return { rotation: data.rotation === 'portrait' ? 'portrait' : 'auto', immersive: data.immersive !== false };
+  return { rotation: data.rotation === 'portrait' ? 'portrait' : 'auto', immersive: data.immersive === true };
 }
 
 /** Independent display settings use the same deletion-aware physical write queue as the workspace. */

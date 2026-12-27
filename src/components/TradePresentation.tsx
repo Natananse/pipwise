@@ -57,9 +57,9 @@ export function TradeHeroQuote({ asset, quote, paused, compact = false }: { asse
     return () => animation.stop();
   }, [asset.price, asset.symbol, glow, paused, reducedMotion]);
   const positive = asset.change >= 0;
-  return <View style={styles.hero}>
+  return <View style={[styles.hero, compact && styles.compactHero]}>
     <View style={{ flexDirection: 'row', gap: s.xs, alignItems: 'center' }}>
-      <Text accessibilityLabel={`Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 32, lineHeight: 40, letterSpacing: -1 }]}>{quote}</Text>
+      <Text accessibilityLabel={`Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 24, lineHeight: 31, letterSpacing: -0.6 }]}>{quote}</Text>
       <Animated.View pointerEvents="none" aria-hidden style={{ opacity: glow }}>
         <Ionicons name={move < 0 ? 'arrow-down' : 'arrow-up'} size={22} color={move < 0 ? c.down : c.up} />
       </Animated.View>
@@ -102,6 +102,7 @@ const styles = StyleSheet.create({
   assetTile: { width: 152, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: r.control, overflow: 'hidden' },
   selectedTile: { backgroundColor: c.positiveTint, borderColor: c.text, borderWidth: 2 },
   hero: { paddingHorizontal: s.md, paddingBottom: 12, gap: 2 },
+  compactHero: { paddingHorizontal: 0, paddingBottom: 0, maxWidth: '100%', flexShrink: 1, alignItems: 'flex-end' },
   heroPrice: { flexShrink: 1, color: c.text, fontFamily: fonts.extraBold, fontSize: 42, lineHeight: 52, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
   change: { fontFamily: fonts.semibold, fontSize: t.body, lineHeight: 22 },
   chartCard: { marginHorizontal: s.sm, padding: s.sm, borderWidth: 1, borderColor: c.border, borderRadius: r.card, backgroundColor: c.surface },

@@ -125,15 +125,17 @@ export function useChartController({ candles, identity, initialCount, forming = 
   const zoomOut = useCallback(() => zoom(1 / 1.5), [zoom]);
   const panEarlier = useCallback(() => pan(1), [pan]);
   const panLater = useCallback(() => pan(-1), [pan]);
-  const reset = useCallback(() => {
+  const returnToLatest = useCallback((resetZoom: boolean) => {
     scheduleOnUI(() => {
       'worklet';
-      viewport.value = initialViewport(sharedCandles.value.length, initialCount);
+      viewport.value = initialViewport(sharedCandles.value.length, resetZoom ? initialCount : viewport.value.count);
       priceOffset.value = 0;
       crosshair.value = { active: false, x: 0, y: 0 };
       interacting.value = false;
     });
   }, [viewport, priceOffset, sharedCandles, initialCount, crosshair, interacting]);
+  const reset = useCallback(() => returnToLatest(true), [returnToLatest]);
+  const latest = useCallback(() => returnToLatest(false), [returnToLatest]);
 
-  return { candles: sharedCandles, prepared, viewport, priceOffset, crosshair, interacting, controls, zoomIn, zoomOut, panEarlier, panLater, reset };
+  return { candles: sharedCandles, prepared, viewport, priceOffset, crosshair, interacting, controls, zoomIn, zoomOut, panEarlier, panLater, latest, reset };
 }

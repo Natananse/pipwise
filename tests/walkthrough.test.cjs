@@ -10,7 +10,9 @@ test('a market or goal is a suggestion, explicit last market always takes preced
   assert.equal(suggestedMarket({markets:['Forex']}),'EUR/USD');
   assert.equal(suggestedMarket(pref,'USD/JPY'),'USD/JPY');
   assert.equal(startingTask(pref),'guide');
-  assert.equal(startingTask({experience:'Experienced',goal:'Improve strategies'}),'journal');
+  assert.equal(startingTask({experience:'Experienced',goal:'Improve strategies'}),'replay');
+  assert.equal(startingTask({experience:'Complete beginner',goal:'Learn financial markets'}),'learn');
+  assert.equal(startingTask({experience:'Experienced',goal:'Understand market analysis'}),'analyse');
   assert.equal(startingTask({experience:'Intermediate'}),'replay');
   assert.equal(guideSize('0,5'),.5);
   assert.ok(Number.isNaN(guideSize('0.4.5')));

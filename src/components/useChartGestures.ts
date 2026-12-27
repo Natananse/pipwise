@@ -2,6 +2,7 @@ import { useIsFocused } from 'expo-router';
 import { useCallback, useEffect } from 'react';
 import { AppState } from 'react-native';
 import {
+  type NativeGesture,
   useCompetingGestures,
   usePanGesture,
   usePinchGesture,
@@ -14,8 +15,10 @@ import { clampViewport, panPriceScale, panViewport, reprojectInspection, zoomVie
 import type { Candle } from '../lib/market';
 
 export type ChartCrosshair = { active: boolean; x: number; y: number };
+export type ChartParentScroll = { gesture: NativeGesture; enabled: SharedValue<boolean> };
 type Options = {
   viewport: SharedValue<ChartViewport>;
+  parentScroll?: ChartParentScroll;
   priceOffset?: SharedValue<number>;
   candles: SharedValue<readonly Candle[]>;
   crosshair: SharedValue<ChartCrosshair>;
@@ -35,8 +38,9 @@ function ratioAt(x: number, left: number, width: number) {
 }
 
 /** The current GH3 hooks keep viewport updates and deceleration on the UI thread. */
-export function useChartGestures({ viewport, priceOffset, candles, crosshair, interacting, plotWidth, plotHeight = 0, left = 8, top = 0, enabled, reducedMotion }: Options) {
+export function useChartGestures({ viewport, parentScroll, priceOffset, candles, crosshair, interacting, plotWidth, plotHeight = 0, left = 8, top = 0, enabled, reducedMotion }: Options) {
   const focused = useIsFocused();
+  const pageScrollEnabled = parentScroll?.enabled;
   const validLayout = Number.isFinite(plotWidth) && plotWidth > 0 && Number.isFinite(left);
   const gestureEnabled = useSharedValue(enabled && focused && validLayout);
   const panning = useSharedValue(false);
@@ -73,11 +77,12 @@ export function useChartGestures({ viewport, priceOffset, candles, crosshair, in
     stopMomentum();
     panning.set(false);
     pinching.set(false);
+    pageScrollEnabled?.set(true);
     inspecting.set(false);
     panNeedsRebase.set(true);
     if (!preserveInspection) crosshair.set({ ...crosshair.get(), active: false });
     interacting.set(preserveInspection && crosshair.get().active);
-  }, [crosshair, inspecting, interacting, panNeedsRebase, panning, pinching, stopMomentum]);
+  }, [crosshair, inspecting, interacting, pageScrollEnabled, panNeedsRebase, panning, pinching, stopMomentum]);
 
   const cancelInteractions = useCallback((preserveInspection = false) => {
     scheduleOnUI(cancelOnUI, preserveInspection);
@@ -144,6 +149,7 @@ export function useChartGestures({ viewport, priceOffset, candles, crosshair, in
 
   const pan = usePanGesture({
     enabled: gestureEnabled,
+    block: parentScroll?.gesture,
     minPointers: 1,
     // Keep recognition alive through pinch -> single-finger handoff. Only
     // single-finger frames below can actually pan or start momentum.
@@ -246,10 +252,14 @@ export function useChartGestures({ viewport, priceOffset, candles, crosshair, in
 
   const pinch = usePinchGesture({
     enabled: gestureEnabled,
+    // A pinch can join a gesture that started as a one-finger page swipe.
+    // Only suspend the page while the two-finger gesture is underway.
+    simultaneousWith: parentScroll?.gesture,
     cancelsJSResponder: true,
     cancelsTouchesInView: true,
     onBegin: () => {
       'worklet';
+      if (gestureEnabled.get()) pageScrollEnabled?.set(false);
       stopMomentum();
     },
     onActivate: event => {
@@ -283,12 +293,14 @@ export function useChartGestures({ viewport, priceOffset, candles, crosshair, in
     },
     onFinalize: () => {
       'worklet';
+      pageScrollEnabled?.set(true);
       if (pinching.get()) panNeedsRebase.set(true);
       pinching.set(false);
       syncInteracting();
     },
     onTouchesCancel: () => {
       'worklet';
+      pageScrollEnabled?.set(true);
       if (!pinching.get()) return;
       pinching.set(false);
       panNeedsRebase.set(true);

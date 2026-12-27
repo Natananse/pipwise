@@ -109,6 +109,8 @@ function fixture({ params = {}, preferences, lastSymbol, loaded = true, ready = 
   const chartProbe = props => { const [identity] = react.useState(() => ++probeIdentity); return react.createElement('TradingChart', { ...props, identity }); };
   const orderProbe = props => { const [identity] = react.useState(() => ++probeIdentity); return react.createElement('OrderBottomSheet', { ...props, identity }); };
   const { default: Trade } = load('src/app/(tabs)/practice.tsx', {
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView', GestureDetector: 'GestureDetector', useNativeGesture: config => ({ config }) },
+    'react-native-reanimated': { useSharedValue: value => ({ value }) },
     react, 'react-native': native, 'expo-router': { router, useLocalSearchParams: () => params, useIsFocused: () => focused },
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     '../../components/MarketBadge': { MarketBadge: 'MarketBadge' },
@@ -191,12 +193,21 @@ test('default Trade renders the actual bright surface with one practice label an
   assert.equal(h.node('ScreenSystemBars').props.style, 'dark');
   assert.equal(h.node('TradingChart').props.presentation, 'trade');
   assert.equal(h.nodes('Label').filter(node => text(node).trim() === 'Practice money · Simulated prices').length, 1);
-  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Open portfolio', 'Price went up. Did I profit?', 'Sell']);
+  assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Choose market, EUR/USD', 'Open portfolio', 'Sell']);
   assert.equal(h.nodes('Sheet').length, 0);
   assert.doesNotMatch(h.text(), /THE TRADING ROOM|Explore Pro|Moving simulated prices|No live market feed|Build your edge|One market\./);
   assert.equal(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'tab').length, 7);
   assert.equal(h.nodes('Svg').length, 7, 'Every market pill uses its actual recent-candle sparkline');
   assert.equal(h.nodes('ScrollView').find(node => node.props.horizontal).props.snapToInterval, 160);
+});
+
+test('the Trade chart and its native scrolling parent share a gesture and enabled flag', () => {
+  const h = fixture();
+  const scroll = h.node('GestureDetector');
+  assert.equal(scroll.props.children[0].type, 'ScrollView');
+  const parent = h.node('TradingChart').props.parentScroll;
+  assert.equal(parent.gesture, scroll.props.gesture);
+  assert.equal(parent.enabled, scroll.props.gesture.config.enabled);
 });
 
 test('details keep truthful simulation, fee and manual-target explanations reachable off the main page', () => {
@@ -404,6 +415,7 @@ test('Gold onboarding offers an optional XAU exercise, remembers a different mar
   assert.equal(returned.node('TradingChart').props.asset.symbol,'EUR/USD');
   assert.equal(h.workspace.wallet.cash,10000);
   assert.equal(h.workspace.wallet.positions.length,0);
+  h.press('About this practice');
   h.press('Price went up. Did I profit?');
   assert.equal(h.calls.at(-1).route.params.code,'PW21');
 });
@@ -425,4 +437,59 @@ test('the home candle countdown and executable quote pause together and restart 
   for(let i=0;i<59;i++)h.tick();
   assert.equal(clock().remaining,60);
   assert.equal(plot().external.candles.at(-1).close,plot().asset.price);
+});
+
+
+test('the portrait chart comes before the market list, and the selected pair opens a fresh search', () => {
+  const h = fixture({ width: 360, height: 740 });
+  const nodes = h.all();
+  assert.ok(nodes.indexOf(h.node('TradingChart')) < nodes.findIndex(n => n.props.accessibilityRole === 'tab'));
+  h.press('Choose market, EUR/USD');
+  h.input('Find a market', 'gold');
+  h.press('Select XAU/USD');
+  h.press('Choose market, XAU/USD');
+  assert.equal(h.node('AppInput').props.value, '');
+  h.press('Select BTC/USD');
+  assert.equal(h.node('TradingChart').props.asset.symbol, 'BTC/USD');
+});
+
+test('the suggested action precedes the chart and follows onboarding goals without changing the wallet', () => {
+  for (const [goal, action, route] of [
+    ['Learn financial markets', 'Open my lessons', '/(tabs)/learn'],
+    ['Understand market analysis', 'Practice reading a chart', '/(tabs)/analyse'],
+    ['Practice trading', 'Try EUR/USD step by step', '/walkthrough'],
+    ['Improve strategies', 'Try a market replay', '/replay'],
+  ]) {
+    const preferences = { experience: goal === 'Improve strategies' ? 'Experienced' : 'Complete beginner', markets: ['Forex'], goal };
+    const h = fixture({ preferences });
+    const nodes = h.all();
+    const firstStep = nodes.findIndex(n => n.props.accessibilityLabel === action);
+    assert.ok(firstStep >= 0 && firstStep < nodes.indexOf(h.node('TradingChart')));
+    h.press(action);
+    assert.equal(h.calls.at(-1).route, route);
+    assert.equal(h.workspace.wallet.cash, 10000);
+    h.press('Skip');
+    assert.ok(!h.all().some(n => n.props.accessibilityLabel === action));
+  }
+});
+
+test('market search does not scroll the page to the order form when the keyboard appears', () => {
+  const h = fixture();
+  const scrolls = [];
+  h.nodes('ScrollView').find(n => !n.props.horizontal).props.ref.current = { scrollTo: value => scrolls.push(value) };
+  h.press('Choose market, EUR/USD');
+  h.keyboard(true);
+  assert.equal(scrolls.length, 0);
+  h.input('Find a market', 'xauusd');
+  h.press('Select XAU/USD');
+  h.keyboard(false);
+  h.node('OrderBottomSheet').props.onInputFocus(160);
+  h.keyboard(true);
+  assert.equal(scrolls.at(-1).y, 148);
+  h.node('OrderBottomSheet').props.onInputBlur();
+  h.keyboard(false);
+  scrolls.length = 0;
+  h.press('Choose market, XAU/USD');
+  h.keyboard(true);
+  assert.equal(scrolls.length, 0);
 });

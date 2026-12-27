@@ -131,6 +131,8 @@ function fixture(initialParams = {}, { appState = 'active', focused = true, prov
     './ProviderChart': { ProviderChart }, './design': design,
   });
   const { default: Trade } = load('src/app/(tabs)/practice.tsx', {
+    'react-native-gesture-handler': { GestureHandlerRootView: 'GestureHandlerRootView', GestureDetector: 'GestureDetector', useNativeGesture: config => ({ config }) },
+    'react-native-reanimated': { useSharedValue: value => ({ value }) },
     ...shared, '../../components/MarketBadge': { MarketBadge: 'MarketBadge' }, '../../components/LiveMarkets': { LiveMarkets },
     '../../components/OrderBottomSheet': { OrderBottomSheet: 'OrderBottomSheet' }, '../../components/TradingChart': { TradingChart: 'TradingChart' },
     '../../lib/walkthrough': { suggestedMarket: (_,last) => last ?? 'EUR/USD', startingTask: () => 'guide' },

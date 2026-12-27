@@ -9,7 +9,7 @@ import { useReducedMotion } from '../lib/useReducedMotion';
 import { ContentState } from './ContentState';
 import { ChartReadout, InteractiveChartPlot } from './InteractiveChartPlot';
 import { useChartController } from './useChartController';
-import { useChartGestures } from './useChartGestures';
+import { useChartGestures, type ChartParentScroll } from './useChartGestures';
 import { AppButton, Label, Row, Sheet } from './design';
 import { SegmentedControl } from './SegmentedControl';
 
@@ -28,7 +28,7 @@ function candleTime(seconds: number) {
   return two(Math.floor(total / 60)) + ':' + two(total % 60);
 }
 
-export function TradingChart({ asset, small = false, plotHeight, compactControls = false, referenceUI = false, terminal = false, accentColor, external, keyLevels = [], presentation = 'default', fullScreen = false, onFullScreenChange, fill = false, fillHeight }: {
+export function TradingChart({ asset, small = false, plotHeight, compactControls = false, referenceUI = false, terminal = false, accentColor, external, keyLevels = [], presentation = 'default', fullScreen = false, onFullScreenChange, fill = false, fillHeight, parentScroll, language }: {
   asset: Asset; small?: boolean; plotHeight?: number; compactControls?: boolean; referenceUI?: boolean; terminal?: boolean; accentColor?: string;
   external?: ExternalChartData;
   keyLevels?: ChartLevel[];
@@ -39,9 +39,12 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   fill?: boolean;
   /** Parent's inner height is also available before a web resize observer fires. */
   fillHeight?: number;
+  parentScroll?: ChartParentScroll;
+  language?: string;
 }) {
   const { colors } = useTheme();
   const tradePresentation = presentation === 'trade';
+  const am = language === 'am';
   const chartTerminal = terminal && !tradePresentation;
   const tone = tradePresentation || colors.text === colors.sheetText ? 'light' : 'dark';
   const lineColor = tradePresentation ? tradeColors.text : accentColor ?? (referenceUI ? '#456987' : colors.text);
@@ -72,6 +75,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   const [framesOpen, setFramesOpen] = useState(false);
   const [average, setAverage] = useState(false);
   const [levelsVisible, setLevelsVisible] = useState(!tradePresentation);
+  const [moveMode, setMoveMode] = useState(false);
   const [availableHeight, setAvailableHeight] = useState(0);
   const [toolbarHeight, setToolbarHeight] = useState(44);
   const controlGap = tradePresentation ? width < 330 ? 4 : tradeSpace.xs : chartTerminal ? 6 : 10;
@@ -115,13 +119,15 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   const axisWidth = Math.max(tradePresentation ? 80 : 72, asset.price.toFixed(asset.precision).length * 7 + 16);
   const plotW = Math.max(80, width - axisWidth);
   const controller = useChartController({ candles, forming: external ? external.forming ?? !!external.moving : true, identity: chartIdentity, initialCount: tradePresentation ? 28 : referenceUI ? 80 : 36 });
-  // Keep the same scale on collapse, but give vertical drags back to the page.
+  // The embedded chart only takes vertical drags when the user asks to move it.
   const priceOffset = tradePresentation ? controller.priceOffset : undefined;
-  const verticalPan = tradePresentation && fill;
+  const verticalPan = tradePresentation && (fill || moveMode);
   const clock = tradePresentation && chartAvailable ? external?.clock : undefined;
   const focused = useIsFocused();
+  if (moveMode && (fill || !focused || !chartAvailable)) setMoveMode(false);
   const reducedMotion = useReducedMotion();
   const { gesture, cancelInteractions } = useChartGestures({
+    parentScroll,
     viewport: controller.viewport, candles: controller.candles, crosshair: controller.crosshair,
     priceOffset: verticalPan ? priceOffset : undefined,
     interacting: controller.interacting, plotWidth: Math.max(1, plotW - 16), plotHeight: Math.max(1, h - 48), left: 8, top: 16,
@@ -131,12 +137,14 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   useEffect(() => { cancelInteractions(); }, [asset.symbol, frame, cancelInteractions]);
   const act = (action: () => void) => { cancelInteractions(); action(); };
   const reload = () => { if (external) external.onRetry(); else { setLoading(true); setError(''); setRetry(value => value + 1); } };
-  const tools: { label: string; icon: keyof typeof Ionicons.glyphMap; disabled: boolean; onPress: () => void }[] = [
+  const zoomOut: ChartTool = { label: am ? 'ገበታውን አሳንስ' : 'Zoom out', icon: 'remove', disabled: !chartAvailable || !controller.controls.canZoomOut, onPress: () => act(controller.zoomOut) };
+  const zoomIn: ChartTool = { label: am ? 'ገበታውን አጉላ' : 'Zoom in', icon: 'add', disabled: !chartAvailable || !controller.controls.canZoomIn, onPress: () => act(controller.zoomIn) };
+  const reset: ChartTool = { label: am ? 'ገበታውን ወደ መጀመሪያው እይታ መልስ' : 'Reset chart view', icon: 'refresh', disabled: !chartAvailable, onPress: () => { setMoveMode(false); act(controller.reset); } };
+  const tools: ChartTool[] = [
     { label: 'Pan to earlier candles', icon: 'chevron-back', disabled: !chartAvailable || !controller.controls.canEarlier, onPress: () => act(controller.panEarlier) },
-    { label: 'Zoom out', icon: 'remove', disabled: !chartAvailable || !controller.controls.canZoomOut, onPress: () => act(controller.zoomOut) },
-    { label: 'Zoom in', icon: 'add', disabled: !chartAvailable || !controller.controls.canZoomIn, onPress: () => act(controller.zoomIn) },
+    zoomOut, zoomIn,
     { label: 'Pan to later candles', icon: 'chevron-forward', disabled: !chartAvailable || !controller.controls.canLater, onPress: () => act(controller.panLater) },
-    { label: 'Reset chart view', icon: 'refresh', disabled: !chartAvailable, onPress: () => act(controller.reset) },
+    reset,
   ];
   const readout = chartAvailable && !small && (!referenceUI || external) ? <ChartReadout prepared={controller.prepared} viewport={controller.viewport} crosshair={controller.crosshair} plotW={plotW} precision={asset.precision} frame={frame} axisColor={axisColor} up={tradePresentation ? tradeColors.up : colors.up} down={tradePresentation ? tradeColors.down : colors.down} muted={tradePresentation ? tradeColors.sub : colors.sub} inspectionOnly={tradePresentation} /> : null;
 
@@ -149,10 +157,10 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
       <Row style={{ justifyContent: chartTerminal || clock ? 'space-between' : 'flex-end', gap: controlGap, flexWrap: 'wrap' }}>
       {chartTerminal && <Label bold size={9} color="#A0AAA2" style={{ letterSpacing: 1.3 }}>PRICE ACTION</Label>}
       {clock && (controller.controls.canLater
-        ? <Pressable accessibilityRole="button" accessibilityLabel="Return to latest simulated price" onPress={() => act(controller.reset)}
+        ? <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ወደ ወቅታዊው የልምምድ ዋጋ ተመለስ' : 'Return to latest simulated price'} onPress={() => act(controller.latest)}
             style={{ flexDirection: 'row', gap: 3, alignItems: 'center', minHeight: 44, minWidth: 44 }}>
             <Ionicons name="play-forward" size={16} color={tradeColors.up} />
-            <Label bold color={tradeColors.up} size={12}>Latest</Label>
+            <Label bold color={tradeColors.up} size={12}>{am ? 'ወቅታዊ' : 'Latest'}</Label>
           </Pressable>
         : <Pressable accessibilityRole="button" accessibilityLabel={clock.paused ? 'Resume simulated market' : 'Pause simulated market'}
             accessibilityHint="Affects all simulated prices, including the virtual challenge."
@@ -180,12 +188,35 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
               tradeStyle={tradePresentation} priceOffset={priceOffset} verticalPan={verticalPan} showLevels={levelsVisible} paint={scopedChartPaint} />}
       {tradePresentation && !loading && !error && candles.length > 0 && readout}
     </View>
+    {tradePresentation && referenceUI && !fill && chartAvailable && <>
+      <Row style={{ flexWrap: 'wrap', gap: 4 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={am ? moveMode ? 'ማንቀሳቀስ ጨርስ' : 'ገበታውን አንቀሳቅስ' : moveMode ? 'Finish moving chart' : 'Move chart'}
+          accessibilityState={{ selected: moveMode }}
+          accessibilityHint={am
+            ? moveMode ? 'ገጹን እንደገና ለማሸብለል ይጫኑ።' : 'ገበታውን በፈለጉት አቅጣጫ ይጎትቱ። ገጹን ለማሸብለል ጨርስ ይጫኑ።'
+            : moveMode ? 'Restore page scrolling over the chart.' : 'Drag the chart in any direction. Select Done to scroll the page again.'}
+          onPress={() => act(() => setMoveMode(value => !value))}
+          style={({ pressed }) => ({ minHeight: 48, minWidth: 48, paddingHorizontal: 10, gap: 6, flexDirection: 'row', alignItems: 'center', borderRadius: controlRadius, backgroundColor: moveMode ? tradeColors.primary : controlSurface, opacity: pressed ? 0.65 : 1 })}>
+          <Ionicons name={moveMode ? 'checkmark' : 'move-outline'} size={18} color={controlColor} />
+          <Label bold size={12} color={controlColor}>{am ? moveMode ? 'ጨርስ' : 'አንቀሳቅስ' : moveMode ? 'Done' : 'Move'}</Label>
+        </Pressable>
+        <Row style={{ gap: 0, backgroundColor: controlSurface, borderRadius: controlRadius }}>
+          {[zoomOut, zoomIn, reset].map(tool =>
+            <Pressable key={tool.label} accessibilityRole="button" accessibilityLabel={tool.label}
+              accessibilityState={{ disabled: tool.disabled }} disabled={tool.disabled} onPress={tool.onPress}
+              style={({ pressed }) => ({ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', opacity: tool.disabled ? 0.3 : pressed ? 0.6 : 1 })}>
+              <Ionicons name={tool.icon} size={20} color={controlColor} />
+            </Pressable>)}
+        </Row>
+      </Row>
+      {!controller.controls.canZoomOut && <Label size={12} muted>{am ? 'የዋጋ ታሪኩ በሙሉ እየታየ ነው።' : `Showing all ${candles.length} bars for this timeframe.`}</Label>}
+    </>}
     {referenceUI && <>
       <Sheet visible={framesOpen} title="Chart timeframe" onClose={() => setFramesOpen(false)}>{marketTimeframes.map(value => <AppButton key={value} label={value} variant={frame === value ? 'primary' : 'secondary'} onPress={() => { if (value !== frame) setFrame(value); setFramesOpen(false); }} />)}</Sheet>
       <Sheet visible={controlsOpen} title="Chart tools" onClose={() => setControlsOpen(false)}>
         {tradePresentation && <>
           <Label muted size={13}>The timer shows how long until this simulated candle closes. Pausing freezes all practice markets.</Label>
-          <Label muted size={13}>Drag sideways to review history. In full screen you can also move the price scale up and down. Reset returns to the latest candle.</Label>
+          <Label muted size={13}>{am ? 'በሁለት ጣቶች ገበታውን ያጉሉ ወይም ያሳንሱ። የቀድሞ ዋጋዎችን ለማየት ወደ ጎን ይጎትቱ። ወደ ላይና ታች ለመጎተት አንቀሳቅስ ይጫኑ።' : 'Pinch to zoom or drag sideways for older prices. Use Move or full screen to drag vertically. Latest keeps your zoom. Reset restores the original view.'}</Label>
           {!!keyLevels.length && <AppButton label={levelsVisible ? 'Hide reference levels' : 'Show reference levels'} variant="secondary" onPress={() => setLevelsVisible(value => !value)} />}
         </>}
         <AppButton label={average ? 'Hide 7-period moving average' : 'Show 7-period moving average'} variant="secondary" onPress={() => act(() => setAverage(value => !value))} />{!tradePresentation && <Label muted size={12}>The moving average smooths the last seven completed {sample ? 'simulated ' : ''}closing prices.</Label>}{keyLevels.length > 0 && <><Label bold>Reference levels · {frame}</Label>{keyLevels.map(level => <Row key={level.label}><Label size={12}>{level.label}</Label><Label bold size={12}>{level.price.toFixed(asset.precision)}</Label></Row>)}{!tradePresentation && <Label muted size={11}>Support and resistance use the previous 20 completed bars. The pivot uses the previous bar. Levels exclude the forming candle and are practice references.</Label>}</>}<ChartTools mode={mode} onModeChange={() => act(() => setMode(mode === 'Candles' ? 'Line' : 'Candles'))} tools={tools} width={width} />{!tradePresentation && <HistoricalCaption candles={candles} sample={sample} moving={external?.moving} />}</Sheet>

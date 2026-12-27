@@ -51,7 +51,7 @@ function fixture(presentation = 'trade', externalOverrides = {}) {
     crosshair: { value: { active: false, x: 0, y: 0 } }, interacting: { value: false },
     controls: { canEarlier: true, canLater: true, canZoomIn: true, canZoomOut: true },
   };
-  for (const name of ['zoomIn', 'zoomOut', 'panEarlier', 'panLater', 'reset']) controller[name] = () => calls.push(name);
+  for (const name of ['zoomIn', 'zoomOut', 'panEarlier', 'panLater', 'latest', 'reset']) controller[name] = () => calls.push(name);
   const gesture = { kind: 'unchanged-gesture' };
   const { TradingChart } = load('src/components/TradingChart.tsx', {
     '@expo/vector-icons': { Ionicons: 'Icon' }, react,
@@ -71,9 +71,9 @@ function fixture(presentation = 'trade', externalOverrides = {}) {
   const asset = { symbol: 'EUR/USD', price: 1.1, precision: 5 };
   const candles = [{ time: 1000, open: 1, close: 1.1, high: 1.2, low: 0.9 }];
   const levels = [{ label: 'Support · 20 bars', price: 1, color: '#6EE7BE' }, { label: 'Pivot · prior bar', price: 1.05, color: '#E8D884' }];
-  function render() {
+  function render(options = {}) {
     cursor = 0;
-    return TradingChart({ asset, presentation, referenceUI: true, terminal: true, accentColor: '#FE80AB', keyLevels: levels,
+    return TradingChart({ asset, presentation, referenceUI: true, terminal: true, accentColor: '#FE80AB', keyLevels: levels, ...options,
       external: { candles, timeframe: '1m', loading: false, error: '', sample: true, moving: true, onRetry() {}, onTimeframeChange: frame => calls.push(['frame', frame]), ...externalOverrides } });
   }
   return { render, calls, controller, gesture, levels };
@@ -100,7 +100,7 @@ test('Trade adapts to measured width and switches between the candle timer and L
   tree = h.render();
   assert.equal(button(tree, 'Resume simulated market'), undefined);
   button(tree, 'Return to latest simulated price').props.onPress();
-  assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'reset']);
+  assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'latest']);
 });
 
 test('Trade chart forces its light paint over legacy terminal and asset accents without altering shared defaults', () => {
@@ -160,13 +160,12 @@ test('Trade inspection overlays the fixed plot after its renderer so holding can
   assert.equal(walk(ordinaryParent, node => node.type === 'ChartReadout').length, 0, 'Other contexts retain their separate readout');
 });
 
-test('Trade removes permanent caption/reset while retaining accessible timeframe, type and complete tools', () => {
+test('Trade keeps inline zoom and reset visible alongside timeframe, type and complete tools', () => {
   const h = fixture();
   const tree = h.render();
   const visible = walk(tree, (node, ancestors) => outsideSheets(node, ancestors));
   assert.ok(!visible.some(node => text(node) === 'PRICE ACTION'));
-  assert.ok(!visible.some(node => node.props.accessibilityLabel === 'Reset chart view'));
-  for (const label of ['Change chart timeframe', 'Switch to line chart', 'Chart indicators and controls']) {
+  for (const label of ['Change chart timeframe', 'Switch to line chart', 'Chart indicators and controls', 'Zoom out', 'Zoom in', 'Reset chart view']) {
     assert.ok(visible.some(node => node.props.accessibilityLabel === label), label);
   }
   const reset = walk(tree, (node, ancestors) => node.props.accessibilityLabel === 'Reset chart view' && ancestors.some(parent => parent.type === 'Sheet'))[0];
@@ -191,6 +190,49 @@ test('Trade removes permanent caption/reset while retaining accessible timeframe
   assert.ok(walk(defaultTree, (node, ancestors) => outsideSheets(node, ancestors) && node.props.accessibilityLabel === 'Reset chart view').length);
   assert.ok(walk(defaultTree, node => node.type === 'Label' && text(node) === 'PRICE ACTION').length);
   assert.match(text(defaultTree), /The moving average smooths/);
+});
+
+test('Trade lets users zoom without covering the plot, move vertically, and return to page scrolling', () => {
+  const h = fixture('trade', { candles: Array(120).fill({}) });
+  h.controller.priceOffset = { value: 0 };
+  const button = (tree, label) => walk(tree, (node, parents) => outsideSheets(node, parents) && node.props.accessibilityLabel === label)[0];
+  let tree = h.render();
+  assert.equal(find(tree, 'InteractiveChartPlot').props.verticalPan, false);
+  const minus = button(tree, 'Zoom out');
+  assert.equal(minus.props.disabled, false);
+  assert.ok(minus.props.style({ pressed: false }).height >= 44);
+  minus.props.onPress();
+  assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'zoomOut']);
+  h.controller.controls.canZoomOut = false;
+  tree = h.render();
+  assert.equal(button(tree, 'Zoom out').props.accessibilityState.disabled, true);
+  assert.match(text(tree), /Showing all\s+120\s+bars/);
+  button(tree, 'Move chart').props.onPress();
+  tree = h.render();
+  assert.equal(find(tree, 'InteractiveChartPlot').props.verticalPan, true);
+  assert.equal(h.calls.findLast(call => call[0] === 'gesture')[1].priceOffset, h.controller.priceOffset);
+  button(tree, 'Finish moving chart').props.onPress();
+  tree = h.render();
+  assert.equal(find(tree, 'InteractiveChartPlot').props.verticalPan, false);
+  button(tree, 'Move chart').props.onPress();
+  button(h.render(), 'Reset chart view').props.onPress();
+  assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'reset']);
+  assert.equal(find(h.render(), 'InteractiveChartPlot').props.verticalPan, false);
+  assert.equal(button(fixture('default').render(), 'Move chart'), undefined);
+});
+
+test('Amharic Trade controls carry the scroll relation and release Move when returning from full screen', () => {
+  const h = fixture();
+  const parentScroll = { gesture: {}, enabled: {} };
+  const options = { language: 'am', parentScroll };
+  const tree = h.render(options);
+  const visibleButton = label => walk(tree, (node, parents) => outsideSheets(node, parents) && node.props.accessibilityLabel === label)[0];
+  assert.ok(visibleButton('ገበታውን አሳንስ'));
+  assert.equal(h.calls.findLast(call => call[0] === 'gesture')[1].parentScroll, parentScroll);
+  visibleButton('ገበታውን አንቀሳቅስ').props.onPress();
+  assert.match(text(h.render(options)), /ጨርስ/);
+  h.render({ ...options, fill: true, fullScreen: true });
+  assert.equal(find(h.render(options), 'InteractiveChartPlot').props.verticalPan, false);
 });
 
 test('Trade loading, error and empty chart states request light presentation', () => {

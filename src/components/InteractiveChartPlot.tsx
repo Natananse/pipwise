@@ -57,7 +57,9 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
   const dotProps = useAnimatedProps(() => ({ cx: geometry.value.lastX, cy: geometry.value.lastY,
     opacity: geometry.value.renderedBars && (mode === 'Line' || tradeStyle && geometry.value.lastIndex === prepared.value.candles.length - 1) ? 1 : 0 }));
 
-  return <GestureHandlerRootView unstable_forceActive style={{ height, width: '100%' }}>
+  // The Trade screen coordinates gestures with its parent ScrollView. Forcing
+  // a second Android root here would split those handlers across two trees.
+  return <GestureHandlerRootView unstable_forceActive={!tradeStyle} style={{ height, width: '100%' }}>
     <GestureDetector gesture={gesture} touchAction={verticalPan ? 'none' : 'pan-y'}>
       <View collapsable={false} style={{ height }}>
         <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
