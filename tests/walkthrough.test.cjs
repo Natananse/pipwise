@@ -14,6 +14,8 @@ test('a market or goal is a suggestion, explicit last market always takes preced
   assert.equal(startingTask({experience:'Complete beginner',goal:'Learn financial markets'}),'learn');
   assert.equal(startingTask({experience:'Experienced',goal:'Understand market analysis'}),'analyse');
   assert.equal(startingTask({experience:'Intermediate'}),'replay');
+  assert.equal(startingTask({experience:'Intermediate',goal:'Practice trading'}),'analyse');
+  assert.equal(startingTask({experience:'Intermediate',goal:'Improve strategies'}),'replay');
   assert.equal(guideSize('0,5'),.5);
   assert.ok(Number.isNaN(guideSize('0.4.5')));
 });
