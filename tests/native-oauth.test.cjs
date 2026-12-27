@@ -105,7 +105,9 @@ test('native browser OAuth binds the HTTPS relay, captures challenge and exchang
     return session;
   };
   assert.equal(await h.controller.start('google', h.begin, exchange), session);
-  assert.deepEqual(h.opens, [[initURL, 'pipwise://auth-callback']]);
+  assert.equal(h.opens.length, 1);
+  assert.deepEqual(h.opens[0].slice(0, 2), [initURL, 'pipwise://auth-callback']);
+  assert.equal(h.opens[0][2].createTask, false, 'stay in the same Android task');
   assert.equal(h.controller.challengeHeader(), '');
   assert.equal(h.controller.attemptId(), null);
   assert.equal(h.storage.size, 0);

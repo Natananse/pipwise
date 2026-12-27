@@ -222,8 +222,12 @@ test('sign-up requires a name, stores normalized Unicode text, and keeps verific
   assert.equal(fixture.detailWrites[0].details.phoneNumber, '+251912345678');
   assert.ok(fixture.find('Email confirmation code'));
   assert.match(fixture.text(), /Check your email for a confirmation code/);
-  fixture.tab('Sign in');
+  await fixture.press('Back to sign in');
   assert.equal(fixture.find('Full name'), undefined);
+  assert.equal(fixture.find('Email confirmation code'), undefined);
+  assert.equal(fixture.find('Email address').props.value.trim(), 'new@example.test');
+  assert.equal(fixture.find('Password').props.value, '');
+  assert.equal(fixture.calls.length, 1);
 });
 
 test('sign-up rejects control characters without sending profile details to the account API', async () => {
@@ -266,14 +270,18 @@ test('signup points to spam and a failed manual resend keeps confirmation open w
   await fixture.press('Create account');
   assert.ok(fixture.find('Email confirmation code'));
   assert.match(fixture.text(), /spam folder/);
-  assert.equal(fixture.find('Create account', 'button').props.disabled, true);
-  await fixture.press('Create account');
+  assert.equal(fixture.find('Create account', 'button'), undefined);
+  assert.equal(fixture.find('Password'), undefined);
+  assert.equal(fixture.find('Email address'), undefined);
+  assert.match(fixture.text(), /new@example\.test/);
+  fixture.enter('Email confirmation code', '123456');
   assert.equal(fixture.calls.filter(item => item.action === 'signUp').length, 1);
   await fixture.press('Resend confirmation email');
   assert.equal(fixture.calls.at(-1).action, 'resendVerification');
   assert.match(fixture.text(), /could not be sent/);
-  assert.ok(fixture.find('Email confirmation code'));
-  assert.equal(fixture.find('Create account', 'button').props.disabled, true);
+  assert.equal(fixture.find('Email confirmation code').props.value, '123456');
+  assert.equal(fixture.find('Create account', 'button'), undefined);
+  assert.equal(fixture.calls.filter(item => item.action === 'signUp').length, 1);
 });
 
 test('invalid credentials show their error without opening email verification controls', async () => {
@@ -288,18 +296,65 @@ test('invalid credentials show their error without opening email verification co
   assert.equal(fixture.calls.length, 1);
 });
 
-test('configured Google sign-in is available on mobile and Apple is available on iOS', async () => {
+test('revealing mobile sign-in options never launches a provider and makes the browser handoff explicit', async () => {
   const android = screen({ socialEnabled: true });
+  assert.equal(android.find('Continue with Google', 'button'), undefined);
+  assert.equal(android.find('Other sign-in options', 'button').props.accessibilityState.expanded, false);
+  await android.press('Other sign-in options');
+  assert.deepEqual(android.calls, []);
+  assert.equal(android.find('Other sign-in options', 'button').props.accessibilityState.expanded, true);
+  assert.match(android.find('Continue with Google', 'button').props.accessibilityHint, /browser tab/);
   await android.press('Continue with Google');
   assert.equal(android.calls[0].action, 'google');
   assert.equal(android.find('Continue with Apple', 'button'), undefined);
+  await android.press('Other sign-in options');
+  assert.equal(android.find('Continue with Google', 'button'), undefined);
   const ios = screen({ platform: 'ios', socialEnabled: true });
+  await ios.press('Other sign-in options');
   await ios.press('Continue with Google');
   await ios.press('Continue with Apple');
   assert.deepEqual(ios.calls.map(call => call.action), ['google', 'apple']);
+  const web = screen({ platform: 'web', socialEnabled: true });
+  assert.equal(web.find('Other sign-in options', 'button'), undefined);
+  await web.press('Continue with Google');
+  assert.equal(web.calls[0].action, 'google');
   const disabled = screen();
+  assert.equal(disabled.find('Other sign-in options', 'button'), undefined);
   assert.equal(disabled.find('Continue with Google', 'button'), undefined);
   assert.equal(disabled.find('Continue with Apple', 'button'), undefined);
+});
+
+test('email sign-in, resend and verification stay in the app even with social sign-in enabled', async () => {
+  const fixture = screen({ socialEnabled: true });
+  await fixture.press('Other sign-in options');
+  fixture.enter('Email address', 'learner@example.test');
+  fixture.enter('Password', 'example-password');
+  await fixture.press('Sign in');
+  assert.equal(fixture.find('Continue with Google', 'button'), undefined);
+  assert.equal(fixture.find('Other sign-in options', 'button'), undefined);
+  assert.equal(fixture.find('Sign in', 'button'), undefined);
+  fixture.enter('Email confirmation code', '111111');
+  await fixture.press('Resend confirmation email');
+  assert.equal(fixture.find('Email confirmation code').props.value, '');
+  fixture.enter('Email confirmation code', '222222');
+  await fixture.press('Verify email');
+  assert.deepEqual(fixture.calls.map(call => call.action), ['signIn', 'resendVerification', 'verifyEmail', 'signIn']);
+  assert.equal(fixture.calls[2].otp, '222222');
+  assert.equal(fixture.calls[3].password, 'example-password');
+});
+
+test('switching forms keeps the email, clears the old password and closes browser-backed options', async () => {
+  const fixture = screen({ socialEnabled: true });
+  await fixture.press('Other sign-in options');
+  fixture.enter('Email address', 'learner@example.test');
+  fixture.enter('Password', 'example-password');
+  await fixture.press('Show password');
+  fixture.tab('Create account');
+  assert.equal(fixture.find('Email address').props.value, 'learner@example.test');
+  assert.equal(fixture.find('Password').props.value, '');
+  assert.equal(fixture.find('Password').props.secureTextEntry, true);
+  assert.equal(fixture.find('Continue with Google', 'button'), undefined);
+  assert.deepEqual(fixture.calls, []);
 });
 
 test('demo entry above the sign-in form shows actual funds and never exposes an authenticated wallet', async () => {
