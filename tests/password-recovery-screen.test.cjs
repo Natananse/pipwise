@@ -4,9 +4,10 @@ const { local } = require('./support/local.cjs');
 
 function form({ pending = null, params = {}, ready = true } = {}) {
   const slots = [], effects = [], routes = [], requests = [];
-  let cursor, tree;
+  let cursor, tree, back, cleanup;
   const react = {
     createElement: (type, props, ...children) => ({ type, props, children }),
+    useCallback: fn => fn,
     useState(initial) {
       const i = cursor++;
       if (!(i in slots)) slots[i] = initial;
@@ -27,14 +28,22 @@ function form({ pending = null, params = {}, ready = true } = {}) {
     clearPasswordRecovery() { pending = null; },
   };
   const Screen = local({
-    react, 'react-native': { View: 'view' },
+    react, 'react-native': { View: 'view', Platform: { OS: 'android' },
+      BackHandler: { addEventListener(event, fn) {
+        assert.equal(event, 'hardwareBackPress');
+        back = fn;
+        return { remove: () => { back = undefined; } };
+      } },
+    },
     'expo-router': {
       useLocalSearchParams: () => params,
-      router: { replace(value) { routes.push(value); params = {}; } },
+      useFocusEffect(fn) { cleanup?.(); cleanup = fn(); },
+      router: { dismissTo(value) { routes.push(value); }, replace(value) { routes.push(value); params = {}; } },
     },
     '../components/AuthFlowScreen': { AuthFlowScreen: 'form' },
     '../components/design': { AppButton: 'button', AppInput: 'input', Label: 'text' },
     '../lib/session': { useSession: () => session },
+    '../lib/workspace': { useWorkspace: () => ({ t: value => value }) },
     '../lib/neonAuth': { resetPassword: async (...args) => { requests.push(args); } },
     '../lib/startupTasks': { withStartupTimeout: value => value },
   })('src/app/reset-password').default;
@@ -53,7 +62,8 @@ function form({ pending = null, params = {}, ready = true } = {}) {
   }
   render(); render(); render();
   return {
-    routes, requests, field,
+    routes, requests, field, render,
+    back: () => back(), text: () => JSON.stringify(tree),
     pending: () => pending,
     ready() { session.ready = true; render(); render(); },
     enter(label, value) { field(label).onChangeText(value); render(); },
@@ -98,4 +108,43 @@ test('older direct reset links clear the address bar while preserving their one-
   assert.equal(h.field('Recovery code'), undefined);
   await h.save();
   assert.deepEqual(h.requests, [['older-reset-token', 'example-password', undefined]]);
+});
+
+test('recovery supports autofill, grouped paste, visibility controls and Android Back', async () => {
+  const h = form({ pending: { email: 'member@example.test' } });
+  assert.equal(h.field('Recovery code').autoComplete, 'email-otp');
+  h.enter('Recovery code', '123-45');
+  h.field('Save new password').onPress();
+  h.render();
+  assert.match(h.text(), /six-digit code/);
+  assert.deepEqual(h.requests, []);
+  h.enter('Recovery code', ' ۰۱۲ ٣٤٥ ');
+  assert.equal(h.field('Recovery code').value, '012345');
+  h.field('Show password').onPress();
+  h.render();
+  for (const key of ['New password', 'Confirm new password']) assert.equal(h.field(key).secureTextEntry, false);
+  h.field('Hide password').onPress();
+  h.render();
+  for (const key of ['New password', 'Confirm new password']) assert.equal(h.field(key).secureTextEntry, true);
+  await h.save();
+  assert.deepEqual(h.requests, [['012345', 'example-password', 'member@example.test']]);
+  assert.equal(h.back(), true);
+  assert.deepEqual(h.routes, ['/auth']);
+});
+
+test('changing the recovery email invalidates an old code and duplicate taps issue one request', async () => {
+  const h = form({ pending: { email: 'old@example.test' } });
+  h.enter('Recovery code', '654321');
+  h.enter('Account email', 'new@example.test');
+  assert.equal(h.field('Recovery code').value, '');
+  h.enter('Recovery code', '123456');
+  h.enter('New password', 'new-password');
+  h.enter('Confirm new password', 'new-password');
+  const save = h.field('Save new password').onPress;
+  save();
+  save();
+  assert.equal(h.back(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.routes, []);
+  assert.deepEqual(h.requests, [['123456', 'new-password', 'new@example.test']]);
 });

@@ -42,11 +42,13 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   let index = 0;
   let tree;
   let verified = false;
+  let back, cleanup;
   const calls = [];
   const recovery = [];
   const detailWrites = [];
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useCallback: action => action,
     useState(initial) {
       const position = index++;
       if (!(position in slots)) slots[position] = typeof initial === 'function' ? initial() : initial;
@@ -60,8 +62,14 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   react.default = react;
   const { default: Auth } = load('src/app/auth.tsx', {
     react,
-    'react-native': { ...native, Platform: { OS: platform } },
-    'expo-router': { router: { push: pathname => calls.push({ action: 'navigate', pathname }) } },
+    'react-native': { ...native, Platform: { OS: platform },
+      BackHandler: { addEventListener(event, fn) {
+        assert.equal(event, 'hardwareBackPress');
+        back = fn;
+        return { remove: () => { back = undefined; } };
+      } },
+    },
+    'expo-router': { useFocusEffect(fn) { cleanup?.(); cleanup = fn(); }, router: { push: pathname => calls.push({ action: 'navigate', pathname }) } },
     '../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '../components/AppLogo': { AppLogo: 'AppLogo' },
@@ -78,6 +86,7 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
     '../lib/authLinks': { authRedirectUri: () => 'pipwise://auth-callback' },
     '../lib/startupTasks': { withStartupTimeout: async task => task },
     '../lib/accountProfile': profile,
+    '../lib/accountAccess': load('src/lib/accountAccess.ts', {}),
     '../lib/registrationDetails': registration,
     '../lib/accountDetails': { stageRegistrationDetails: async (email, details) => detailWrites.push({ email, details }), syncPendingRegistrationDetails: async () => {} },
     '../lib/neonAuth': {
@@ -115,6 +124,8 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   render();
   return {
     calls, detailWrites, recovery, find,
+    back() { const handled = back?.(); render(); return handled; },
+    blur() { cleanup?.(); },
     details(countryCode, phoneNumber = '') { const field = allNodes().find(node => node.type === 'RegistrationFields'); assert.ok(field); field.props.onCountryChange(countryCode); field.props.onPhoneChange(phoneNumber); render(); },
     enter(label, value) { required(label).props.onChangeText(value); render(); },
     async press(label) { await required(label, 'button').props.onPress(); render(); },
@@ -369,4 +380,75 @@ test('demo entry above the sign-in form shows actual funds and never exposes an 
   assert.match(returning.text(), /\$3,899\.78/);
   assert.match(returning.text(), /No withdrawals/);
   assert.doesNotMatch(screen({ wallet, storageScope: 'user-a' }).text(), /Resume practice|4,999\.78/);
+});
+
+test('Android back collapses optional providers before leaving a form, and clears private entries', async () => {
+  const fixture = screen({ socialEnabled: true });
+  assert.equal(fixture.back(), false);
+  fixture.tab('Create account');
+  fixture.enter('Password', 'unsaved-password');
+  await fixture.press('Other sign-in options');
+  assert.equal(fixture.back(), true);
+  assert.equal(fixture.find('Continue with Google'), undefined);
+  assert.equal(fixture.find('Password').props.value, 'unsaved-password');
+  assert.equal(fixture.back(), true);
+  assert.equal(fixture.find('Password').props.value, '');
+  assert.equal(fixture.back(), false);
+  await fixture.press('Forgot password?');
+  assert.equal(fixture.back(), true);
+  assert.ok(fixture.find('Sign in', 'button'));
+  assert.deepEqual(fixture.calls, []);
+  fixture.blur();
+  assert.equal(fixture.back(), undefined);
+  assert.equal(screen({ platform: 'ios' }).back(), undefined);
+});
+
+test('a pasted, grouped email code retains a leading zero, rejects extra digits and submits only once', async () => {
+  for (const platform of ['android', 'ios']) {
+    const fixture = screen({ platform });
+    fixture.enter('Email address', 'a@example.test');
+    fixture.enter('Password', 'sample-password');
+    await fixture.press('Sign in');
+    const code = 'Email confirmation code';
+    assert.equal(fixture.find(code).props.autoComplete, platform === 'android' ? 'email-otp' : 'one-time-code');
+    for (const invalid of ['0123456', '01234', '012z345']) {
+      fixture.enter(code, invalid);
+      await fixture.press('Verify email');
+      assert.match(fixture.text(), /six-digit code/);
+      assert.equal(fixture.calls.length, 1);
+    }
+    fixture.enter(code, ' ٠۱۲-\u200b٣٤٥ ');
+    assert.equal(fixture.find(code).props.value, '012345');
+    const verify = fixture.find('Verify email', 'button').props.onPress;
+    await Promise.all([verify(), verify()]);
+    assert.deepEqual(fixture.calls.map(call => call.action), ['signIn', 'verifyEmail', 'signIn']);
+    assert.equal(fixture.calls[1].otp, '012345');
+  }
+});
+
+test('invalid email domains stay on device and provider failures retain actionable messages', async () => {
+  const fixture = screen();
+  fixture.enter('Password', 'sample-password');
+  for (const email of ['a@b..test', 'a@.example.test', 'a@domain.', 'a'.repeat(250) + '@a.test']) {
+    fixture.enter('Email address', email);
+    await fixture.press('Sign in');
+    assert.match(fixture.text(), /Enter a valid email/);
+  }
+  assert.deepEqual(fixture.calls, []);
+  const { accountErrorMessage } = load('src/lib/accountAccess.ts', {});
+  assert.match(accountErrorMessage({ error: { code: 'OTP_EXPIRED' } }, 'fallback'), /latest code/);
+  assert.match(accountErrorMessage(new Error('Network request failed'), 'fallback'), /Check your connection/);
+});
+
+test('leaving sign-up clears private details while preserving the email for sign-in', async () => {
+  const fixture = screen();
+  fixture.tab('Create account');
+  fixture.enter('Full name', 'Example Person');
+  fixture.enter('Email address', 'example@example.test');
+  fixture.details('ET', '+251 912 345 678');
+  fixture.back();
+  fixture.tab('Create account');
+  assert.equal(fixture.find('Full name').props.value, '');
+  assert.equal(fixture.find('Email address').props.value, 'example@example.test');
+  assert.doesNotMatch(fixture.text(), /912 345 678/);
 });

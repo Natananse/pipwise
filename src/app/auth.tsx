@@ -1,6 +1,6 @@
-import { router } from "expo-router";
-import React, { useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppLogo } from "../components/AppLogo";
 import { RegistrationFields } from "../components/RegistrationFields";
@@ -20,6 +20,7 @@ import { withStartupTimeout } from "../lib/startupTasks";
 import { normalizeProfileName, profileNameMaxLength } from "../lib/accountProfile";
 import { normalizeRegistrationDetails } from "../lib/registrationDetails";
 import { stageRegistrationDetails, syncPendingRegistrationDetails } from "../lib/accountDetails";
+import { accountErrorMessage, normalizeEmailCode, validAccountEmail, validEmailCode } from "../lib/accountAccess";
 import { responsiveLayout } from "../lib/responsiveLayout";
 
 export default function Auth() {
@@ -27,7 +28,7 @@ export default function Auth() {
   const { t, language, wallet, loaded, storageScope } = useWorkspace();
   const demo = loaded && storageScope === 'demo' ? summary(wallet) : null;
   const newWallet = demo && wallet.cash === initialWallet.cash && !wallet.positions.length && !wallet.history.length;
-  const demoTitle = newWallet ? t('Practice with $10,000 virtual funds') : 'Resume practice · ' + money(demo?.balance ?? null) + ' virtual balance';
+  const demoTitle = newWallet ? t('Practice with $10,000 virtual funds') : t('Resume practice · {amount} virtual balance').replace('{amount}', money(demo?.balance ?? null));
   const { width, height } = useWindowDimensions();
   const compact = responsiveLayout({ width, height }).compactHeight;
   const rtl = languages.find(item => item.code === language)?.rtl ?? false;
@@ -71,7 +72,7 @@ export default function Auth() {
         setMessage(t('Confirm your email to finish signing in. Check your inbox or spam folder for the latest code.'));
       } else {
         setMessageTone("error");
-        setMessage(e instanceof Error ? e.message : "Check your connection and try again.");
+        setMessage(t(accountErrorMessage(e, "Check your connection and try again.")));
       }
     } finally {
       submitting.current = false;
@@ -92,7 +93,7 @@ export default function Auth() {
   const submit = () =>
     run(async () => {
       if (confirmationPending) return;
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) throw new Error("Enter a valid email address.");
+      if (!validAccountEmail(email)) throw new Error("Enter a valid email address.");
       if (!reset && password.length < 8) throw new Error("Use a password of at least 8 characters.");
       if (reset) {
         await withStartupTimeout(requestPasswordReset(email.trim(), { reusePendingCode: true }), "The request took too long. Check your connection and try again.");
@@ -105,8 +106,8 @@ export default function Auth() {
         setProvidersOpen(false);
         setConfirmationPending(!session);
         try {
-          await stageRegistrationDetails(email, details);
-          if (session) await syncPendingRegistrationDetails(session);
+          await withStartupTimeout(stageRegistrationDetails(email, details), "Saving your profile took too long.");
+          if (session) await withStartupTimeout(syncPendingRegistrationDetails(session), "Saving your profile took too long.");
         } catch {
           throw new Error('Your account was created, but your country and phone details could not be saved yet. Confirm your email, then add them from your profile.');
         }
@@ -127,7 +128,12 @@ export default function Auth() {
     await signInWithApple(authRedirectUri());
   });
 
-  const switchMode = (nextSignUp: boolean) => {
+  const switchMode = useCallback((nextSignUp: boolean) => {
+    if (!nextSignUp) {
+      setName('');
+      setCountryCode('');
+      setPhoneNumber('');
+    }
     setSignUp(nextSignUp);
     setProvidersOpen(false);
     setShow(false);
@@ -137,9 +143,20 @@ export default function Auth() {
     setMessage("");
     setConfirmationPending(false);
     setConfirmationCode('');
-  };
+  }, []);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== 'android') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (submitting.current) return true;
+      if (providersOpen) setProvidersOpen(false);
+      else if (confirmationPending || signUp || reset) switchMode(false);
+      else return false;
+      return true;
+    });
+    return () => back.remove();
+  }, [confirmationPending, providersOpen, reset, signUp, switchMode]));
   const verifyConfirmation = () => run(async () => {
-    if (!confirmationCode.trim()) throw new Error('Enter the confirmation code from your email.');
+    if (!validEmailCode(confirmationCode)) throw new Error('Enter the six-digit code from your email.');
     await withStartupTimeout(verifyEmail(email.trim(), confirmationCode.trim()), 'Confirmation took too long. Check your connection and try again.');
     // Verification already consumed the code. A connection failure during
     // sign-in should leave an editable login form, never a second OTP prompt.
@@ -185,7 +202,7 @@ export default function Auth() {
         <View style={{ gap: 6 }}>
           <View accessibilityRole="header">
             <Label size={compact ? 26 : width < 360 ? 29 : 32} bold color={ink}
-              style={{ ...textDirection, fontFamily: fonts.extraBold, letterSpacing: rtl ? 0 : -1 }}>{title}</Label>
+              style={{ ...textDirection, fontFamily: fonts.extraBold, letterSpacing: rtl || language === 'am' ? 0 : -1 }}>{title}</Label>
           </View>
           {confirmationPending && <Label size={14} bold color={ink} style={{ writingDirection: "ltr" }}>{email.trim()}</Label>}
           {!confirmationPending && !reset && !signUp && demo &&
@@ -198,7 +215,7 @@ export default function Auth() {
           <Icon name="wallet-outline" size={21} color={lime} />
           <View style={{ flex: 1, gap: 5 }}>
             <Label bold size={14} color={lime} style={textDirection}>{demoTitle}</Label>
-            {!newWallet && <Label size={12} color="#FFFFFF" style={textDirection}>Available cash {money(demo.available)} · Reserved {money(demo.reserved)}</Label>}
+            {!newWallet && <Label size={12} color="#FFFFFF" style={textDirection}>{t('Available cash')} {money(demo.available)} · {t('Reserved')} {money(demo.reserved)}</Label>}
             <Label size={12} color="#F4F3EF" style={textDirection}>{t("No account needed · No withdrawals")}</Label>
           </View>
           <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />
@@ -209,8 +226,8 @@ export default function Auth() {
           <View style={styles.field}>
             <Label bold size={13} color={ink} style={textDirection}>{t("Email confirmation code")}</Label>
             <TextInput accessibilityLabel={t("Email confirmation code")} value={confirmationCode}
-              onChangeText={setConfirmationCode} autoCapitalize="none" autoCorrect={false}
-              autoComplete="one-time-code" keyboardType="number-pad" editable={!busy}
+              onChangeText={value => setConfirmationCode(normalizeEmailCode(value))} autoCapitalize="none" autoCorrect={false}
+              autoComplete={Platform.OS === 'android' ? 'email-otp' : 'one-time-code'} keyboardType="number-pad" editable={!busy}
               onSubmitEditing={verifyConfirmation} style={[styles.input, styles.code]} />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Verify email")}
@@ -233,7 +250,7 @@ export default function Auth() {
             {[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="tab" accessibilityLabel={t(mode ? "Create account" : "Sign in")} accessibilityState={{ selected: signUp === mode, disabled: busy }} disabled={busy} onPress={() => { if (signUp !== mode) switchMode(mode); }} style={({ pressed }) => [styles.tab, signUp === mode && styles.tabSelected, { opacity: pressed ? 0.7 : 1 }]}><Label bold size={12} color={signUp === mode ? "#F4F3EF" : muted} style={{ textAlign: "center" }}>{t(mode ? "Create account" : "Sign in")}</Label></Pressable>)}
           </View>}
 
-          {signUp && !reset && <Label size={13} color={ink} style={textDirection}>We use your name and email for account access. Your country and optional phone number are saved privately in your profile.</Label>}
+          {signUp && !reset && <Label size={13} color={ink} style={textDirection}>{t("We use your name and email for account access. Your country and optional phone number are saved privately in your profile.")}</Label>}
 
           {signUp && !reset && <View style={styles.field}>
             <Label size={13} bold color={ink} style={textDirection}>{t("Full name")}</Label>
@@ -243,7 +260,7 @@ export default function Auth() {
                 style={[styles.input, textDirection]}
                 accessibilityLabel={t("Full name")}
                 placeholder={t("Your name")}
-                placeholderTextColor="#979C91"
+                placeholderTextColor="#70776D"
                 autoCapitalize="words"
                 autoCorrect={false}
                 autoComplete="name"
@@ -268,7 +285,7 @@ export default function Auth() {
                 style={styles.input}
                 accessibilityLabel={t("Email address")}
                 placeholder="you@example.com"
-                placeholderTextColor="#979C91"
+                placeholderTextColor="#70776D"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
@@ -295,7 +312,7 @@ export default function Auth() {
                 accessibilityLabel={t("Password")}
                 style={styles.input}
                 placeholder={t("Password")}
-                placeholderTextColor="#979C91"
+                placeholderTextColor="#70776D"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete={signUp ? "new-password" : "current-password"}
@@ -308,7 +325,7 @@ export default function Auth() {
                 onBlur={() => setFocused(null)}
                 onSubmitEditing={submit}
               />
-              <Pressable accessibilityRole="button" accessibilityLabel={t(show ? "Hide password" : "Show password")} onPress={() => setShow(!show)} style={({ pressed }) => [styles.visibility, { opacity: pressed ? 0.6 : 1 }]}><Icon name={show ? "eye-off-outline" : "eye-outline"} size={19} color={muted} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={t(show ? "Hide password" : "Show password")} disabled={busy} onPress={() => setShow(!show)} style={({ pressed }) => [styles.visibility, { opacity: pressed ? 0.6 : 1 }]}><Icon name={show ? "eye-off-outline" : "eye-outline"} size={19} color={muted} /></Pressable>
             </View>
           </View>}
 
@@ -318,7 +335,7 @@ export default function Auth() {
             <Label bold size={15} color={ink} style={{ flexShrink: 1 }}>{actionLabel}</Label>
             {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={ink} />}
           </Pressable>
-          {reset && <Pressable accessibilityRole="button" accessibilityLabel="I have a recovery code" disabled={busy} onPress={enterRecoveryCode} style={styles.secondary}><Label bold size={13} color={ink}>I have a recovery code</Label></Pressable>}
+          {reset && <Pressable accessibilityRole="button" accessibilityLabel={t("I have a recovery code")} disabled={busy} onPress={() => run(async () => enterRecoveryCode())} style={styles.secondary}><Label bold size={13} color={ink}>{t("I have a recovery code")}</Label></Pressable>}
           {!reset && nativeProviders && (
             <Pressable accessibilityRole="button" accessibilityLabel={t("Other sign-in options")}
               accessibilityState={{ disabled: busy, expanded: providersOpen }} disabled={busy}
@@ -348,7 +365,7 @@ export default function Auth() {
       </ScrollView>
       </KeyboardAvoidingView>
       {privacyOpen && <Sheet visible title={t("Privacy policy")} onClose={() => setPrivacyOpen(false)}>
-        <Label muted>Effective {legalDetails.effectiveDate}</Label>
+        <Label muted>{t("Effective")} {legalDetails.effectiveDate}</Label>
         <PrivacySections />
       </Sheet>}
     </SafeAreaView>
@@ -366,15 +383,15 @@ const styles = StyleSheet.create({
   content: { width: "100%", maxWidth: 480, alignSelf: "center", paddingTop: 19, paddingBottom: 28, gap: 23 },
   brandRow: { alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: 12 },
   brand: { alignItems: "center", gap: 9 },
-  formCard: { backgroundColor: "#FFFFFF", borderRadius: 26, borderWidth: 1, borderColor: "#E7E7E0", padding: 18, gap: 17 },
+  formCard: { backgroundColor: "#FFFFFF", borderRadius: 24, borderWidth: 1, borderColor: "#E7E7E0", padding: 18, gap: 17 },
   tabs: { borderRadius: 15, padding: 4, backgroundColor: ivory, alignItems: "center", marginBottom: 1 },
   tab: { flex: 1, minHeight: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 7, paddingVertical: 8 },
   tabSelected: { backgroundColor: ink },
-  back: { alignItems: "center", alignSelf: "flex-start", minHeight: 44, gap: 8, marginTop: -8, marginBottom: -8 },
+  back: { alignItems: "center", alignSelf: "flex-start", minHeight: 48, gap: 8, marginTop: -8, marginBottom: -8 },
   field: { gap: 8 },
   privacy: { minHeight: 48, justifyContent: "center", flexShrink: 1 },
-  fieldHeading: { minHeight: 25, alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: -10 },
-  forgot: { minHeight: 44, justifyContent: "center", marginVertical: -8 },
+  fieldHeading: { flexWrap: "wrap", minHeight: 25, alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: -10 },
+  forgot: { flexShrink: 1, minHeight: 48, justifyContent: "center", marginVertical: -8 },
   inputShell: { minHeight: 54, borderWidth: 1, borderRadius: 14, backgroundColor: "#FBFBF8", alignItems: "center", paddingLeft: 13, paddingRight: 9, gap: 10 },
   input: { flex: 1, minWidth: 0, minHeight: 52, paddingVertical: 12, color: ink, fontFamily: fonts.medium, fontSize: 14, writingDirection: "ltr", textAlign: "left" },
   visibility: { minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center", marginRight: -6 },
