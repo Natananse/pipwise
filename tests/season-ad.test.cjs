@@ -135,6 +135,90 @@ test('failed consent refresh without a valid prior decision can be retried safel
   assert.deepEqual(events, ['update', 'consent']);
 });
 
+test('a stalled SDK initialization can be retried without reviving the old ad request', async () => {
+  const { sdk, show, events, timers, listeners } = setup();
+  const first = Promise.withResolvers();
+  let attempts = 0;
+  sdk.MobileAds = () => ({ initialize: () => ++attempts === 1 ? first.promise : Promise.resolve() });
+  const stalled = show();
+  await tick();
+  timers.get(30000)();
+  assert.equal(await stalled, 'unavailable');
+  assert.equal(timers.size, 0);
+  const retry = show();
+  await tick();
+  assert.equal(attempts, 2);
+  first.resolve();
+  await tick();
+  assert.equal(events.filter(x => x === 'load').length, 1);
+  listeners.loaded();
+  listeners.earned();
+  listeners.closed();
+  assert.equal(await retry, 'earned');
+  assert.equal(events.filter(x => x === 'credit').length, 1);
+  assert.equal(timers.size, 0);
+});
+
+test('closing an offer during consent refresh or initialization frees the UI without showing an ad later', async () => {
+  for (const stage of ['refresh', 'initialize']) {
+    const { api, sdk, info, show, events, timers } = setup();
+    const pending = Promise.withResolvers();
+    if (stage === 'refresh') sdk.AdsConsent.requestInfoUpdate = () => pending.promise;
+    else sdk.MobileAds = () => ({ initialize: () => pending.promise });
+    const owner = new AbortController();
+    const attempt = show(owner.signal);
+    await tick();
+    owner.abort();
+    assert.equal(await attempt, 'closed');
+    const privacy = api.showAdPrivacyOptions();
+    pending.resolve(info);
+    assert.equal(await privacy, 'shown');
+    assert.equal(events.includes('load'), false);
+    assert.equal(timers.size, 0);
+  }
+});
+
+test('stalled reads of stored consent fail closed and do not block later privacy choices', async () => {
+  for (const action of ['ad', 'privacy']) {
+    const { api, sdk, show, events, timers } = setup();
+    const read = sdk.AdsConsent.getConsentInfo;
+    sdk.AdsConsent.getConsentInfo = () => new Promise(() => {});
+    sdk.AdsConsent.requestInfoUpdate = async () => { throw new Error('offline'); };
+    const stalled = action === 'ad' ? show() : api.showAdPrivacyOptions();
+    await tick();
+    timers.get(15000)();
+    assert.equal(await stalled, 'unavailable');
+    assert.equal(timers.size, 0);
+    assert.deepEqual(events, []);
+    sdk.AdsConsent.getConsentInfo = read;
+    assert.equal(await api.showAdPrivacyOptions(), 'shown');
+  }
+});
+
+test('timing out or cancelling a UMP form never stacks forms or starts an ad after dismissal', async () => {
+  for (const action of ['ad', 'privacy', 'cancel']) {
+    const { api, sdk, show, events, info, timers } = setup();
+    const form = Promise.withResolvers();
+    const owner = new AbortController();
+    const privacy = sdk.AdsConsent.showPrivacyOptionsForm;
+    sdk.AdsConsent.loadAndShowConsentFormIfRequired = () => form.promise;
+    sdk.AdsConsent.showPrivacyOptionsForm = () => form.promise;
+    const stalled = action === 'privacy' ? api.showAdPrivacyOptions() : show(owner.signal);
+    await tick();
+    if (action === 'cancel') owner.abort();
+    else timers.get(300000)();
+    assert.equal(await stalled, action === 'cancel' ? 'closed' : 'unavailable');
+    assert.equal(timers.size, 0);
+    assert.equal(await show(), 'busy');
+    assert.equal(await api.showAdPrivacyOptions(), 'busy');
+    form.resolve(info);
+    await tick();
+    sdk.AdsConsent.showPrivacyOptionsForm = privacy;
+    assert.equal(await api.showAdPrivacyOptions(), 'shown');
+    assert.deepEqual(events, ['update', 'privacy']);
+  }
+});
+
 test('missing native SDK keeps the Android gate enabled, Expo Go skips it', async () => {
   for (const expoGo of [true, false]) {
     const { api, show, events } = setup({ expoGo, missingSdk: true });

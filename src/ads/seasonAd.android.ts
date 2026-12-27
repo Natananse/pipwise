@@ -10,18 +10,35 @@ const useLiveAds = !__DEV__ && process.env.EXPO_PUBLIC_ADMOB_LIVE === '1';
 let consentUpdate: Promise<boolean> | undefined;
 let initialization: Promise<unknown> | undefined;
 let busy = false;
+let formPending = false;
 
-function withTimeout<T>(task: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('Ad service timed out')), ms);
-    task.then(resolve, reject).finally(() => clearTimeout(timer));
+function waitFor<T>(task: Promise<T>, ms?: number, signal?: AbortSignal): Promise<T> {
+  if (!ms && !signal) return task;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancel: () => void;
+  return new Promise<T>((resolve, reject) => {
+    cancel = () => reject(new Error('Ad request cancelled'));
+    if (ms) timer = setTimeout(() => reject(new Error('Ad service timed out')), ms);
+    if (signal?.aborted) cancel();
+    else signal?.addEventListener('abort', cancel);
+    task.then(resolve, reject);
+  }).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   });
+}
+
+// UMP cannot dismiss an open form programmatically. Stop waiting in the UI,
+// but never start another presentation until the native callback arrives.
+function waitForForm<T>(form: Promise<T>, signal?: AbortSignal) {
+  formPending = true;
+  return waitFor(form.finally(() => { formPending = false; }), 300000, signal);
 }
 
 // Refresh UMP once per launch. Defer any form, ad initialization and loading
 // until the person actively chooses to watch. A failed refresh can be retried.
 function updateConsent(sdk: AdsSdk) {
-  consentUpdate ??= withTimeout(sdk.AdsConsent.requestInfoUpdate(), 15000)
+  consentUpdate ??= waitFor(sdk.AdsConsent.requestInfoUpdate(), 15000)
     .then(() => true)
     .catch(() => {
       consentUpdate = undefined;
@@ -41,17 +58,17 @@ export async function refreshAdConsent(): Promise<void> {
 
 export async function showAdPrivacyOptions(): Promise<AdPrivacyResult> {
   if (!supportsSeasonAds) return 'not-required';
-  if (busy) return 'busy';
+  if (busy || formPending) return 'busy';
   busy = true;
   try {
     const sdk = await import('react-native-google-mobile-ads');
     await updateConsent(sdk);
-    const info = await sdk.AdsConsent.getConsentInfo();
+    const info = await waitFor(sdk.AdsConsent.getConsentInfo(), 15000);
     if (info.privacyOptionsRequirementStatus === 'NOT_REQUIRED') return 'not-required';
     if (info.privacyOptionsRequirementStatus !== 'REQUIRED' || AppState.currentState !== 'active') {
       return 'unavailable';
     }
-    await sdk.AdsConsent.showPrivacyOptionsForm();
+    await waitForForm(sdk.AdsConsent.showPrivacyOptionsForm());
     return 'shown';
   } catch {
     return 'unavailable';
@@ -62,27 +79,28 @@ export async function showAdPrivacyOptions(): Promise<AdPrivacyResult> {
 
 export async function showSeasonAd(onEarned: () => void, signal?: AbortSignal): Promise<SeasonAdResult> {
   if (!supportsSeasonAds) return 'unavailable';
-  if (busy) return 'busy';
+  if (signal?.aborted) return 'closed';
+  if (busy || formPending) return 'busy';
   busy = true;
   try {
     const sdk = await import('react-native-google-mobile-ads');
-    const refreshed = await updateConsent(sdk);
+    const refreshed = await waitFor(updateConsent(sdk), undefined, signal);
     if (signal?.aborted || AppState.currentState !== 'active') return 'closed';
     // On network failure UMP may still have a valid decision from a prior session.
     const info = refreshed
-      ? await sdk.AdsConsent.loadAndShowConsentFormIfRequired()
-      : await sdk.AdsConsent.getConsentInfo();
+      ? await waitForForm(sdk.AdsConsent.loadAndShowConsentFormIfRequired(), signal)
+      : await waitFor(sdk.AdsConsent.getConsentInfo(), 15000, signal);
     if (!info.canRequestAds) return 'unavailable';
     if (signal?.aborted || AppState.currentState !== 'active') return 'closed';
-    initialization ??= sdk.MobileAds().initialize().catch(error => {
+    initialization ??= waitFor(sdk.MobileAds().initialize(), 30000).catch(error => {
       initialization = undefined;
       throw error;
     });
-    await withTimeout(initialization, 30000);
+    await waitFor(initialization, undefined, signal);
     if (signal?.aborted || AppState.currentState !== 'active') return 'closed';
     return await presentAd(sdk, onEarned, signal);
   } catch {
-    return 'unavailable';
+    return signal?.aborted ? 'closed' : 'unavailable';
   } finally {
     busy = false;
   }

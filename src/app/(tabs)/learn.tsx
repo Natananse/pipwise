@@ -74,6 +74,8 @@ export default function Learn() {
     setLesson(item);
   };
   const openPractice = (item: Lesson) => {
+    // The previous version may already have granted access to this season.
+    if (!ready) return;
     setLibraryVisible(false);
     const gate = gateFor(item);
     if (gate?.eligible) { setOffer({ ...gate, practice: numberOf(item) }); return; }
@@ -147,7 +149,7 @@ export default function Learn() {
       {starting && <Label size={13} color="#E4F0E4">{am ? 'ለክፍያ የሚያስፈልገውን ምንዛሬ በመለየት ይጀምሩ።' : 'Start by matching each person’s payment to the currency they need.'}</Label>}
     </View>
     <LessonStatus language={lang} store={store} />
-    {review && <Pressable accessibilityRole="link" onPress={() => openPractice(review)} style={{ padding: 16, borderRadius: 18, backgroundColor: '#E4F3E7', gap: 6 }}>
+    {ready && review && <Pressable accessibilityRole="link" onPress={() => openPractice(review)} style={{ padding: 16, borderRadius: 18, backgroundColor: '#E4F3E7', gap: 6 }}>
       <Label bold color="#175337">{(am ? 'አጭር ክለሳ · ' : 'Quick review · ') + title(review)}</Label>
       <Label color={c.ink}>{am ? 'በመጀመሪያ ሙከራ ያመለጠዎትን እንደገና ይለማመዱ። ውጤትዎ አይቀየርም።' : 'This took more than one try. Practice it again without changing your score.'}</Label>
     </Pressable>}
@@ -224,7 +226,7 @@ export default function Learn() {
         <Pressable disabled={!ready || !unlocked(item.id)} accessibilityRole="button" accessibilityState={{ disabled: !ready || !unlocked(item.id) }} onPress={() => openLesson(item)} style={{ minHeight: 52, gap: 4 }}>
           <Label bold>{numberOf(item) + '. ' + title(item)}</Label><Label size={13} color="#515D53">{status(item)}</Label>
         </Pressable>
-        <Pressable accessibilityRole="link" accessibilityLabel={(am ? 'ያለ ውጤት ይለማመዱ · ' : 'Practice without credit · ') + title(item)} onPress={() => openPractice(item)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Pressable accessibilityRole="link" disabled={!ready} accessibilityState={{ disabled: !ready }} accessibilityLabel={(am ? 'ያለ ውጤት ይለማመዱ · ' : 'Practice without credit · ') + title(item)} onPress={() => openPractice(item)} style={{ minHeight: 44, justifyContent: 'center', opacity: ready ? 1 : 0.5 }}>
           <Label bold color="#24563B">{am ? 'ያለ ውጤት ይለማመዱ' : 'Practice without credit'}</Label>
         </Pressable>
       </View>)}

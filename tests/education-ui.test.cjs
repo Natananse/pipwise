@@ -369,3 +369,22 @@ test('unlocking from the library keeps the selected non-credit practice target',
   assert.equal(routes[0].params.number, '15');
   assert.equal(Object.keys(store.value.course).length, 0);
 });
+
+test('library waits for saved season access before offering practice or ads', () => {
+  const ads = { supportsSeasonAds: true, showSeasonAd: () => assert.fail('already unlocked') };
+  const { render, store, routes } = renderScreen('learn', { completed: bank.lessons.slice(0, 10).map(l => l.id) }, {}, ads);
+  store.ready = false;
+  render().find(n => n.accessibilityRole === 'button' && n.children.some(child => child?.children?.includes('Lesson library'))).onPress();
+  const practice = () => render().find(n => n.accessibilityLabel === 'Practice without credit · ' + bank.lessons[14].title);
+  assert.equal(practice().disabled, true);
+  assert.equal(practice().accessibilityState.disabled, true);
+  practice().onPress(); // A tap queued during restoration must also be harmless.
+  assert.equal(routes.length, 0);
+  store.value = attempts.openAttempt(store.value, 'course', bank.lessons[10].id, () => 0);
+  store.ready = true;
+  assert.ok(!render().some(n => n.label === 'Watch ad 1 of 2'));
+  assert.equal(practice().disabled, false);
+  practice().onPress();
+  assert.equal(routes[0].pathname, '/mini-lesson');
+  assert.equal(routes[0].params.number, '15');
+});
