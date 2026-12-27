@@ -1,4 +1,6 @@
-# PipWise release status
+# PipWise release archive
+
+For 1.1.0 use the [new release report](PIPWISE_1_1_RELEASE.md). The following status was recorded before publication of build 14. Do not submit the archived builds.
 
 ## Free Android candidate, 13 December 2026
 

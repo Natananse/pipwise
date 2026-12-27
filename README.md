@@ -2,7 +2,7 @@
 
 Educational markets app with provider charts and a separate virtual trading simulator. No brokerage execution.
 
-For the free Android release, see [build 14 and remaining checks](docs/FINAL_RELEASE_STATUS.md) and [Play Console content](docs/GOOGLE_PLAY_RELEASE_CONTENT.md).
+For the 1.1.0 Android candidate, see the [release report and Play checklist](docs/PIPWISE_1_1_RELEASE.md), [bug register](docs/PIPWISE_1_1_AUDIT.md) and [emulator screenshots](docs/evidence/1.1/README.md). [Build 14](docs/FINAL_RELEASE_STATUS.md) is the previous release.
 
 ## Try the fee challenge
 
@@ -46,7 +46,7 @@ If an installed Android app reports `Cannot find native module 'ExpoSecureStore'
 
 The launch animation reveals the logo with lime orbits and market artwork, then opens language selection directly. It respects the device's reduced-motion setting. New users can choose English, Spanish, French, Portuguese, Arabic, Hindi, Chinese, Indonesian, Swahili, or Amharic, then answer three questions about experience, markets, and goals. Onboarding and core navigation are translated. Course content is available in English with draft Amharic activities. Arabic onboarding uses right-to-left text and controls without changing the app's global layout.
 
-Language and progress are saved in AsyncStorage whenever users continue or go back. Interrupted onboarding resumes at the saved step. Failed saves keep the current screen available for retry; final completion is marked only after the complete preferences have been saved. In release builds, returning users skip setup only when the completion flag, all three valid answers, and the current onboarding version are saved. Older installs run the updated language-and-question flow once, preserving their wallet and learning progress. New users review the virtual-funds disclaimer and choose **I understand · Continue** after saving their setup. They can then sign in, create an account or choose the free demo. The app remembers the acknowledgement. On later release launches, signed-in and demo users go to Trade, signed-out users go to authentication, and valid deep links are retained. Profile → **Settings** → **Onboarding questions** opens Question 1 directly; the prominent **Replay onboarding** button starts with language selection. Settings also offers all ten languages directly.
+During initial setup, each selection is queued for local saving. Moving forward or back also saves the step. In a Settings review, edits take effect on Save. Interrupted onboarding resumes at the saved step. Failed saves keep the current screen available for retry; final completion is marked only after the complete preferences have been saved. In release builds, returning users skip setup only when the completion flag, all three valid answers, and the current onboarding version are saved. Older installs run the updated language-and-question flow once, preserving their wallet and learning progress. New users review the virtual-funds disclaimer and choose **I understand · Continue** after saving their setup. They can then sign in, create an account or choose the free demo. The app remembers the acknowledgement. On later release launches, signed-in and demo users go to Trade, signed-out users go to authentication, and valid deep links are retained. Profile → **Settings** → **Onboarding questions** opens Question 1 directly; the prominent **Replay onboarding** button starts with language selection. Settings also offers all ten languages directly.
 
 The native icon yields to the in-app splash as soon as the root view is laid out. Fonts and animation callbacks have bounded fallbacks, and stalled storage/session reads show a retry screen after 10 seconds rather than leaving an endless splash. No unread workspace is treated as an empty profile.
 
@@ -62,7 +62,7 @@ Run `pnpm test` for the offline regression suite. It covers persistence, startup
 
 ## Share a beta
 
-Portrait/landscape trading, full-screen chart and immersive navigation require a new native APK. Follow [TRADING_ROTATION.md](docs/TRADING_ROTATION.md), build with `pnpm beta:android`, and confirm **Trade UI: Rotate 1** plus the installed native version/build in Settings. Check the actual EAS `versionCode` before any Play upload. Welcome and onboarding remain portrait; Settings offers Auto / Portrait only.
+Portrait/landscape trading, full-screen chart and immersive navigation require a new native APK. Follow [TRADING_ROTATION.md](docs/TRADING_ROTATION.md), build with `pnpm beta:android`, and confirm **Trade UI: Rotate 1** plus the installed native version/build in Settings. Check the actual EAS `versionCode` before any Play upload. Welcome and onboarding request portrait. Large Android windows also support landscape setup. Settings offers Auto or Portrait only.
 
 Stage 1 Android system-bar, safe-area and keyboard changes need a rebuilt APK. Follow the [edge-to-edge phone checklist](docs/ANDROID_EDGE_TO_EDGE_STAGE_1.md), build with `pnpm beta:android`, and test the native splash handoff on your phone before starting Stage 2's visual redesign.
 
@@ -70,7 +70,7 @@ The chart gesture stage also requires a fresh APK. Follow the [chart gesture che
 
 The earlier bright Trade stage is documented in [BRIGHT_TRADE_STAGE_1.md](docs/BRIGHT_TRADE_STAGE_1.md). The current rotation stage supersedes its marker and system-bar behavior; use the rotation guide above for acceptance.
 
-Use the [free Android release checklist and store content](docs/GOOGLE_PLAY_RELEASE_CONTENT.md) for this version. The [earlier release audit](docs/GOOGLE_PLAY_RELEASE_AUDIT.md) records the November builds and signing details. Neon handles feedback retention. Check the [native trigger](docs/RETENTION_SCHEDULER_SETUP.md) before relying on scheduled cleanup.
+Use the [current Android checklist](docs/PIPWISE_1_1_RELEASE.md) with the [store content](docs/GOOGLE_PLAY_RELEASE_CONTENT.md). The [earlier release audit](docs/GOOGLE_PLAY_RELEASE_AUDIT.md) records the November builds and signing details. Neon handles feedback retention. Check the [native trigger](docs/RETENTION_SCHEDULER_SETUP.md) before relying on scheduled cleanup.
 
 All mobile build profiles now use the public-only EAS `production` environment; the hosted backend uses its separate `preview` environment. Keep server database/email secrets out of the mobile build environment. Every protected API call now includes a current session proof as well as its JWT. APK build 5 predates this change, so rebuild and reinstall after the manual database setup and matching backend deployment. This repository change does not update either deployment automatically.
 
