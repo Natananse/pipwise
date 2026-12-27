@@ -130,3 +130,13 @@ test('malformed stored or server details cannot become an account profile', asyn
   assert.equal(h.requests.length, before);
   assert.equal(h.storage.size, 0);
 });
+
+test('foreground sync with no registration draft never writes to the secure store', async () => {
+  const storage = new Map();
+  let deletes = 0;
+  storage.delete = () => { deletes++; };
+  const h = harness({ storage });
+  await h.api.syncPendingRegistrationDetails(member);
+  assert.equal(deletes, 0);
+  assert.equal(h.requests.length, 0);
+});

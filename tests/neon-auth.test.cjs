@@ -753,3 +753,41 @@ test('a login racing a passive restore keeps the newer account and secure cookie
     assert.throws(() => h.api.lockAuthForAccountDeletion(user.id), error => error.code === 'DELETED_ACCOUNT_CHANGED');
   }
 });
+
+test('cold native demo defers the SDK until sign-in and retries failed secure reads', async () => {
+  const h = harness({ platform: 'android', secureStorageAvailable: false });
+  await assert.rejects(h.api.getAuthSession({ restoring: true }), error => error.code === 'NATIVE_SECURE_STORAGE_UNAVAILABLE');
+  h.setSecureStorageAvailable(true);
+  assert.equal(await h.api.getAuthSession({ restoring: true }), null);
+  const deferred = ['@neon/auth', '@neon/auth/vanilla/adapters', 'expo-crypto', './nativeOAuth'];
+  assert.deepEqual(h.moduleLoads.filter(name => deferred.includes(name)), []);
+  assert.equal((await h.api.signIn(user.email, 'example-password')).user.id, user.id);
+  for (const name of deferred) assert.ok(h.moduleLoads.includes(name));
+});
+
+test('ordinary responses without session cookies perform no native writes or deletions', async () => {
+  const cookie = { name: '__Secure-neon-auth.session_token', value: 'signed-session', expiresAt: Date.now() + 60000 };
+  for (const savedCookie of [undefined, '{broken', JSON.stringify({ url: authUrl, cookie })]) {
+    const h = harness({ platform: 'android', savedCookie });
+    await h.api.getAuthSession();
+    let writes = 0;
+    h.storeBehavior.beforeWrite = h.storeBehavior.beforeDelete = () => { writes++; };
+    for (let i = 0; i < 10; i++) {
+      await h.hooks().onSuccess({ response: { headers: new Headers({ 'set-cookie': 'unrelated=value' }) } });
+    }
+    assert.equal(writes, 0);
+    assert.equal(h.storage.get(h.storageKey), savedCookie);
+  }
+});
+
+test('native provider initiation and verifier exchange both put deadlines on the SDK request', async () => {
+  const h = harness({ platform: 'android', socialEnabled: true });
+  const initiate = h.client.signIn.social;
+  h.client.signIn.social = (payload, options) => {
+    assert.equal(options.timeout, 10000);
+    return initiate(payload);
+  };
+  await h.api.signInWithGoogle('pipwise://auth-callback');
+  assert.equal(h.socialRequests.length, 1);
+  assert.equal(h.reads[0].fetchOptions.timeout, 10000);
+});

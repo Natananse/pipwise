@@ -88,7 +88,9 @@ export function createNativeOAuthController(authUrl: string) {
   const challengeHeader = () => valid(pending) ? neonChallengeCookieHeader(pending!.challenge, Date.now()) : '';
   async function captureCookies(headers: string[]) {
     if (!valid(pending)) return;
-    pending = { ...pending!, challenge: updateNeonChallengeCookie(pending!.challenge, headers, Date.now(), pending!.createdAt + lifetime) };
+    const challenge = updateNeonChallengeCookie(pending!.challenge, headers, Date.now(), pending!.createdAt + lifetime);
+    if (challenge === pending!.challenge) return;
+    pending = { ...pending!, challenge };
     await persist();
   }
 
