@@ -51,6 +51,9 @@ export function useChartGestures({ viewport, parentScroll, priceOffset, candles,
   const pinchPointers = useSharedValue(2);
   const pinchRatio = useSharedValue(0.5);
   const pinchScale = useSharedValue(1);
+  // Zero delegates to native scale. After an extra pointer, rebase on the
+  // first new pair without applying a jump between unrelated distances.
+  const touchSpan = useSharedValue<number | null>(0);
   const momentum = useSharedValue(false);
   const momentumEpoch = useSharedValue(0);
   const momentumStart = useSharedValue(0);
@@ -77,12 +80,13 @@ export function useChartGestures({ viewport, parentScroll, priceOffset, candles,
     stopMomentum();
     panning.set(false);
     pinching.set(false);
+    touchSpan.set(0);
     pageScrollEnabled?.set(true);
     inspecting.set(false);
     panNeedsRebase.set(true);
     if (!preserveInspection) crosshair.set({ ...crosshair.get(), active: false });
     interacting.set(preserveInspection && crosshair.get().active);
-  }, [crosshair, inspecting, interacting, pageScrollEnabled, panNeedsRebase, panning, pinching, stopMomentum]);
+  }, [crosshair, inspecting, interacting, pageScrollEnabled, panNeedsRebase, panning, pinching, stopMomentum, touchSpan]);
 
   const cancelInteractions = useCallback((preserveInspection = false) => {
     scheduleOnUI(cancelOnUI, preserveInspection);
@@ -250,6 +254,24 @@ export function useChartGestures({ viewport, parentScroll, priceOffset, candles,
     },
   });
 
+  const beginPinch = useCallback(() => {
+    'worklet';
+    stopMomentum();
+    pinching.set(true);
+    panNeedsRebase.set(true);
+    crosshair.set({ ...crosshair.get(), active: false });
+    syncInteracting();
+  }, [crosshair, panNeedsRebase, pinching, stopMomentum, syncInteracting]);
+
+  const endPinch = useCallback(() => {
+    'worklet';
+    touchSpan.set(0);
+    pageScrollEnabled?.set(true);
+    if (pinching.get()) panNeedsRebase.set(true);
+    pinching.set(false);
+    syncInteracting();
+  }, [pageScrollEnabled, panNeedsRebase, pinching, syncInteracting, touchSpan]);
+
   const pinch = usePinchGesture({
     enabled: gestureEnabled,
     // A pinch can join a gesture that started as a one-finger page swipe.
@@ -257,26 +279,62 @@ export function useChartGestures({ viewport, parentScroll, priceOffset, candles,
     simultaneousWith: parentScroll?.gesture,
     cancelsJSResponder: true,
     cancelsTouchesInView: true,
-    onBegin: () => {
+    onBegin: event => {
       'worklet';
-      if (gestureEnabled.get()) pageScrollEnabled?.set(false);
+      if (gestureEnabled.get() && event.numberOfPointers >= 2) pageScrollEnabled?.set(false);
       stopMomentum();
     },
+    // Android resets native scale to 1 on activation, after the fingers have
+    // already moved. Measure from the second touch so short pinches also zoom.
+    onTouchesDown: event => {
+      'worklet';
+      if (!gestureEnabled.get() || event.allTouches.length !== 2) return;
+      const [a, b] = event.allTouches;
+      pageScrollEnabled?.set(false);
+      touchSpan.set(Math.hypot(a.x - b.x, a.y - b.y));
+      pinchRatio.set(ratioAt((a.x + b.x) / 2, left, plotWidth));
+    },
+    onTouchesMove: event => {
+      'worklet';
+      const previous = touchSpan.get();
+      if (!gestureEnabled.get() || previous === 0 || event.allTouches.length !== 2) return;
+      const [a, b] = event.allTouches;
+      const span = Math.hypot(a.x - b.x, a.y - b.y);
+      if (!Number.isFinite(span) || span < 1) return;
+      const ratio = ratioAt((a.x + b.x) / 2, left, plotWidth);
+      if (previous === null) {
+        touchSpan.set(span);
+        pinchRatio.set(ratio);
+        return;
+      }
+      if (!pinching.get()) {
+        if (Math.abs(span - previous) < 4) return;
+        beginPinch();
+      }
+      viewport.set(zoomViewport(viewport.get(), span / previous, pinchRatio.get(), candles.get().length, ratio));
+      touchSpan.set(span);
+      pinchRatio.set(ratio);
+    },
+    // Native Android can stay ACTIVE until the final finger lifts. Release
+    // pinch ownership immediately so the remaining finger can resume panning.
+    onTouchesUp: event => {
+      'worklet';
+      if (event.numberOfTouches < 2) endPinch();
+      else touchSpan.set(null);
+    },
+    // Fall back to recognizer scale when raw touch positions are unavailable.
+    // Never apply both streams to the same gesture.
     onActivate: event => {
       'worklet';
-      if (!gestureEnabled.get()) return;
-      stopMomentum();
-      pinching.set(true);
-      panNeedsRebase.set(true);
+      if (!gestureEnabled.get() || touchSpan.get() !== 0 || event.numberOfPointers < 2) return;
+      beginPinch();
       pinchPointers.set(event.numberOfPointers);
       pinchScale.set(Number.isFinite(event.scale) && event.scale > 0 ? event.scale : 1);
       pinchRatio.set(ratioAt(event.focalX, left, plotWidth));
-      crosshair.set({ ...crosshair.get(), active: false });
-      syncInteracting();
     },
     onUpdate: event => {
       'worklet';
-      if (!gestureEnabled.get() || !pinching.get() || !Number.isFinite(event.scale) || event.scale <= 0) return;
+      if (!gestureEnabled.get() || touchSpan.get() !== 0 || !pinching.get() || event.numberOfPointers < 2 || !Number.isFinite(event.scale) || event.scale <= 0) return;
       const ratio = ratioAt(event.focalX, left, plotWidth);
       if (event.numberOfPointers !== pinchPointers.get()) {
         pinchPointers.set(event.numberOfPointers);
@@ -284,29 +342,12 @@ export function useChartGestures({ viewport, parentScroll, priceOffset, candles,
         pinchRatio.set(ratio);
         return;
       }
-      const current = clampViewport(viewport.get(), candles.get().length);
-      const anchor = current.start + pinchRatio.get() * Math.max(0, current.count - 1);
-      const next = zoomViewport(current, event.scale / pinchScale.get(), pinchRatio.get(), candles.get().length);
-      viewport.set(clampViewport({ start: anchor - ratio * Math.max(0, next.count - 1), count: next.count }, candles.get().length));
+      viewport.set(zoomViewport(viewport.get(), event.scale / pinchScale.get(), pinchRatio.get(), candles.get().length, ratio));
       pinchScale.set(event.scale);
       pinchRatio.set(ratio);
     },
-    onFinalize: () => {
-      'worklet';
-      pageScrollEnabled?.set(true);
-      if (pinching.get()) panNeedsRebase.set(true);
-      pinching.set(false);
-      syncInteracting();
-    },
-    onTouchesCancel: () => {
-      'worklet';
-      pageScrollEnabled?.set(true);
-      if (!pinching.get()) return;
-      pinching.set(false);
-      panNeedsRebase.set(true);
-      stopMomentum();
-      syncInteracting();
-    },
+    onFinalize: endPinch,
+    onTouchesCancel: endPinch,
   });
 
   const inspection = usePanGesture({

@@ -240,6 +240,81 @@ test('moving-focal pinch keeps its candle anchor and pan handoff drops pointer-c
   near(h.options.viewport.get().count, expected.count);
 });
 
+const pair = (mid, distance, vertical = false) => ({
+  numberOfTouches: 2, numberOfPointers: 2,
+  allTouches: [-1, 1].map(sign => ({
+    x: mid + (vertical ? 0 : sign * distance / 2),
+    y: 130 + (vertical ? sign * distance / 2 : 0),
+  })),
+});
+
+test('a short two-finger pinch zooms from touch-down even before Android activates at scale 1', () => {
+  for (const vertical of [false, true]) {
+    const parentScroll = { gesture: {}, enabled: { value: true, set(v) { this.value = v; } } };
+    const h = harness({ parentScroll });
+    const start = h.options.viewport.get();
+    const anchor = start.start + 0.25 * (start.count - 1);
+    h.fire('pinch', 'onBegin', { numberOfPointers: 1 });
+    assert.equal(parentScroll.enabled.value, true);
+    h.fire('pinch', 'onTouchesDown', pair(88, 120, vertical));
+    assert.equal(parentScroll.enabled.value, false);
+    h.fire('pinch', 'onTouchesMove', pair(88, 118, vertical));
+    assert.equal(h.options.viewport.get(), start, 'finger jitter must not zoom');
+    h.fire('pinch', 'onTouchesMove', pair(104, 108, vertical));
+    const short = h.options.viewport.get();
+    near(short.count, 1 + 79 / 0.9);
+    near(short.start + 0.3 * (short.count - 1), anchor);
+    h.fire('pinch', 'onActivate', { numberOfPointers: 2, scale: 1 });
+    h.fire('pinch', 'onTouchesMove', pair(168, 180, vertical));
+    h.fire('pinch', 'onUpdate', { numberOfPointers: 2, scale: 180 / 108 });
+    const next = h.options.viewport.get();
+    near(next.count, 1 + 79 / 1.5);
+    near(next.start + 0.5 * (next.count - 1), anchor);
+    h.fire('pinch', 'onTouchesUp', { numberOfTouches: 1 });
+    assert.equal(parentScroll.enabled.value, true);
+    assert.equal(h.options.interacting.get(), false);
+    h.fire('pinch', 'onUpdate', { numberOfPointers: 1, focalX: 28 });
+    assert.equal(h.options.viewport.get(), next);
+  }
+});
+
+test('pinch rebases after a third touch, then hands off to one finger before native finalization', () => {
+  const h = harness();
+  h.beginPan();
+  h.fire('pinch', 'onTouchesDown', pair(168, 180));
+  h.fire('pinch', 'onTouchesMove', pair(168, 120));
+  const before = h.options.viewport.get();
+  h.fire('pinch', 'onTouchesUp', { numberOfTouches: 2 });
+  h.fire('pinch', 'onTouchesMove', pair(48, 30));
+  assert.equal(h.options.viewport.get(), before);
+  h.fire('pinch', 'onTouchesMove', pair(48, 60));
+  near(h.options.viewport.get().count, 1 + (before.count - 1) / 2);
+  const after = h.options.viewport.get();
+  h.fire('pinch', 'onTouchesUp', { numberOfTouches: 1 });
+  h.fire('pan', 'onUpdate', { changeX: 90 });
+  assert.equal(h.options.viewport.get(), after);
+  h.fire('pan', 'onUpdate', { changeX: 10 });
+  near(h.options.viewport.get().start, math.panViewport(after, 10, 320, 300).start);
+});
+
+test('pinch interrupted by background, route change, resize or cancellation drops stale touch data', () => {
+  for (const action of ['background', 'blur', 'resize', 'cancel']) {
+    const parentScroll = { gesture: {}, enabled: { value: true, set(v) { this.value = v; } } };
+    const h = harness({ parentScroll });
+    h.fire('pinch', 'onTouchesDown', pair(168, 160));
+    h.fire('pinch', 'onTouchesMove', pair(168, 132));
+    const before = h.options.viewport.get();
+    if (action === 'background') { h.app('background'); h.app('active'); }
+    if (action === 'blur') { h.focus(false); h.focus(true); }
+    if (action === 'resize') h.render({ plotWidth: 640 });
+    if (action === 'cancel') h.fire('pinch', 'onTouchesCancel');
+    assert.equal(parentScroll.enabled.value, true);
+    assert.equal(h.options.interacting.get(), false);
+    h.fire('pinch', 'onTouchesMove', pair(168, 36));
+    assert.equal(h.options.viewport.get(), before);
+  }
+});
+
 test('live-history changes cannot restore a stale pinch-start viewport', () => {
   const h = harness();
   h.fire('pinch', 'onActivate', { numberOfPointers: 2 });

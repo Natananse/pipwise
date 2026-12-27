@@ -64,15 +64,15 @@ export function initialViewport(length: number, preferred = 80): ChartViewport {
   return { start: total - viewport.count, count: viewport.count };
 }
 
-/** Scale and translation are relative to the viewport captured at gesture begin. */
-export function zoomViewport(viewport: ChartViewport, scale: number, anchorRatio: number, length: number): ChartViewport {
+/** Keep the same candle under a stationary tap or a moving pinch midpoint. */
+export function zoomViewport(viewport: ChartViewport, scale: number, anchorRatio: number, length: number, nextRatio = anchorRatio): ChartViewport {
   'worklet';
   const current = clampViewport(viewport, length);
   if (current.count <= 1 || !Number.isFinite(scale) || scale <= 0) return current;
   const ratio = bound(finite(anchorRatio, 0.5), 0, 1);
   const next = clampViewport({ start: 0, count: 1 + (current.count - 1) / scale }, length);
   const anchor = current.start + ratio * (current.count - 1);
-  return clampViewport({ start: anchor - ratio * (next.count - 1), count: next.count }, length);
+  return clampViewport({ start: anchor - bound(finite(nextRatio, ratio), 0, 1) * (next.count - 1), count: next.count }, length);
 }
 
 export function panViewport(viewport: ChartViewport, translationX: number, plotWidth: number, length: number): ChartViewport {
