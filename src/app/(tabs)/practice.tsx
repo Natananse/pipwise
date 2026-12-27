@@ -53,9 +53,8 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const selectedSymbol = picked ?? suggestedMarket(preferences, lastSymbol);
   const suggested = startingTask(preferences);
   const showGuide = loaded && !!preferences?.experience && !dismissedGuide && !wallet.positions.length && !wallet.history.length;
-  useEffect(() => {
-    if (loaded && !picked) setSelectedSymbol(selectedSymbol);
-  }, [loaded, picked, selectedSymbol]);
+  // When hydration finishes, capture the saved market before committing the chart.
+  if (loaded && !picked) setSelectedSymbol(selectedSymbol);
   const appliedRequest = useRef(false);
   useEffect(() => {
     if (loaded && requested && !appliedRequest.current) {

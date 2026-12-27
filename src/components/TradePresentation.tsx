@@ -42,27 +42,31 @@ export function TradeSparkline({ candles, positive }: { candles: readonly Candle
 export function TradeHeroQuote({ am, asset, quote, paused, compact = false }: { am?: boolean; asset: Asset; quote: string; paused: boolean; compact?: boolean }) {
   const reducedMotion = useReducedMotion();
   const previous = useRef({ symbol: asset.symbol, price: asset.price });
-  const [move, setMove] = useState(0);
-  const [glow] = useState(() => new Animated.Value(0));
+  const [up] = useState(() => new Animated.Value(0));
+  const [down] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const before = previous.current;
     previous.current = { symbol: asset.symbol, price: asset.price };
     const delta = before.symbol === asset.symbol ? Math.sign(asset.price - before.price) : 0;
-    setMove(delta);
-    if (reducedMotion !== false || !delta || paused) { glow.setValue(0); return; }
-    // Never hide the executable price on a new tick. Only the direction indicator changes.
+    // Keep direction flashes on the native driver. A quote tick already renders
+    // the new price and must not queue another React update from this effect.
+    up.setValue(0);
+    down.setValue(0);
+    if (reducedMotion !== false || !delta || paused) return;
+    const glow = delta < 0 ? down : up;
     glow.setValue(1);
     const animation = Animated.timing(glow, { toValue: 0, duration: 280, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
     animation.start();
     return () => animation.stop();
-  }, [asset.price, asset.symbol, glow, paused, reducedMotion]);
+  }, [asset.price, asset.symbol, up, down, paused, reducedMotion]);
   const positive = asset.change >= 0;
   return <View style={[styles.hero, compact && styles.compactHero]}>
     <View style={{ flexDirection: 'row', gap: s.xs, alignItems: 'center' }}>
       <Text accessibilityLabel={am ? `የልምምድ ዋጋ ${quote}` : `Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 24, lineHeight: 31, letterSpacing: -0.6 }]}>{quote}</Text>
-      <Animated.View pointerEvents="none" aria-hidden style={{ opacity: glow }}>
-        <Ionicons name={move < 0 ? 'arrow-down' : 'arrow-up'} size={22} color={move < 0 ? c.down : c.up} />
-      </Animated.View>
+      <View pointerEvents="none" aria-hidden style={{ width: 22, height: 22 }}>
+        <Animated.View style={{ opacity: up }}><Ionicons name="arrow-up" size={22} color={c.up} /></Animated.View>
+        <Animated.View style={{ position: 'absolute', opacity: down }}><Ionicons name="arrow-down" size={22} color={c.down} /></Animated.View>
+      </View>
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s.xs, flexWrap: 'wrap' }}>
       <Text style={[styles.change, { color: positive ? c.up : c.down }]}>{positive ? '↗ +' : '↘ '}{asset.change.toFixed(2)}%</Text>

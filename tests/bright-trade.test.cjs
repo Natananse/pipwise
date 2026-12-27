@@ -572,3 +572,24 @@ test('portrait charts reserve room for the market rail on common Android sizes a
     if (height >= 800) assert.ok(plot.plotHeight <= height - 572, 'The market rail has space above the dock');
   }
 });
+
+test('hydration pins a saved market and each quote renders once even as its direction changes', () => {
+  const h = fixture({ loaded: false, reducedMotion: false });
+  assert.equal(h.nodes('TradingChart').length, 0);
+  h.workspace.loaded = true;
+  h.workspace.lastSymbol = 'XAU/USD';
+  h.render();
+  assert.equal(h.node('TradingChart').props.asset.symbol, 'XAU/USD');
+  h.workspace.lastSymbol = 'EUR/USD';
+  const before = h.demoSubscriptions;
+  const signs = new Set();
+  for (let i = 0; i < 120; i++) {
+    const previous = h.node('TradingChart').props.asset.price;
+    h.tick();
+    const asset = h.node('TradingChart').props.asset;
+    signs.add(Math.sign(asset.price - previous));
+    assert.equal(asset.symbol, 'XAU/USD');
+  }
+  assert.ok(signs.has(-1) && signs.has(1));
+  assert.equal(h.demoSubscriptions - before, 120);
+});
