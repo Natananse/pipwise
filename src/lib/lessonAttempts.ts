@@ -82,6 +82,15 @@ function validDays(days?: string[]) {
 
 const seasonSize = 10;
 const seasonCount = Math.ceil(lessons.length / seasonSize);
+/** Use one set of boundaries for the roadmap and unlock checks. Content
+ * chapters remain available as a separate way to browse the same lessons.
+ */
+export const lessonSeasons = Array.from({ length: seasonCount }, (_, index) => {
+  const start = index * seasonSize;
+  const last = Math.min(start + seasonSize, lessons.length);
+  return { season: index + 1, first: start + 1, last, lessons: lessons.slice(start, last) };
+});
+
 function rewardedSeason(season: number) {
   return Number.isInteger(season) && season >= 2 && season <= seasonCount;
 }
@@ -194,13 +203,11 @@ export type SeasonGate = {
  */
 export function getSeasonGate(progress: LessonProgress, lessonNumber: number, completed: readonly string[]): SeasonGate | null {
   if (!Number.isInteger(lessonNumber) || lessonNumber <= seasonSize || lessonNumber > lessons.length) return null;
-  const season = Math.ceil(lessonNumber / seasonSize);
+  const { season, first, last, lessons: entries } = lessonSeasons[Math.floor((lessonNumber - 1) / seasonSize)];
   const earned = progress.seasonRewards?.[season] ?? 0;
   if (earned === 2) return null;
-  const first = (season - 1) * seasonSize + 1;
-  const last = Math.min(season * seasonSize, lessons.length);
   const saved = new Set(completed);
-  if (lessons.slice(first - 1, last).some(({ id }) => progress.course[id] || saved.has(id))) return null;
+  if (entries.some(({ id }) => progress.course[id] || saved.has(id))) return null;
   const eligible = lessons.slice(0, first - 1).every(({ id }) => saved.has(id));
   return { season, first, last, earned, eligible };
 }

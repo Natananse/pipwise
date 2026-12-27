@@ -101,6 +101,117 @@ test('Learn offers the free fee challenge before the first chapter without chang
   assert.deepEqual(workspace.completed, []);
 });
 
+test('the nine-season path shows the restored credit and never opens or rewards a locked future lesson', () => {
+  const completed = bank.lessons.slice(0, 10).map(item => item.id);
+  const { render, store, routes } = renderScreen('learn', { completed }, {}, {
+    supportsSeasonAds: true, showSeasonAd: () => assert.fail('browsing is not an ad opt-in'),
+  });
+  const button = label => render().find(node => node.accessibilityLabel === label);
+  const seasonRows = () => render().filter(node => /^Season \d · Lessons/.test(node.accessibilityLabel));
+  store.ready = false;
+  button('Choose season').onPress();
+  assert.equal(button('Unlock season 2'), undefined);
+  assert.match(seasonRows()[1].accessibilityLabel, /Loading/);
+  store.value = { ...store.value, seasonRewards: { 2: 1 } };
+  store.ready = true;
+  const rows = seasonRows();
+  assert.equal(rows.length, 9);
+  for (const [index, row] of rows.entries()) {
+    const first = 10 * index + 1;
+    const last = Math.min(83, first + 9);
+    assert.equal(row.accessibilityLabel.split(' · ')[1], 'Lessons ' + first + '–' + last);
+    assert.equal(row.accessibilityState.selected, index === 1);
+  }
+  assert.match(rows[0].accessibilityLabel, /10\/10 · Completed/);
+  assert.match(rows[1].accessibilityLabel, /0\/10 · 1 of 2 video ads completed/);
+  assert.match(rows[8].accessibilityLabel, /0\/3 · Locked/);
+  rows[8].onPress();
+  const lastSeason = render().filter(node => /^Lesson \d+ · /.test(node.accessibilityLabel));
+  assert.equal(lastSeason.length, 3);
+  assert.ok(lastSeason.every(node => node.disabled));
+  lastSeason[0].onPress();
+  button('Lesson library').onPress();
+  button('Search lessons').onChangeText('83');
+  assert.equal(button('Practice without credit · ' + bank.lessons[82].title), undefined);
+  render().find(node => node.title === 'Lesson library').onClose();
+  button('Unlock season 2').onPress();
+  assert.ok(button('Watch ad 2 of 2'));
+  assert.deepEqual(routes, []);
+  assert.equal(store.value.seasonRewards[2], 1);
+  assert.equal(Object.keys(store.value.course).length, 0);
+});
+
+test('library searches beyond visible rows and separates saved lessons from real first mistakes without editing either', () => {
+  const [first, second] = bank.lessons;
+  const last = bank.lessons.at(-1);
+  const { render, store, workspace, routes } = renderScreen('learn', { bookmarks: [last.id], completed: [first.id, second.id] });
+  const progress = { ...store.value, first: { [first.id]: false, [second.id]: true } };
+  store.value = progress;
+  const button = label => render().find(node => node.accessibilityLabel === label);
+  const practiceRows = () => render().filter(node => node.accessibilityLabel?.startsWith('Practice without credit · '));
+  button('Lesson library').onPress();
+  assert.equal(practiceRows().length, 20);
+  for (const limit of [20, 40, 60, 80]) button('Show more lessons · ' + limit + '/83').onPress();
+  assert.equal(practiceRows().length, 83);
+  button('Saved').onPress();
+  assert.deepEqual(practiceRows().map(row => row.accessibilityLabel), ['Practice without credit · ' + last.title]);
+  button('All').onPress();
+  assert.equal(practiceRows().length, 20);
+  button('Search lessons').onChangeText(course.exercises[last.id].titleAm);
+  assert.ok(button('Practice without credit · ' + last.title));
+  button('Missed').onPress();
+  assert.equal(practiceRows().length, 0);
+  button('Search lessons').onChangeText('');
+  assert.deepEqual(practiceRows().map(row => row.accessibilityLabel), ['Practice without credit · ' + first.title]);
+  practiceRows()[0].onPress();
+  assert.equal(routes[0].params.number, '1');
+  assert.equal(store.value, progress);
+  assert.deepEqual(workspace.bookmarks, [last.id]);
+  assert.deepEqual(workspace.completed, [first.id, second.id]);
+  button('Lesson library').onPress();
+  assert.ok(button('All').accessibilityState.selected);
+  assert.equal(button('Search lessons').value, '');
+});
+
+test('Amharic season and chapter browsing keeps the correct next lesson and opens migrated reviews without ads', () => {
+  const completed = [...bank.lessons.slice(0, 10).map(item => item.id), bank.lessons[81].id];
+  const { render, store, workspace } = renderScreen('learn', { language: 'am', completed }, {}, {
+    supportsSeasonAds: true, showSeasonAd: () => assert.fail('legacy review is always free'),
+  });
+  const button = label => render().find(node => node.accessibilityLabel === label);
+  button('ዙር ይምረጡ').onPress();
+  button('ዙር 9 · ትምህርት 81–83 · 1/3 · የተከፈተ').onPress();
+  const legacy = render().find(node => node.accessibilityLabel?.startsWith('ትምህርት 82 · '));
+  assert.equal(legacy.disabled, false);
+  legacy.onPress();
+  render().find(node => node.scrollKey === bank.lessons[81].id).onClose();
+  button('ምዕራፍ ይምረጡ').onPress();
+  const chapters = render().filter(node => node.accessibilityState?.selected === false && !node.accessibilityLabel);
+  assert.equal(chapters.length, bank.lessonChapters.length);
+  chapters[0].onPress();
+  assert.ok(button('ዙር 2 ይክፈቱ'));
+  assert.deepEqual(Object.keys(store.value.course), [bank.lessons[81].id]);
+  assert.equal(workspace.completed, completed);
+});
+
+test('Android Back invalidates a queued lesson completion without losing the checked answer', () => {
+  const { render, store, workspace } = renderScreen('learn');
+  const [first, second] = bank.lessons;
+  const button = label => render().find(node => node.accessibilityLabel === label);
+  button('Start lesson 1').onPress();
+  button(course.exercises[first.id].choices[0].label.en).onPress();
+  button('Check answer').onPress();
+  const staleFinish = button('Complete & continue').onPress;
+  render().find(node => node.scrollKey === first.id).onClose();
+  staleFinish();
+  assert.deepEqual(workspace.completed, []);
+  assert.equal(store.value.course[first.id].checked, true);
+  assert.equal(store.value.course[second.id], undefined);
+  button('Continue lesson 1').onPress();
+  button('Complete & continue').onPress();
+  assert.deepEqual(Array.from(workspace.completed), [first.id]);
+});
+
 test('shuffled answers are graded by identity and duplicate completion cannot unlearn a lesson', () => {
   const { workspace, render, store } = renderScreen('learn');
   const [first, second] = bank.lessons;
@@ -407,4 +518,20 @@ test('a new opt-in is disabled while a prior reward is saving or failed, includi
   await action('Watch ad 2 of 2').onPress();
   store.error = '';
   assert.equal(action('Watch ad 2 of 2').disabled, false);
+});
+
+test('declining the season offer invalidates a queued watch tap before an SDK request can start', async () => {
+  let calls = 0;
+  const ads = { supportsSeasonAds: true, showSeasonAd: async () => { calls++; return 'closed'; } };
+  const completed = bank.lessons.slice(0, 10).map(item => item.id);
+  const { render } = renderScreen('learn', { completed }, {}, ads);
+  const action = label => render().find(node => node.accessibilityLabel === label || node.label === label);
+  action('Unlock season 2').onPress();
+  const staleWatch = action('Watch ad 1 of 2').onPress;
+  action('Not now').onPress();
+  await staleWatch();
+  assert.equal(calls, 0);
+  action('Unlock season 2').onPress();
+  await action('Watch ad 1 of 2').onPress();
+  assert.equal(calls, 1);
 });

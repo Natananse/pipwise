@@ -25,15 +25,24 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<SeasonAdResult>();
   const pending = useRef<AbortController | null>(null);
+  const dismissed = useRef(false);
   const canWatch = !loading && !unlocked && offer.eligible && store.ready && !store.error && !store.saving;
-  useEffect(() => () => pending.current?.abort(), []);
+  const cancel = () => {
+    // Also invalidate press events queued before Android Back or Not now.
+    dismissed.current = true;
+    pending.current?.abort();
+  };
+  useEffect(() => {
+    dismissed.current = false;
+    return cancel;
+  }, []);
 
   const close = () => {
-    pending.current?.abort();
+    cancel();
     onClose();
   };
   const watch = async () => {
-    if (pending.current || !canWatch) return;
+    if (dismissed.current || pending.current || !canWatch) return;
     const request = new AbortController();
     pending.current = request;
     setLoading(true);
