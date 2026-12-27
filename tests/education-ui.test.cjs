@@ -67,7 +67,7 @@ function renderScreen(name, state, params = {}, ads = { supportsSeasonAds: false
   });
   const imports = {
     '../../ads/seasonAd': ads, '../../components/LessonSeasonUnlock': unlock,
-    react, 'expo-router': { useLocalSearchParams: () => params, router: { push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
+    react, 'expo-router': { useLocalSearchParams: () => params, router: { setParams: patch => Object.assign(params, patch), push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
     'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}) },
     '../../components/design': design, '../../components/LessonActivity': activity, '../../components/LessonGlossary': {},
@@ -368,6 +368,21 @@ test('all 83 lessons work through Learn controls when switching language before 
   assert.equal(workspace.completed.length, 83);
   assert.equal(workspace.language, 'en');
   function stableRecord(record) { return JSON.parse(JSON.stringify(record)); }
+});
+
+test('direct practice links open a chart while daily and puzzle-code links still open puzzles', () => {
+  const params = { open: 'charts' };
+  const { render, workspace } = renderScreen('analyse', { language: 'am', predictionAnswers: {} }, params);
+  assert.equal(render().find(node => node.type === 'PredictionChart').revealed, false);
+  render().find(node => node.accessibilityLabel === '↓ ዝቅ').onPress();
+  assert.equal(workspace.predictionAnswers['chart-practice-v2-0'], 'down');
+  assert.equal(render().find(node => node.type === 'PredictionChart').revealed, true);
+  render().find(node => node.accessibilityLabel === 'ወደ ጥያቄዎች ይመለሱ').onPress();
+  assert.equal(params.open, undefined);
+  for (const open of [undefined, 'daily', 'PW21']) {
+    params.open = open;
+    assert.ok(render().some(node => node.type === 'PuzzlePlayer'));
+  }
 });
 
 test('jumping to the final chart cannot reset an unfinished exercise and a replay clears only current scores', () => {

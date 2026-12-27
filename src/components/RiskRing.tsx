@@ -5,16 +5,30 @@ import { money } from '../lib/market';
 import { formatRisk, type OrderRisk } from '../lib/orderRisk';
 import { Label } from './design';
 
-export function RiskRing({ risk }: { risk: OrderRisk }) {
+const reasonsAm: Record<string, string> = {
+  'Enter a size to estimate risk': 'ኪሳራውን ለመገመት መጠን ያስገቡ።',
+  'Add a stop target to estimate risk': 'ኪሳራውን ለመገመት የኪሳራ ገደብ ያስገቡ።',
+  'Waiting for a valid quote': 'ትክክለኛ ዋጋ በመጠበቅ ላይ',
+  'Stop target must be on the loss side': 'የኪሳራ ገደቡ ለግዢ ከመግቢያ ዋጋው በታች፣ ለሽያጭ ደግሞ በላይ መሆን አለበት።',
+  'Price unavailable · equity unknown': 'ዋጋው ስላልተገኘ የሂሳቡን ዋጋ ማስላት አልተቻለም።',
+  'No positive virtual equity': 'የልምምድ ሂሳብዎ ዋጋ ዜሮ ወይም ከዜሮ በታች ነው።',
+};
+
+export function RiskRing({ risk, am = false }: { risk: OrderRisk; am?: boolean }) {
   const ready = 'percent' in risk;
   const percent = formatRisk(ready ? risk.percent : null);
   const color = ready ? ({ green: '#18754D', amber: '#8A641B', red: '#B33F48' } as const)[risk.band] : '#62695F';
   const circumference = 2 * Math.PI * 23;
-  return <View accessible accessibilityLabel={ready ? `Estimated loss at manual stop target ${percent} of equity including fees` : risk.reason} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+  const title = am ? 'በኪሳራ ገደቡ ላይ ቢዘጉ' : 'Risk at stop target';
+  const estimate = ready
+    ? am ? `${money(risk.amount)} · ከሂሳብዎ ዋጋ ${percent} ክፍያዎችን ጨምሮ` : `${money(risk.amount)} · ${percent} of equity, including fees`
+    : am ? reasonsAm[risk.reason] ?? 'ኪሳራውን መገመት አልተቻለም።' : risk.reason;
+  const reminder = am ? 'ግብይቱን እርስዎ ይዝጉት። ኪሳራው ከግምቱ ሊበልጥ ይችላል።' : 'Close manually. Your loss can exceed this estimate.';
+  return <View accessible accessibilityLabel={`${title}. ${estimate}. ${reminder}`} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
     <View style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={56} height={56} viewBox="0 0 56 56" style={{ position: 'absolute' }} aria-hidden><Circle cx={28} cy={28} r={23} stroke="#DDE2D7" strokeWidth={4} fill="none" /><Circle cx={28} cy={28} r={23} stroke={color} strokeWidth={4} fill="none" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - (ready ? Math.min(1, risk.percent / 100) : 0))} transform="rotate(-90 28 28)" strokeLinecap="round" /></Svg>
       <Label bold size={10} color={color}>{percent}</Label>
     </View>
-    <View style={{ flex: 1, gap: 3 }}><Label bold size={13}>Risk at stop target</Label><Label muted size={11}>{ready ? `${money(risk.amount)} · ${percent} of equity, including fees` : risk.reason}</Label><Label muted size={10}>Manual target · no automatic exit or guaranteed loss limit</Label></View>
+    <View style={{ flex: 1, gap: 4 }}><Label bold size={14}>{title}</Label><Label muted size={12}>{estimate}</Label><Label muted size={12}>{reminder}</Label></View>
   </View>;
 }

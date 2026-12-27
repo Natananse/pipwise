@@ -22,5 +22,5 @@ export const tradeColors = {
 } as const;
 
 export const tradeSpace = { xs: 8, sm: 16, md: 24, lg: 32, xl: 40 } as const;
-export const tradeRadii = { pill: 999, card: 28, control: 14 } as const;
+export const tradeRadii = { pill: 999, card: 24, control: 14 } as const;
 export const tradeType = { caption: 11, label: 12, body: 14, title: 22, hero: 56 } as const;

@@ -456,7 +456,7 @@ test('the portrait chart comes before the market list, and the selected pair ope
 test('the suggested action precedes the chart and follows onboarding goals without changing the wallet', () => {
   for (const [goal, action, route] of [
     ['Learn financial markets', 'Open my lessons', '/(tabs)/learn'],
-    ['Understand market analysis', 'Practice reading a chart', '/(tabs)/analyse'],
+    ['Understand market analysis', 'Practice reading a chart', { pathname: '/(tabs)/analyse', params: { open: 'charts' } }],
     ['Practice trading', 'Try EUR/USD step by step', '/walkthrough'],
     ['Improve strategies', 'Try a market replay', '/replay'],
   ]) {
@@ -466,7 +466,7 @@ test('the suggested action precedes the chart and follows onboarding goals witho
     const firstStep = nodes.findIndex(n => n.props.accessibilityLabel === action);
     assert.ok(firstStep >= 0 && firstStep < nodes.indexOf(h.node('TradingChart')));
     h.press(action);
-    assert.equal(h.calls.at(-1).route, route);
+    assert.deepEqual(JSON.parse(JSON.stringify(h.calls.at(-1).route)), route);
     assert.equal(h.workspace.wallet.cash, 10000);
     h.press('Skip');
     assert.ok(!h.all().some(n => n.props.accessibilityLabel === action));
@@ -492,4 +492,70 @@ test('market search does not scroll the page to the order form when the keyboard
   h.press('Choose market, XAU/USD');
   h.keyboard(true);
   assert.equal(scrolls.length, 0);
+});
+
+test('watchlist filters, preference edits and favorites never silently replace a draft', () => {
+  const h = fixture({ favorites: ['BTC/USD'] });
+  h.press('Sell');
+  const order = h.node('OrderBottomSheet').props;
+  h.press('Choose market, EUR/USD');
+  h.press('Watchlist (1)');
+  h.press('Remove BTC/USD from watchlist');
+  h.workspace.lastSymbol = 'GBP/USD';
+  h.render();
+  assert.equal(h.node('TradingChart').props.asset.symbol, 'EUR/USD');
+  assert.equal(h.node('OrderBottomSheet').props.identity, order.identity);
+  assert.equal(h.node('OrderBottomSheet').props.direction, 'sell');
+  h.press('All markets');
+  h.press('Select USD/JPY');
+  assert.notEqual(h.node('OrderBottomSheet').props.identity, order.identity);
+  assert.equal(h.workspace.lastSymbol, 'USD/JPY');
+});
+
+test('market search accepts aliases and identifies the selected instrument even while filtering', () => {
+  const h = fixture();
+  h.press('Choose market, EUR/USD');
+  for (const [query, expected] of [['eurusd','EUR/USD'],[' EUR/USD ','EUR/USD'],['GBP-USD','GBP/USD'],['btc_usd','BTC/USD'],['XAUUSD','XAU/USD'],['Gold','XAU/USD'],['Bitcoin','BTC/USD'],['usdJpy','USD/JPY'],['ወርቅ','XAU/USD']]) {
+    h.input('Find a market',query);
+    const rows = h.all().filter(node => node.props.accessibilityLabel?.startsWith('Select '));
+    assert.equal(rows.length,1,query);
+    assert.equal(rows[0].props.accessibilityLabel,'Select '+expected);
+    assert.equal(rows[0].props.accessibilityState.selected,expected==='EUR/USD');
+  }
+  h.input('Find a market','ETHUSD');
+  assert.match(h.text(),/No matching markets/);
+});
+
+test('pending durable saves disable instrument and side changes, and tab focus reaches the order', () => {
+  const h = fixture();
+  const order = () => h.node('OrderBottomSheet').props;
+  const switches = () => h.nodes('Pressable').filter(n => n.props.accessibilityRole === 'tab'
+    || ['Choose market, EUR/USD', 'Buy', 'Sell'].includes(n.props.accessibilityLabel));
+  assert.equal(switches().length, 10);
+  order().onSaving(true);
+  h.render();
+  assert.ok(switches().every(node => node.props.disabled));
+  h.focus(false);
+  assert.equal(order().active, false);
+  order().onSaving(false);
+  h.focus(true);
+  assert.equal(order().active, true);
+  assert.ok(switches().every(node => !node.props.disabled));
+});
+
+test('Amharic market names, selection, pause and order directions share one practice quote', () => {
+  const h = fixture();
+  h.workspace.language = 'am';
+  h.render();
+  h.press('ገበያ ይምረጡ፣ EUR/USD');
+  h.input('ገበያ ይፈልጉ', 'ወርቅ');
+  assert.match(h.text(), /ወርቅ/);
+  h.press('XAU/USD ይምረጡ');
+  h.press('ይሽጡ');
+  assert.equal(h.node('OrderBottomSheet').props.direction, 'sell');
+  assert.equal(h.node('OrderBottomSheet').props.asset.symbol, 'XAU/USD');
+  assert.equal(h.node('TradingChart').props.asset.price, h.node('OrderBottomSheet').props.asset.price);
+  h.press('ስለ ልምምዱ');
+  h.press('የልምምድ ገበያውን አቁም');
+  assert.equal(h.node('TradingChart').props.external.clock.paused, true);
 });

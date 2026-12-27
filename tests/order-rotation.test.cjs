@@ -26,7 +26,7 @@ function text(node) {
   return text(typeof node.type === 'function' ? node.type(node.props) : node.props.children);
 }
 
-function fixture() {
+function fixture({ experience = '', language = 'en' } = {}) {
   const market = load('src/lib/market.ts');
   const simulator = load('src/lib/simulator.ts', { './market': market });
   const risk = load('src/lib/orderRisk.ts', { './market': market, './simulator': simulator });
@@ -34,7 +34,16 @@ function fixture() {
   let cursor = 0, tree, closed = 0, blurred = 0;
   let asset = { ...market.assets[0] };
   const quotes = {};
-  const workspace = { wallet: { cash: 10000, positions: [], history: [] }, trade(_asset, direction, quantity, sl, tp, entryPlan) {
+  const listeners = new Set(), saving = [];
+  const AppState = {
+    currentState: 'active',
+    addEventListener(event, callback) {
+      assert.equal(event, 'change');
+      listeners.add(callback);
+      return { remove: () => listeners.delete(callback) };
+    },
+  };
+  const workspace = { preferences: { experience }, language, wallet: { cash: 10000, positions: [], history: [] }, trade(_asset, direction, quantity, sl, tp, entryPlan) {
     orders.push({ direction, quantity, sl, tp });
     workspace.wallet = simulator.openOrder(workspace.wallet, asset, direction, quantity, sl, tp, { pricingSource: 'moving-demo-v1', entryPlan });
     return workspace.wallet.positions[0];
@@ -48,17 +57,25 @@ function fixture() {
       return [slots[index], next => { slots[index] = typeof next === 'function' ? next(slots[index]) : next; }];
     },
     useRef(initial) { const index = cursor++; return (slots[index] ??= { current: initial }); },
+    useLayoutEffect(effect, deps) {
+      const index = cursor++, previous = slots[index];
+      if (!previous || deps.some((value, i) => previous.deps[i] !== value)) {
+        previous?.cleanup?.();
+        slots[index] = { deps, cleanup: effect() };
+      }
+    },
   };
   react.default = react;
   const { OrderBottomSheet } = load('src/components/OrderBottomSheet.tsx', {
-    react, 'react-native': { View: 'View' }, '../lib/market': market, '../lib/simulator': simulator,
+    react, 'react-native': { View: 'View', AppState }, '../lib/market': market, '../lib/simulator': simulator,
+    '../lib/practiceNumber': load('src/lib/practiceNumber.ts'), '../lib/haptics': { lightHaptic() {} },
     '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes, snapshot: { asOf: Date.UTC(2026, 10, 8) }, ready: true }) },
     '../lib/workspace': { useWorkspace: () => workspace },
     '../lib/theme': { useTheme: () => ({ colors: { sheetUp: '#18754D' } }) },
     './CashExplainer': { CashExplainer: 'CashExplainer' }, '../lib/orderRisk': risk, './RiskRing': { RiskRing: 'RiskRing' },
     './design': Object.fromEntries(['AppButton', 'AppInput', 'Badge', 'ErrorState', 'GlassCard', 'Icon', 'Label', 'Row', 'Sheet'].map(name => [name, name])),
   });
-  const props = { embedded: true, direction: 'buy', onClose: () => { closed++; }, onInputFocus: offset => focusOffsets.push(offset), onInputBlur: () => { blurred++; } };
+  const props = { active: true, onSaving: value => saving.push(value), onPortfolio() {}, embedded: true, direction: 'buy', onClose: () => { closed++; }, onInputFocus: offset => focusOffsets.push(offset), onInputBlur: () => { blurred++; } };
   function render(width = 390, height = 844, fullscreen = false) {
     cursor = 0;
     // The production route changes this pane's layout/display, retaining its child.
@@ -68,7 +85,10 @@ function fixture() {
   render();
   const field = label => nodes(tree).find(node => node.type === 'AppInput' && node.props.label === label);
   return {
-    render, orders, focusOffsets, workspace, field, quotes,
+    render, orders, focusOffsets, workspace, field, quotes, listeners, saving,
+    focus(value) { props.active = value; render(); },
+    appState(value) { AppState.currentState = value; for (const listener of listeners) listener(value); render(); },
+    unmount() { for (const slot of slots) slot?.cleanup?.(); },
     symbol(symbol) { asset = { ...asset, symbol }; render(); },
     side(direction) { props.direction = direction; render(); },
     get blurred() { return blurred; }, get closed() { return closed; },
@@ -105,6 +125,7 @@ test('actual embedded order keeps quantity, SL/TP and review through repeated ro
   h.quote(1.085);
   await h.press('Confirm virtual order');
   assert.equal(h.orders.length, 1);
+  assert.deepEqual(h.saving, [true, false]);
   const position = h.workspace.wallet.positions[0];
   assert.equal(position.entry, 1.085, 'Confirmation must retain the current-quote simulator contract');
   assert.equal(position.quantity, 100);
@@ -170,12 +191,14 @@ test('two rapid confirms place one order and show a receipt only after storage s
   const confirm = h.all().find(n => n.props.label === 'Confirm virtual order').props.onPress;
   const pending = [confirm(), confirm()];
   h.render();
+  assert.deepEqual(h.saving, [true]);
   assert.equal(h.orders.length, 1);
   assert.doesNotMatch(h.text(), /Filled at/);
   save.resolve();
   await Promise.all(pending);
   h.render();
   assert.match(h.text(), /Filled at/);
+  assert.deepEqual(h.saving, [true, false]);
   assert.equal(h.workspace.wallet.positions.length, 1);
   assert.ok(Math.abs(h.workspace.wallet.cash - (10000 - 1.08472 * 50 * 1.0002)) < 1e-9);
 });
@@ -250,4 +273,70 @@ test('optional entry plan stays separate from execution and is frozen at the rev
     { reason: 'My test', plannedExit: 'After three bars', quantity: 500, lossLimit: 4.25 });
   h.render();
   assert.ok(h.all().some(n => n.type === 'CashExplainer'));
+});
+
+test('rejected review callbacks stay invalid after returning to the same market, draft, wallet or screen', async () => {
+  for (const reason of ['side', 'symbol', 'edit', 'wallet', 'tab', 'background', 'unmount']) {
+    const h = fixture();
+    h.input('Quantity (units)', '100');
+    h.press('Review order');
+    const confirm = h.all().find(n => n.props.label === 'Confirm virtual order').props.onPress;
+    assert.equal(h.listeners.size, 1);
+    if (reason === 'side') { h.side('sell'); h.side('buy'); }
+    if (reason === 'symbol') { h.symbol('BTC/USD'); h.symbol('EUR/USD'); }
+    if (reason === 'edit') h.press('Edit order');
+    if (reason === 'wallet') { h.workspace.wallet = { ...h.workspace.wallet, cash: 9999 }; h.render(); }
+    if (reason === 'tab') { h.focus(false); h.focus(true); }
+    if (reason === 'background') { h.appState('background'); h.appState('active'); }
+    if (reason === 'unmount') h.unmount();
+    assert.equal(h.listeners.size, 0, reason);
+    if (reason !== 'unmount') {
+      assert.equal(h.field('Quantity (units)').props.value, '100');
+      h.press('Review order');
+    }
+    await confirm();
+    assert.equal(h.orders.length, 0, reason);
+    if (reason !== 'unmount') {
+      await h.press('Confirm virtual order');
+      assert.equal(h.orders.length, 1, reason);
+    }
+  }
+});
+
+test('beginners see size, price and both fees first, hidden targets remain visible at review', async () => {
+  const h = fixture({ experience: 'Complete beginner' });
+  assert.equal(h.field('Stop loss (optional)'), undefined);
+  assert.match(h.text(), /Current simulated price\s+1\.08472 USD/);
+  h.input('Quantity (units)', '100');
+  assert.match(h.text(), /Entry fee · 0\.02%\s+\$0\.02/);
+  assert.match(h.text(), /Estimated exit fee\s+\$0\.02/);
+  h.press('Targets and plan (optional)');
+  h.input('Stop loss (optional)', '1.07');
+  h.press('Hide targets and plan');
+  assert.match(h.text(), /Stop loss 1\.07/);
+  h.press('Review order');
+  assert.match(h.text(), /Available after entry\s+\$9,891\.51/);
+  assert.match(h.text(), /Stop loss 1\.07/);
+  await h.press('Confirm virtual order');
+  assert.equal(h.orders[0].sl, 1.07);
+  h.render();
+  assert.ok(h.all().some(node => node.props.label === 'View open position'));
+  h.workspace.wallet = { ...h.workspace.wallet, positions: [] };
+  h.render();
+  assert.ok(!h.all().some(node => node.props.label === 'View open position'));
+});
+
+test('Amharic order validation, review and receipt retain the same execution path', async () => {
+  const h = fixture({ language: 'am', experience: 'Complete beginner' });
+  h.input('መጠን (በአሃድ)', '-5');
+  await h.press('ትዕዛዝዎን ይመርምሩ');
+  assert.match(h.all().find(node => node.type === 'ErrorState').props.message, /ከዜሮ በላይ/);
+  h.input('መጠን (በአሃድ)', '100');
+  h.press('ትዕዛዝዎን ይመርምሩ');
+  assert.match(h.text(), /የመዝጊያ ክፍያ ግምት/);
+  assert.equal(h.orders.length, 0);
+  await h.press('የልምምድ ትዕዛዙን ያረጋግጡ');
+  h.render();
+  assert.match(h.text(), /ትዕዛዝዎ ተቀምጧል/);
+  assert.equal(h.orders[0].quantity, 100);
 });
