@@ -24,7 +24,10 @@ export function RiskRing({ risk, am = false }: { risk: OrderRisk; am?: boolean }
     ? am ? `${money(risk.amount)} · ከሂሳብዎ ዋጋ ${percent} ክፍያዎችን ጨምሮ` : `${money(risk.amount)} · ${percent} of equity, including fees`
     : am ? reasonsAm[risk.reason] ?? 'ኪሳራውን መገመት አልተቻለም።' : risk.reason;
   const reminder = am ? 'ግብይቱን እርስዎ ይዝጉት። ኪሳራው ከግምቱ ሊበልጥ ይችላል።' : 'Close manually. Your loss can exceed this estimate.';
-  return <View accessible accessibilityLabel={`${title}. ${estimate}. ${reminder}`} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+  const spoken = !ready ? estimate : am
+    ? `${title}፣ ${estimate}። ${reminder}`
+    : `Estimated loss at manual stop target ${money(risk.amount)}, ${percent} of equity including fees. ${reminder}`;
+  return <View accessible accessibilityLabel={spoken} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
     <View style={{ width: 56, height: 56, alignItems: 'center', justifyContent: 'center' }}>
       <Svg width={56} height={56} viewBox="0 0 56 56" style={{ position: 'absolute' }} aria-hidden><Circle cx={28} cy={28} r={23} stroke="#DDE2D7" strokeWidth={4} fill="none" /><Circle cx={28} cy={28} r={23} stroke={color} strokeWidth={4} fill="none" strokeDasharray={`${circumference} ${circumference}`} strokeDashoffset={circumference * (1 - (ready ? Math.min(1, risk.percent / 100) : 0))} transform="rotate(-90 28 28)" strokeLinecap="round" /></Svg>
       <Label bold size={10} color={color}>{percent}</Label>

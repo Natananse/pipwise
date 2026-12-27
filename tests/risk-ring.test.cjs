@@ -22,7 +22,17 @@ test('risk ring, fee breakdown and spoken risk agree at both sides of the small-
     assert.equal(ring.children[0].children[1].children[0], percent);
     assert.equal(ring.children[1].children[1].children[0], dollars + ' · ' + percent + ' of equity, including fees');
     assert.ok(ring.accessibilityLabel.includes(percent + ' of equity including fees'));
+    assert.ok(ring.accessibilityLabel.includes(dollars));
+    assert.ok(ring.accessibilityLabel.includes('Close manually.'));
   }
+});
+test('Amharic spoken risk announces manual closing only for a real estimate', () => {
+  const ring = RiskRing({ risk: estimateOrderRisk(euro, 'buy', 100, 1.08, 10000), am: true });
+  assert.match(ring.accessibilityLabel, /\$0\.64.*<0\.01%.*ግብይቱን እርስዎ ይዝጉት/);
+  const missing = RiskRing({ risk: estimateOrderRisk(euro, 'buy', 100, 1.08, null), am: true });
+  assert.equal(missing.accessibilityLabel, missing.children[1].children[1].children[0]);
+  assert.match(missing.accessibilityLabel, /ዋጋው ስላልተገኘ/);
+  assert.doesNotMatch(missing.accessibilityLabel, /%|\$/);
 });
 test('unavailable equity has a spoken explanation and no fabricated risk', () => {
   const ring = RiskRing({ risk: estimateOrderRisk(euro, 'buy', 100, 1.08, null) });
