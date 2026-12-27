@@ -37,7 +37,7 @@ function candles(length) {
 
 // Runs the actual renderer/readout functions with deterministic hook lifetimes,
 // UI reactions and delayed completions. It does not model native SVG or touch delivery.
-function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false, inspectionOnly = false, plotW = 280 } = {}) {
+function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false, inspectionOnly = false, latestPrice, plotW = 280 } = {}) {
   const math = load('src/lib/chartViewport.ts');
   const records = [], rnJobs = [], timers = new Map(), delayCalls = [];
   let current, now = 1000, revision = 0, publications = 0, cancelled = 0;
@@ -161,7 +161,7 @@ function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = 
     }
     dueTimers(); flushRN();
   }
-  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
+  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, latestPrice, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
   const axesNode = walk(plot.tree, node => node.type?.name === 'ChartAxes')[0];
   assert.ok(axesNode, 'Actual plot must include its private axes component');
   const axes = mount(axesNode.type, axesNode.props);
@@ -317,4 +317,19 @@ test('a flat close is neutral and multi-day intraday axes distinguish successive
   assert.deepEqual(walk(h.axes.tree, node => node.type === 'Text' && node.props.y === 292).map(text), ['11-01', '11-02', '11-03']);
   assert.match(text(h.readout.tree), /→ 212\.00/);
   assert.doesNotMatch(text(h.readout.tree), /↗|↘/);
+});
+
+test('a live quote leads the delayed axis snapshot without replacing historical or cursor prices', () => {
+  const h = fixture({ viewport: { start: 12, count: 28 }, latestPrice: 238.72 });
+  const badge = () => text(walk(h.axes.tree, node => node.type === 'Text' && node.props.fill === h.paint.onPrice)[0]);
+  assert.equal(badge(), '238.72');
+  h.frame(100, values => { values.crosshair.value = { active: true, x: 100, y: 98 }; });
+  assert.notEqual(badge(), '238.72');
+  h.frame(100, values => {
+    values.crosshair.value = { active: false, x: 0, y: 0 };
+    values.viewport.value = { start: 0, count: 12 };
+  });
+  assert.equal(badge(), '211.00');
+  h.frame(100, values => { values.viewport.value = { start: 12, count: 28 }; });
+  assert.equal(badge(), '238.72');
 });

@@ -107,6 +107,7 @@ test('Trade chart forces its light paint over legacy terminal and asset accents 
   const h = fixture();
   const tree = h.render();
   const plot = find(tree, 'InteractiveChartPlot');
+  assert.equal(plot.props.latestPrice, 1.1);
   assert.equal(plot.props.terminal, false);
   assert.equal(plot.props.axisFontSize, 11);
   assert.equal(plot.props.averageColor, tradeColors.average);
@@ -133,6 +134,7 @@ test('Trade chart forces its light paint over legacy terminal and asset accents 
 
   const ordinary = fixture('default').render();
   const ordinaryPlot = find(ordinary, 'InteractiveChartPlot');
+  assert.equal(ordinaryPlot.props.latestPrice, undefined);
   assert.equal(ordinaryPlot.props.terminal, true);
   assert.equal(ordinaryPlot.props.axisFontSize, 9);
   assert.equal(ordinaryPlot.props.averageColor, undefined);

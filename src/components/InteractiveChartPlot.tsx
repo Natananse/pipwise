@@ -20,11 +20,11 @@ type Values = {
   crosshair: SharedValue<Crosshair>;
 };
 type Paint = { line: string; price: string; onPrice: string; grid: string; axis: string; up: string; down: string; text: string };
-type Layout = { width: number; height: number; plotW: number; precision: number };
+type Layout = { width: number; height: number; plotW: number; precision: number; latestPrice?: number };
 export type ChartPlotLevel = { label: string; price: number; color: string };
 
 /** A bounded number of SVG nodes; gesture updates only their native animated props. */
-export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, frame, mode, average, terminal, area, paint, levels, tradeStyle = false, priceOffset, verticalPan = false, showLevels = true, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
+export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, latestPrice, frame, mode, average, terminal, area, paint, levels, tradeStyle = false, priceOffset, verticalPan = false, showLevels = true, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
   gesture: ReturnType<typeof useChartGestures>['gesture'];
   tradeStyle?: boolean; priceOffset?: SharedValue<number>; verticalPan?: boolean; showLevels?: boolean;
   frame: string; mode: string; average: boolean; terminal: boolean; area: boolean; paint: Paint; levels: ChartPlotLevel[]; axisFontSize?: number; averageColor?: string;
@@ -93,7 +93,7 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
             <AnimatedLine animatedProps={crossXProps} y1={top} y2={bottom} stroke={paint.axis} strokeDasharray="4 4" />
             <AnimatedLine animatedProps={crossYProps} x1={0} x2={plotW} stroke={paint.axis} strokeDasharray="4 4" />
           </G>
-          <ChartAxes prepared={prepared} viewport={viewport} crosshair={crosshair} geometry={geometry} width={width} height={height} plotW={plotW} precision={precision} frame={frame} paint={paint} levels={visibleLevels} clipId={`plot-${id}`} axisFontSize={axisFontSize} />
+          <ChartAxes latestPrice={latestPrice} prepared={prepared} viewport={viewport} crosshair={crosshair} geometry={geometry} width={width} height={height} plotW={plotW} precision={precision} frame={frame} paint={paint} levels={visibleLevels} clipId={`plot-${id}`} axisFontSize={axisFontSize} />
         </Svg>
       </View>
     </GestureDetector>
@@ -111,7 +111,7 @@ function ReferenceLevel({ level, geometry, prepared, plotW, top, bottom }: { lev
 }
 
 type Snapshot = { low: number; high: number; startTime: number; midTime: number; endTime: number; close: number; lastY: number; active: boolean; cursorPrice: number; cursorY: number; latest: boolean };
-function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plotW, precision, frame, paint, levels, clipId, axisFontSize = 9 }: Values & Layout & { geometry: SharedValue<Geometry>; frame: string; paint: Paint; levels: ChartPlotLevel[]; clipId: string; axisFontSize?: number }) {
+function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plotW, precision, latestPrice, frame, paint, levels, clipId, axisFontSize = 9 }: Values & Layout & { geometry: SharedValue<Geometry>; frame: string; paint: Paint; levels: ChartPlotLevel[]; clipId: string; axisFontSize?: number }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const lastSent = useSharedValue(0);
   const trailing = useSharedValue(0);
@@ -141,7 +141,12 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   if (!snapshot) return null;
   const top = 16;
   const bottom = height - 32;
-  const markerY = Math.max(top + 12, Math.min(bottom - 12, snapshot.active ? snapshot.cursorY : snapshot.lastY));
+  // A quote can commit before the worklet publishes the new axis snapshot.
+  // Share the order quote only at the live edge, keeping inspection independent.
+  const close = snapshot.latest && latestPrice !== undefined && Number.isFinite(latestPrice) ? latestPrice : snapshot.close;
+  const lastY = close === snapshot.close || snapshot.high <= snapshot.low ? snapshot.lastY
+    : top + (snapshot.high - close) / (snapshot.high - snapshot.low) * (bottom - top);
+  const markerY = Math.max(top + 12, Math.min(bottom - 12, snapshot.active ? snapshot.cursorY : lastY));
   const ticks = bottom - top < 4 * (axisFontSize + 6) ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
   const time = (value: number) => {
     if (!Number.isFinite(value)) return '—';
@@ -163,7 +168,7 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
       return <SvgText key={index} x={8 + index / 2 * (plotW - 16)} y={height - 8} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{time(value)}</SvgText>;
     })}
     <Rect x={plotW + 2} y={markerY - 12} width={width - plotW - 2} height={24} rx={5} fill={paint.price} />
-    <SvgText x={plotW + (width - plotW) / 2} y={markerY + 3.5} fill={paint.onPrice} fontSize={axisFontSize} fontFamily={fonts.bold} textAnchor="middle">{(snapshot.active ? snapshot.cursorPrice : snapshot.close).toFixed(precision)}</SvgText>
+    <SvgText x={plotW + (width - plotW) / 2} y={markerY + 3.5} fill={paint.onPrice} fontSize={axisFontSize} fontFamily={fonts.bold} textAnchor="middle">{(snapshot.active ? snapshot.cursorPrice : close).toFixed(precision)}</SvgText>
   </>;
 }
 

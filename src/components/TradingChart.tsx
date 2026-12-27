@@ -201,7 +201,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
       {loading ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="skeleton" tone={tone} title="Loading chart" /></View>
         : error ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="error" tone={tone} title="Chart unavailable" detail={error} onRetry={reload} /></View>
           : !candles.length ? <View style={{ flex: 1, justifyContent: 'center' }}><ContentState kind="empty" tone={tone} title="No chart data" detail={sample ? 'There are no sample candles for this asset and timeframe.' : 'Candles will appear when the market feed is connected.'} /></View>
-            : <InteractiveChartPlot prepared={controller.prepared} viewport={controller.viewport} crosshair={controller.crosshair} gesture={gesture}
+            : <InteractiveChartPlot latestPrice={tradePresentation && external?.moving ? asset.price : undefined} prepared={controller.prepared} viewport={controller.viewport} crosshair={controller.crosshair} gesture={gesture}
               width={width} height={h} plotW={plotW} precision={asset.precision} frame={frame} mode={small ? 'Line' : mode} average={average} terminal={chartTerminal} area={referenceUI} levels={chartLevels} axisFontSize={tradePresentation ? 11 : 9} averageColor={tradePresentation ? tradeColors.average : undefined}
               tradeStyle={tradePresentation} priceOffset={priceOffset} verticalPan={verticalPan} showLevels={levelsVisible} paint={scopedChartPaint} />}
       {tradePresentation && fill && chartAvailable && !controller.controls.canZoomOut &&
