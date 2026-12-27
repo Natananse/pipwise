@@ -567,7 +567,7 @@ test('portrait charts reserve room for the market rail on common Android sizes a
     h.resize(width, height);
     const plot = h.node('TradingChart').props;
     assert.equal(plot.fill, false);
-    if (width === 320) assert.ok(h.nodes('Label').some(node => text(node).trim() === 'Simulated prices'));
+    if (width < 390) assert.ok(h.nodes('Label').some(node => text(node).trim() === 'Simulated prices'));
     assert.ok(plot.plotHeight >= 192, 'Compact plots retain a touchable price area');
     if (height >= 800) assert.ok(plot.plotHeight <= height - 572, 'The market rail has space above the dock');
   }

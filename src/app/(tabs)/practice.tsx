@@ -204,7 +204,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           <Label bold size={18}>{asset.symbol}</Label>
           <Icon name="chevron-down" size={16} />
         </Row>
-        <Label muted size={11}>{am ? 'የልምምድ ገንዘብና ዋጋ' : width < 360 || fontScale > 1.1 || landscape ? 'Simulated prices' : 'Practice money · Simulated prices'}</Label>
+        <Label muted size={11}>{am ? 'የልምምድ ገንዘብና ዋጋ' : width < 390 || fontScale > 1.1 || landscape ? 'Simulated prices' : 'Practice money · Simulated prices'}</Label>
       </Pressable>
       <TradeHeroQuote am={am} asset={asset} quote={formatQuote(asset)} paused={paused} compact />
     </Row>
