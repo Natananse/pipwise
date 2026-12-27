@@ -11,6 +11,7 @@ const storageKey = 'pipwise-moving-demo-v1';
 const missingPricesMessage = 'Saved demo prices are missing for your open positions. Try again. Your saved wallet has not been changed.';
 const enqueueSave = createPersistenceQueue(true);
 let currentScope: string | undefined;
+let pendingSave: { key: string; revision: number; write: Promise<void> } | undefined;
 const priceKey = (scope?: string) => scope === undefined ? storageKey : scopedKey(scope, 'prices.v1');
 const inForeground = () => AppState.currentState === 'active';
 function subscribeToVisibility(notify: () => void) {
@@ -24,8 +25,15 @@ export function persistDemoMarket(scope?: string) {
   const key = priceKey(scope);
   // Capture the executable marks at the caller's save boundary, before waiting
   // behind another native write. Wallet saves can then use the same boundary.
-  const saved = JSON.stringify(demoMarket.serialize());
-  return enqueueSave(() => AsyncStorage.setItem(key, saved));
+  const revision = demoMarket.getSnapshot().revision;
+  // Effect cleanup and the new inactive state can request the same save in one turn.
+  if (pendingSave?.key === key && pendingSave.revision === revision) return pendingSave.write;
+  const saved = demoMarket.stringify();
+  const write = enqueueSave(() => AsyncStorage.setItem(key, saved)).finally(() => {
+    if (pendingSave?.write === write) pendingSave = undefined;
+  });
+  pendingSave = { key, revision, write };
+  return write;
 }
 type DemoContextValue = { paused: boolean; setPaused: (paused: boolean) => void; ready: boolean; storageError: string; initializationError: string; retryInitialization: () => void; activate: () => () => void };
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -83,8 +91,8 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
     withStartupTimeout(restore(), 'Loading saved demo prices took too long. Try again. Saved prices have not been changed.').then(value => {
       if (!mounted) return;
       // A new learner must never inherit the previous learner's clock or quotes.
-      const prices = value === null ? createDemoMarket().serialize() : JSON.parse(value);
-      if (!demoMarket.restore(prices)) throw new Error('Invalid saved demo prices.');
+      const prices = value ?? createDemoMarket().stringify();
+      if (!demoMarket.restoreText(prices)) throw new Error('Invalid saved demo prices.');
       currentScope = storageScope;
       setLoadedScope(storageScope);
     }).catch(error => { if (mounted) setInitializationError(error instanceof Error && error.message === missingPricesMessage

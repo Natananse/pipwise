@@ -292,3 +292,36 @@ test('scoped restore waits for the learner and never writes marks to the wrong o
   assert.equal(h.writes.at(-1).key, 'learner-b.prices.v1');
   h.unmount();
 });
+
+test('pausing the clock coalesces identical pending writes and a later tick gets a separate save', async () => {
+  const h = fixture();
+  await h.settle();
+  const count = h.writes.length;
+  h.tick();
+  h.state('background');
+  await h.settle();
+  assert.equal(h.writes.length, count + 1);
+  const stopped = h.writes.at(-1).value;
+  h.state('active');
+  h.tick();
+  await h.persist();
+  assert.equal(h.writes.at(-1).value.asOf, stopped.asOf + 1000);
+  h.unmount();
+});
+
+test('direct text persistence retains v1 prices and rejects damaged saves without mutating the feed', async () => {
+  const h = fixture();
+  await h.settle();
+  const feed = h.engine.demoMarket;
+  const legacy = JSON.stringify(feed.serialize());
+  assert.equal(feed.stringify(), legacy);
+  h.tick();
+  assert.equal(feed.restoreText(legacy), true);
+  const snapshot = feed.getSnapshot();
+  assert.equal(snapshot.asOf, JSON.parse(legacy).asOf);
+  for (const damaged of ['', '{', 'null', legacy.replace('"version":1', '"version":2')]) {
+    assert.equal(feed.restoreText(damaged), false);
+    assert.equal(feed.getSnapshot(), snapshot);
+  }
+  h.unmount();
+});

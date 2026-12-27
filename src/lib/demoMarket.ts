@@ -145,50 +145,65 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
     ];
   }
   function restore(value: unknown) {
+    // Object callers keep ownership. Only mutate a private copy during normalization.
     try {
-      const saved = value as SavedMarket;
-      if (saved.version !== 1 || !Number.isSafeInteger(saved.asOf) || saved.asOf > 8640000000000000 || saved.asOf < 0) return false;
-      if (saved.originAt !== undefined && (!Number.isSafeInteger(saved.originAt) || saved.originAt < 0 || saved.originAt > saved.asOf)) return false;
-      for (const asset of assets) {
-        const quote = saved.quotes[asset.symbol];
-        const state = saved.states[asset.symbol];
-        if (!quote || quote.symbol !== asset.symbol || !Number.isFinite(quote.price) || quote.price < asset.price * 0.5 || quote.price > asset.price * 1.5
-          || Number(quote.price.toFixed(asset.precision)) !== quote.price
-          || !Number.isFinite(quote.changePercent) || quote.source !== source || quote.asOf !== saved.asOf || !state
-          || !Number.isInteger(state.random) || state.random < 0 || state.random > 4294967295 || !Number.isInteger(state.steps) || state.steps < 0) return false;
-        for (const timeframe of marketTimeframes) {
-          const series = state.series[timeframe];
-          if (!series || series.timeframe !== timeframe || series.symbol !== asset.symbol || !Array.isArray(series.candles)
-            || series.source !== source || series.asOf !== saved.asOf || series.receivedAt !== saved.asOf
-            || !series.candles.length || series.candles.length > historyLimit) return false;
-          const candles = series.candles;
-          const span = timeframeMilliseconds[timeframe];
-          const anchor = Math.floor(saved.asOf / span) * span;
-          if (candles.some((candle, i) => !validCandle(candle) || candle.time !== anchor - (candles.length - 1 - i) * span)
-            || candles[candles.length - 1].close !== quote.price) return false;
-        }
-      }
-      const restored: SavedMarket = JSON.parse(JSON.stringify(saved));
-      for (const asset of assets) {
-        synchronizeHistory(restored.states[asset.symbol], asset.precision);
-        const quote = restored.quotes[asset.symbol];
-        quote.changePercent = (quote.price / asset.price - 1) * 100;
-      }
-      previousEvent = restored.asOf;
-      states = restored.states;
-      // A challenge can tell a restarted price stream from its original one.
-      snapshot = { revision: snapshot.revision + 1, asOf: saved.asOf, originAt: saved.originAt ?? saved.asOf, quotes: restored.quotes };
-      notify();
-      return true;
+      return restoreText(JSON.stringify(value));
     } catch { return false; }
   }
+  function restoreText(raw: string) {
+    const restored = decodeSavedMarket(raw);
+    if (!restored) return false;
+    previousEvent = restored.asOf;
+    states = restored.states;
+    // A challenge can tell a restarted price stream from its original one.
+    snapshot = { revision: snapshot.revision + 1, asOf: restored.asOf, originAt: restored.originAt ?? restored.asOf, quotes: restored.quotes };
+    notify();
+    return true;
+  }
+  function stringify() {
+    return JSON.stringify({ version: 1, asOf: snapshot.asOf, originAt: snapshot.originAt, quotes: snapshot.quotes, states });
+  }
   return {
-    getQuote, getSeries, getLevels, tick, restore,
+    getQuote, getSeries, getLevels, tick, restore, restoreText, stringify,
     getAsset: (symbol: string): Asset => ({ ...assets.find(asset => asset.symbol === symbol)!, price: getQuote(symbol).price, change: getQuote(symbol).changePercent }),
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    serialize: (): SavedMarket => JSON.parse(JSON.stringify({ version: 1, asOf: snapshot.asOf, originAt: snapshot.originAt, quotes: snapshot.quotes, states })),
+    serialize: (): SavedMarket => JSON.parse(stringify()),
   };
+}
+
+/** Validate before publishing prices. The parsed copy is never shared with a caller's wallet. */
+export function decodeSavedMarket(raw: string): SavedMarket | null {
+  try {
+    const saved: SavedMarket = JSON.parse(raw);
+    if (saved.version !== 1 || !Number.isSafeInteger(saved.asOf) || saved.asOf > 8640000000000000 || saved.asOf < 0) return null;
+    if (saved.originAt !== undefined && (!Number.isSafeInteger(saved.originAt) || saved.originAt < 0 || saved.originAt > saved.asOf)) return null;
+    for (const asset of assets) {
+      const quote = saved.quotes[asset.symbol];
+      const state = saved.states[asset.symbol];
+      if (!quote || quote.symbol !== asset.symbol || !Number.isFinite(quote.price) || quote.price < asset.price * 0.5 || quote.price > asset.price * 1.5
+        || Number(quote.price.toFixed(asset.precision)) !== quote.price
+        || !Number.isFinite(quote.changePercent) || quote.source !== source || quote.asOf !== saved.asOf || !state
+        || !Number.isInteger(state.random) || state.random < 0 || state.random > 4294967295 || !Number.isInteger(state.steps) || state.steps < 0) return null;
+      for (const timeframe of marketTimeframes) {
+        const series = state.series[timeframe];
+        if (!series || series.timeframe !== timeframe || series.symbol !== asset.symbol || !Array.isArray(series.candles)
+          || series.source !== source || series.asOf !== saved.asOf || series.receivedAt !== saved.asOf
+          || !series.candles.length || series.candles.length > historyLimit) return null;
+        const candles = series.candles;
+        const span = timeframeMilliseconds[timeframe];
+        const anchor = Math.floor(saved.asOf / span) * span;
+        if (candles.some((candle, i) => !validCandle(candle) || candle.time !== anchor - (candles.length - 1 - i) * span)
+          || candles[candles.length - 1].close !== quote.price) return null;
+      }
+    }
+    for (const asset of assets) {
+      synchronizeHistory(saved.states[asset.symbol], asset.precision);
+      const quote = saved.quotes[asset.symbol];
+      quote.changePercent = (quote.price / asset.price - 1) * 100;
+    }
+    return saved;
+  } catch { return null; }
 }
 
 export const demoMarket = createDemoMarket();

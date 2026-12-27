@@ -6,7 +6,7 @@ import { createPersistenceQueue } from './persistence';
 import { isLanguage, type Language } from './languages';
 import { translate } from './translations';
 import { StartupTimeoutError, withStartupTimeout } from './startupTasks';
-import { createDemoMarket, demoMarket } from './demoMarket';
+import { decodeSavedMarket, demoMarket } from './demoMarket';
 import { learnerScope, restoreLearnerStorage, scopedKey, type RestoredLearner } from './learnerStorage';
 import { persistDemoMarket, useDemoMarketStatus } from './demoMarketProvider';
 import { isSavedWallet } from './walletPersistence';
@@ -121,7 +121,7 @@ export function restoreWorkspace(scope: string, restoredAccountId?: string | nul
       if (prices === null) {
         if (data.wallet.positions.some(position => position.pricingSource === 'moving-demo-v1'))
           throw new Error('Saved prices are missing for open positions.');
-      } else if (!createDemoMarket().restore(JSON.parse(prices))) throw new Error('Invalid saved prices.');
+      } else if (!decodeSavedMarket(prices)) throw new Error('Invalid saved prices.');
     },
   });
 }
