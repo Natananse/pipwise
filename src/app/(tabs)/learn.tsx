@@ -158,7 +158,7 @@ export default function Learn() {
     : am ? 'አጠናቀው ይቀጥሉ' : 'Complete & continue';
   const langSwitch = <CourseSwitch language={lang} setLanguage={setOverride} />;
 
-  return <ReferenceScreen contentStyle={{ maxWidth: 680, gap: compact ? 12 : 16 }}>
+  return <ReferenceScreen reserveDock contentStyle={{ maxWidth: 680, gap: compact ? 12 : 16 }}>
     <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
       <Label bold size={compact ? 23 : 28} color={c.ink} style={{ fontFamily: fonts.extraBold }}>{am ? 'ትምህርቶች' : 'Learn'}</Label>
       {langSwitch}

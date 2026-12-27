@@ -88,6 +88,9 @@ test('sheet keyboard scrolling stays inside modal cutout bounds and owns its bar
     const panel = rendered.find(node => node.type === 'SafeAreaView');
     assert.deepEqual(Array.from(panel.props.edges), ['bottom']);
     assert.equal(panel.props.style.maxHeight, '92%');
+    assert.equal(panel.props.style.height, undefined);
+    const picker = api.Sheet({ visible: true, stableHeight: true, onClose() {}, title: 'Markets', children: 'ONE_RESULT' });
+    assert.equal(nodes(picker).find(node => node.type === 'SafeAreaView').props.style.height, '92%');
     const scroll = rendered.find(node => node.type === 'ScrollView');
     assert.equal(scroll.props.automaticallyAdjustKeyboardInsets, false);
     assert.equal(scroll.props.keyboardShouldPersistTaps, 'handled');

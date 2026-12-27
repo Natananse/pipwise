@@ -234,6 +234,7 @@ test('selector search, favorites and selection update the same chart and order s
   const h = fixture();
   h.press('About this practice'); h.press('Markets and watchlist');
   assert.equal(h.node('Sheet').props.title, 'Markets and watchlist');
+  assert.equal(h.node('Sheet').props.stableHeight, true);
   h.input('Find a market', 'gold');
   assert.ok(h.all().some(node => node.props.accessibilityLabel === 'Select XAU/USD'));
   assert.ok(!h.all().some(node => node.props.accessibilityLabel === 'Select EUR/USD'));
@@ -566,6 +567,7 @@ test('portrait charts reserve room for the market rail on common Android sizes a
     h.resize(width, height);
     const plot = h.node('TradingChart').props;
     assert.equal(plot.fill, false);
+    if (width === 320) assert.ok(h.nodes('Label').some(node => text(node).trim() === 'Simulated prices'));
     assert.ok(plot.plotHeight >= 192, 'Compact plots retain a touchable price area');
     if (height >= 800) assert.ok(plot.plotHeight <= height - 572, 'The market rail has space above the dock');
   }

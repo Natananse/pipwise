@@ -30,11 +30,11 @@ export function Brand({ large = false }: { large?: boolean }) {
 export function AppButton({ label, onPress, variant = 'primary', icon, disabled, busy, compact = false }: { label: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger' | 'ghost'; icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; busy?: boolean; compact?: boolean }) {
   const { colors } = useTheme();
   const fg = variant === 'primary' ? colors.onPrimary : variant === 'danger' ? colors.down : colors.text;
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ minHeight: compact ? 44 : 56, paddingHorizontal: compact ? 16 : 24, paddingVertical: 8, borderRadius: 100, backgroundColor: variant === 'primary' ? colors.primary : variant === 'ghost' ? colors.transparent : colors.raised, borderWidth: variant === 'secondary' || variant === 'danger' ? 1 : 0, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.4 : pressed ? 0.65 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>{busy ? <ActivityIndicator color={fg} /> : <>{icon && <Icon name={icon} color={fg} size={18} />}<Label bold color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Label></>}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress} style={({ pressed }) => ({ minHeight: compact ? 48 : 56, paddingHorizontal: compact ? 16 : 24, paddingVertical: 8, borderRadius: 100, backgroundColor: variant === 'primary' ? colors.primary : variant === 'ghost' ? colors.transparent : colors.raised, borderWidth: variant === 'secondary' || variant === 'danger' ? 1 : 0, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8, opacity: disabled ? 0.4 : pressed ? 0.65 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] })}>{busy ? <ActivityIndicator color={fg} /> : <>{icon && <Icon name={icon} color={fg} size={18} />}<Label bold color={fg} style={{ flexShrink: 1, textAlign: 'center' }}>{label}</Label></>}</Pressable>;
 }
 export function IconButton({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
   const { colors } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.raised, opacity: pressed ? 0.6 : 1 })}><Icon name={name} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.raised, opacity: pressed ? 0.6 : 1 })}><Icon name={name} /></Pressable>;
 }
 export function GlassCard({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const { colors } = useTheme();
@@ -45,7 +45,7 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
 }
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center', borderRadius: 24, backgroundColor: selected ? colors.text : colors.raised, opacity: pressed ? 0.65 : 1 })}><Label size={12} bold color={selected ? colors.bg : colors.sub}>{label}</Label></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center', borderRadius: 24, backgroundColor: selected ? colors.text : colors.raised, opacity: pressed ? 0.65 : 1 })}><Label size={12} bold color={selected ? colors.bg : colors.sub}>{label}</Label></Pressable>;
 }
 export function Badge({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
@@ -67,20 +67,22 @@ export function ErrorState({ message, retry }: { message: string; retry?: () => 
   const { colors } = useTheme();
   return <View accessibilityRole="alert" style={{ padding: 16, gap: 8 }}><Label color={colors.down}>{message}</Label>{retry && <AppButton label="Try again" onPress={retry} variant="secondary" />}</View>;
 }
-type SheetProps = { visible: boolean; onClose: () => void; title: string; children: React.ReactNode; scrollKey?: string; closeLabel?: string };
-export function Sheet({ visible, onClose, title, children, scrollKey, closeLabel }: SheetProps) {
+type SheetProps = { visible: boolean; onClose: () => void; title: string; children: React.ReactNode; scrollKey?: string; closeLabel?: string; stableHeight?: boolean };
+export function Sheet({ visible, onClose, title, children, scrollKey, closeLabel, stableHeight }: SheetProps) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
-  const content = <ThemeSurface tone="light">{visible && <ModalSystemBars centered={width > 700} />}<SheetContent key={scrollKey} closeLabel={closeLabel} colors={colors} onClose={onClose} title={title}>{children}</SheetContent></ThemeSurface>;
+  const content = <ThemeSurface tone="light">{visible && <ModalSystemBars centered={width > 700} />}<SheetContent key={scrollKey} stableHeight={stableHeight} closeLabel={closeLabel} colors={colors} onClose={onClose} title={title}>{children}</SheetContent></ThemeSurface>;
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']} animationType="fade" onRequestClose={onClose}>
     {Platform.OS === 'web' ? content : <SafeAreaProvider>{content}</SafeAreaProvider>}
   </Modal>;
 }
-function SheetContent({ colors, onClose, title, children, closeLabel }: Omit<SheetProps, 'visible'> & { colors: Colors }) {
+function SheetContent({ colors, onClose, title, children, closeLabel, stableHeight }: Omit<SheetProps, 'visible'> & { colors: Colors }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [frameHeight, setFrameHeight] = useState<number | null>(null);
   const compact = responsiveLayout({ width, height: frameHeight ?? height, insets }).compactHeight;
+  // Filtered results should not pull a focused search box toward the keyboard.
+  const panelHeight = compact ? '100%' : '92%';
   const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
   const offset = useRef(0);
   const focusedWithin = useRef(false);
@@ -105,7 +107,7 @@ function SheetContent({ colors, onClose, title, children, closeLabel }: Omit<She
   return <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={{ flex: 1 }}>
     <View onLayout={event => setFrameHeight(event.nativeEvent.layout.height)} style={{ flex: 1, backgroundColor: colors.overlay, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right, justifyContent: width > 700 && !compact ? 'center' : 'flex-end', alignItems: 'center' }}>
       <Pressable accessibilityLabel={closeLabel ?? "Close dialog"} accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} />
-      <SafeAreaView edges={['bottom']} style={{ width: '100%', maxWidth: 560, maxHeight: compact ? '100%' : '92%', flexShrink: 1, backgroundColor: colors.sheet, borderTopLeftRadius: compact ? 20 : 32, borderTopRightRadius: compact ? 20 : 32, borderBottomLeftRadius: width > 700 && !compact ? 32 : 0, borderBottomRightRadius: width > 700 && !compact ? 32 : 0, padding: compact ? 12 : 24 }}>
+      <SafeAreaView edges={['bottom']} style={{ width: '100%', maxWidth: 560, maxHeight: panelHeight, height: stableHeight ? panelHeight : undefined, flexShrink: 1, backgroundColor: colors.sheet, borderTopLeftRadius: compact ? 20 : 32, borderTopRightRadius: compact ? 20 : 32, borderBottomLeftRadius: width > 700 && !compact ? 32 : 0, borderBottomRightRadius: width > 700 && !compact ? 32 : 0, padding: compact ? 12 : 24 }}>
         {!compact && <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.sheetBorder, alignSelf: 'center', marginBottom: 16 }} />}
         <Row><Label size={compact ? 18 : 22} bold style={{ flex: 1 }}>{title}</Label><IconButton name="close" label={closeLabel ?? "Close"} onPress={onClose} /></Row>
         <ScrollView ref={scroll} style={{ flexShrink: 1, minHeight: 0 }} onFocus={() => { focusedWithin.current = true; revealFocused(); }} onBlur={() => { focusedWithin.current = false; }} onLayout={revealFocused} onScroll={event => { offset.current = event.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} scrollsChildToFocus automaticallyAdjustKeyboardInsets={false} keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: compact ? 12 : 16, paddingTop: compact ? 8 : 24, paddingBottom: compact ? 8 : 16 }}>{children}</ScrollView>

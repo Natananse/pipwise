@@ -15,9 +15,9 @@ import { ErrorState, Icon, Label, LoadingState, Row } from './design';
 import { ScreenSystemBars } from './ScreenSystemBars';
 
 export const referenceColors = {
-  bg: '#F4F6F1', white: '#FFFFFF', ink: '#202622', muted: '#68736A',
+  bg: '#F4F6F1', white: '#FFFFFF', ink: '#202622', muted: '#62695F',
   // Retain legacy accent names so existing screens inherit the new palette.
-  blue: '#202622', green: '#138360', red: '#C44850', line: '#E1E6DE', purple: '#C7D8C3',
+  blue: '#202622', green: '#18754D', red: '#B33F48', line: '#E1E6DE', purple: '#C7D8C3',
   charcoal: '#191D1B', mint: '#00DDA8', lemon: '#F5F749',
   heroStart: '#191D1B', heroEnd: '#303B32',
 };
@@ -37,7 +37,7 @@ export function ReferenceHeader() {
   return <View style={{ paddingTop: insets.top + (compact ? 6 : 14), paddingBottom: compact ? 6 : 16, paddingHorizontal: 16, overflow: 'hidden' }}>
     <ReferenceGradient />
     <Row style={{ maxWidth: 1120, width: '100%', alignSelf: 'center', gap: 10, flexWrap: 'wrap' }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={am ? "የልምምድ ፖርትፎሊዮን ይመልከቱ" : "View virtual portfolio"} onPress={() => router.push('/portfolio')} style={({ pressed }) => ({ minHeight: 42, borderRadius: 26, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#FFFFFF65', backgroundColor: '#FFFFFF16', opacity: pressed ? 0.65 : 1 })}><CoinMark /><Label size={15} bold color="white">{money(summary(wallet, quotes).equity).replace('$', '')}</Label></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={am ? "የልምምድ ፖርትፎሊዮን ይመልከቱ" : "View virtual portfolio"} onPress={() => router.push('/portfolio')} style={({ pressed }) => ({ minHeight: 48, borderRadius: 26, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#FFFFFF65', backgroundColor: '#FFFFFF16', opacity: pressed ? 0.65 : 1 })}><CoinMark /><Label size={15} bold color="white">{money(summary(wallet, quotes).equity).replace('$', '')}</Label></Pressable>
       <Row style={{ gap: 12 }}>
         <ReferenceRoundButton name="folder-open-outline" label={am ? "ፖርትፎሊዮና የግብይት ታሪክ" : "Portfolio and trade history"} onPress={() => router.push('/portfolio')} />
         <ReferenceRoundButton name="scan-outline" label={am ? "ነጻ የግራፍ አሰልጣኝ ይክፈቱ" : "Open free Chart coach"} onPress={() => router.push('/chart-coach')} />
@@ -46,7 +46,7 @@ export function ReferenceHeader() {
   </View>;
 }
 export function ReferenceRoundButton({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ height: 44, width: 44, borderRadius: 22, borderWidth: 1, borderColor: '#FFFFFF65', backgroundColor: '#FFFFFF16', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}><Icon name={name} size={22} color="white" /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ height: 48, width: 48, borderRadius: 24, borderWidth: 1, borderColor: '#FFFFFF65', backgroundColor: '#FFFFFF16', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}><Icon name={name} size={22} color="white" /></Pressable>;
 }
 export function ReferenceCard({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   return <View style={[{ backgroundColor: 'white', borderRadius: 24, borderWidth: 1, borderColor: referenceColors.line, padding: 20, gap: 16 }, style]}>{children}</View>;

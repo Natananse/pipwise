@@ -155,7 +155,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
         <Ionicons name={tool.icon} size={20} color={controlColor} />
       </Pressable>)}
   </Row>;
-  const showToolbarZoom = tradePresentation && fill && chartAvailable && (fullScreen || width >= 500 || (fillHeight ?? availableHeight) >= 320);
+  const showToolbarZoom = tradePresentation && fill && chartAvailable && (fullScreen || width >= 448 || (fillHeight ?? availableHeight) >= 320);
   const tools: ChartTool[] = [
     { label: am ? 'የቀድሞ ሻማዎችን አሳይ' : 'Pan to earlier candles', icon: 'chevron-back', disabled: !chartAvailable || !controller.controls.canEarlier, onPress: () => act(controller.panEarlier) },
     zoomOut, zoomIn,

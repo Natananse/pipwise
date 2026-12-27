@@ -23,11 +23,11 @@ const palette = {
 };
 const light = {
   ...palette, bg: '#F4F6F1', card: '#FFFFFF', raised: '#EBEFE7',
-  text: '#202622', sub: '#68736A', border: '#E1E6DE',
+  text: '#202622', sub: '#62695F', border: '#E1E6DE',
   primary: '#202622', onPrimary: '#FFFFFF',
-  sheet: '#FFFFFF', sheetText: '#202622', sheetSub: '#68736A', sheetBorder: '#E1E6DE', sheetRaised: '#F0F3EC', sheetUp: '#138360', sheetDown: '#C44850',
+  sheet: '#FFFFFF', sheetText: '#202622', sheetSub: '#62695F', sheetBorder: '#E1E6DE', sheetRaised: '#F0F3EC', sheetUp: '#18754D', sheetDown: '#B33F48',
   tab: '#191D1B', activeTab: '#F5F7F2', onActiveTab: '#191D1B',
-  danger: '#C44850', up: '#138360', down: '#C44850',
+  danger: '#B33F48', up: '#18754D', down: '#B33F48',
 };
 const dark: typeof light = {
   ...palette, bg: palette.darkBg, card: palette.darkSurface, raised: palette.darkRaised,

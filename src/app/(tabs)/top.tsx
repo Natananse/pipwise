@@ -12,7 +12,7 @@ export default function Top() {
   const am = language === 'am';
   const lessonCount = lessons.filter(lesson => completed.includes(lesson.id)).length;
   const hasClosed = wallet.history.length > 0;
-  return <ReferenceScreen header={null} contentStyle={{ gap: 16, maxWidth: 760 }}>
+  return <ReferenceScreen reserveDock header={null} contentStyle={{ gap: 16, maxWidth: 760 }}>
     <Label bold size={26}>{am ? 'የልምምድ ሂደቴ' : 'Your progress'}</Label>
     <PracticeProgress />
     <ReferenceCard>

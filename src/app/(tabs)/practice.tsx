@@ -204,7 +204,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           <Label bold size={18}>{asset.symbol}</Label>
           <Icon name="chevron-down" size={16} />
         </Row>
-        <Label muted size={11}>{am ? 'የልምምድ ገንዘብና ዋጋ' : 'Practice money · Simulated prices'}</Label>
+        <Label muted size={11}>{am ? 'የልምምድ ገንዘብና ዋጋ' : width < 360 || fontScale > 1.1 || landscape ? 'Simulated prices' : 'Practice money · Simulated prices'}</Label>
       </Pressable>
       <TradeHeroQuote am={am} asset={asset} quote={formatQuote(asset)} paused={paused} compact />
     </Row>
@@ -284,7 +284,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
       <AppButton label={am ? 'ፖርትፎሊዮና የግብይት ታሪክ' : 'Portfolio and trade history'} icon="wallet-outline" variant="secondary" onPress={() => { setDetailsOpen(false); openPortfolio(); }} />
       <AppButton label={am ? 'ሙሉ የግብይት ማስጠንቀቂያ' : 'Full trading disclaimer'} icon="information-circle-outline" variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/disclaimer'); }} />
     </Sheet>
-    <Sheet visible={marketInfo} closeLabel={am ? 'ዝጋ' : undefined} title={am ? 'ገበያዎችና የክትትል ዝርዝር' : 'Markets and watchlist'} onClose={() => setMarketInfo(false)}>
+    <Sheet visible={marketInfo} stableHeight closeLabel={am ? 'ዝጋ' : undefined} title={am ? 'ገበያዎችና የክትትል ዝርዝር' : 'Markets and watchlist'} onClose={() => setMarketInfo(false)}>
       <AppInput label={am ? 'ገበያ ይፈልጉ' : 'Find a market'} autoCorrect={false} autoCapitalize="none" returnKeyType="search" value={search} onChangeText={setSearch} placeholder={am ? 'ቢትኮይን፣ ወርቅ ወይም EUR/USD' : 'Try Bitcoin, gold or EUR/USD'} />
       <Row style={{ gap: 8, flexWrap: 'wrap' }}>{(['all', 'watchlist'] as const).map(value => <AppButton key={value} compact label={value === 'all' ? (am ? 'ሁሉም' : 'All markets') : `${am ? 'የምከታተላቸው' : 'Watchlist'} (${watchlist.length})`} variant={marketList === value ? 'primary' : 'secondary'} onPress={() => changeMarketList(value)} />)}</Row>
       {matches.map(item => <View key={item.symbol} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

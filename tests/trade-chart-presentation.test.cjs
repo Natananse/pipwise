@@ -281,3 +281,13 @@ test('full-screen Trade exposes zoom, reset and a stable history-limit notice in
     assert.equal(notice.props.pointerEvents, 'none');
   }
 });
+
+test('wide landscape panes fit inline zoom controls even beside a visible order panel', () => {
+  const h = fixture('trade', { candles: Array(120).fill({}) });
+  const render = () => h.render({ fill: true, fullScreen: false, fillHeight: 220 });
+  walk(render(), node => node.props.accessibilityLabel?.includes('Pinch to zoom'))[0].props.onLayout({ nativeEvent: { layout: { width: 465 } } });
+  const tree = render();
+  for (const label of ['Zoom out', 'Zoom in', 'Reset chart view']) {
+    assert.ok(walk(tree, (node, parents) => outsideSheets(node, parents) && node.props.accessibilityLabel === label).length, label);
+  }
+});

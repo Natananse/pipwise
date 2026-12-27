@@ -28,9 +28,9 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: T
   const chrome = useSyncExternalStore(tradeChrome.subscribe, tradeChrome.getSnapshot, tradeChrome.getServerSnapshot);
   const compact = width > height;
   const wide = width > navigationLayout.wideBreakpoint;
-  const currentRailHeight = compact ? 44 : railItemHeight;
+  const currentRailHeight = compact ? 48 : railItemHeight;
   const currentRailGap = compact ? 4 : railGap;
-  const currentPadding = compact && !wide ? 4 : padding;
+  const currentPadding = compact && !wide ? 2 : padding;
   const concealed = chrome.active && (chrome.fullScreen || chrome.enabled && chrome.hidden);
   const reducedMotion = useReducedMotion();
   const routes = state.routes.filter(route => route.name !== 'news');
@@ -74,12 +74,12 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: T
 
   if (keyboardVisible) return null;
   return <View pointerEvents="box-none" style={wide ? [styles.rail, { left: insets.left, paddingTop: insets.top + (compact ? 4 : 20), paddingBottom: insets.bottom + (compact ? 4 : 20) }] : [styles.mobile, { bottom: insets.bottom + navigationLayout.dockBottomGap, left: insets.left + navigationLayout.dockSideGap, right: insets.right + navigationLayout.dockSideGap }]}>
-    {concealed && !chrome.fullScreen && <Pressable accessibilityRole="button" accessibilityLabel="Show navigation" onPress={() => tradeChrome.reveal()} style={{ minWidth: 100, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7F5EF', borderRadius: 22, borderWidth: 1, borderColor: '#DDE2D7' }}><View style={{ width: 36, height: 4, backgroundColor: '#62695F', borderRadius: 2 }} /></Pressable>}
+    {concealed && !chrome.fullScreen && <Pressable accessibilityRole="button" accessibilityLabel="Show navigation" onPress={() => tradeChrome.reveal()} style={{ minWidth: 100, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7F5EF', borderRadius: 22, borderWidth: 1, borderColor: '#DDE2D7' }}><View style={{ width: 36, height: 4, backgroundColor: '#62695F', borderRadius: 2 }} /></Pressable>}
     <Animated.View pointerEvents={concealed ? 'none' : 'auto'} accessibilityElementsHidden={concealed} importantForAccessibility={concealed ? 'no-hide-descendants' : 'auto'} style={{ opacity: visibility, transform: [{ translateY: visibility.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }], position: concealed ? 'absolute' : 'relative', display: chrome.fullScreen ? 'none' : 'flex', width: '100%', alignItems: 'center' }}>
     <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)} style={[styles.dock, wide ? styles.railDock : styles.mobileDock, compact && (wide ? { gap: currentRailGap } : { height: navigationLayout.compactDockHeight, maxWidth: 320, padding: currentPadding })]}>
       {measuredWidth > 0 && selectedIndex >= 0 && <Animated.View pointerEvents="none" style={[styles.indicator, {
         left: currentPadding, top: currentPadding,
-        width: wide ? measuredWidth - padding * 2 : slotWidth, height: wide ? currentRailHeight : compact ? 44 : navigationLayout.dockHeight - padding * 2,
+        width: wide ? measuredWidth - padding * 2 : slotWidth, height: wide ? currentRailHeight : compact ? currentRailHeight : navigationLayout.dockHeight - padding * 2,
         transform: wide ? [{ translateY: position }] : [{ translateX: position }],
       }]} />}
       {routes.map(route => {
@@ -90,9 +90,9 @@ export function FloatingTabBar({ state, descriptors, emitter, navigateToTab }: T
         return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={options.tabBarAccessibilityLabel || title} accessibilityState={{ selected: focused }} aria-selected={focused} onPress={() => {
           const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
           if (!focused && !event.defaultPrevented) navigateToTab(route.key);
-        }} onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })} style={({ pressed }) => [styles.tab, wide ? styles.railTab : styles.mobileTab, compact && { minHeight: 44, height: currentRailHeight }, { opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.94 : 1 }] }]}>
-          <Ionicons name={focused ? icon.filled : icon.outline} size={22} color={focused ? c.charcoal : '#ABB3AC'} />
-          {!compact && <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.label, { color: focused ? c.charcoal : '#ABB3AC', fontFamily: focused ? fonts.extraBold : fonts.medium }]}>{title}</Text>}
+        }} onLongPress={() => emitter.emit({ type: 'tabLongPress', target: route.key })} style={({ pressed }) => [styles.tab, wide ? styles.railTab : styles.mobileTab, compact && { minHeight: 48, height: currentRailHeight, gap: 1 }, { opacity: pressed ? 0.6 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.94 : 1 }] }]}>
+          <Ionicons name={focused ? icon.filled : icon.outline} size={compact ? 19 : 22} color={focused ? c.charcoal : '#ABB3AC'} />
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={1.3} style={[styles.label, { color: focused ? c.charcoal : '#ABB3AC', fontFamily: /[\u1200-\u139f]/.test(title) ? fonts.ethiopic : focused ? fonts.extraBold : fonts.medium }]}>{title}</Text>
         </Pressable>;
       })}
     </View>
@@ -107,8 +107,8 @@ const styles = StyleSheet.create({
   mobileDock: { width: '100%', maxWidth: 390, height: navigationLayout.dockHeight, flexDirection: 'row' },
   railDock: { width: 88, gap: railGap },
   indicator: { position: 'absolute', left: padding, top: padding, backgroundColor: '#F5F7F2', borderRadius: 29 },
-  tab: { alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 44 },
+  tab: { alignItems: 'center', justifyContent: 'center', gap: 3, minWidth: 48 },
   mobileTab: { flex: 1, minHeight: 54 },
   railTab: { height: railItemHeight },
-  label: { fontSize: 9, lineHeight: 13, textAlign: 'center' },
+  label: { fontSize: 10, lineHeight: 14, textAlign: 'center' },
 });
