@@ -176,6 +176,20 @@ test('a rolling history preserves the fractional timestamp anchor and clamps rem
   assert.equal(h.read().viewport.count, 20);
 });
 
+test('price-only ticks preserve the exact fractional viewport at current epoch timestamps', () => {
+  const source = series(30_000_000);
+  const h = fixture({ candles: source });
+  const anchor = { start: 31.123456789, count: 27.3412 };
+  h.write(v => { v.viewport.value = anchor; });
+  for (let i = 0; i < 8; i++) {
+    const candles = source.slice();
+    candles[119] = { ...candles[119], close: 101 + i / 10 };
+    h.update({ candles });
+    h.write(v => assert.equal(v.viewport.value, anchor));
+    assert.equal(h.read().candles[119].close, 101 + i / 10);
+  }
+});
+
 test('identity change resets viewport and inspection, and empty data stays safe', () => {
   const h = fixture();
   h.write(value => {

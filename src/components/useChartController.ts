@@ -3,7 +3,7 @@ import { useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN, scheduleOnUI } from 'react-native-worklets';
 import {
   type ChartCandle, type ChartViewport, clampViewport, initialViewport,
-  prepareChartData, zoomViewport,
+  minimumChartBars, prepareChartData, zoomViewport,
 } from '../lib/chartViewport';
 
 type Controls = { canEarlier: boolean; canLater: boolean; canZoomIn: boolean; canZoomOut: boolean };
@@ -15,8 +15,8 @@ function availableControls(viewport: ChartViewport, length: number): Controls {
   return {
     canEarlier: current.start > epsilon,
     canLater: current.start + current.count < length - epsilon,
-    canZoomIn: zoomViewport(current, 1.5, 0.5, length).count < current.count - epsilon,
-    canZoomOut: zoomViewport(current, 1 / 1.5, 0.5, length).count > current.count + epsilon,
+    canZoomIn: current.count > minimumChartBars + epsilon,
+    canZoomOut: current.count < length - epsilon,
   };
 }
 
@@ -33,6 +33,10 @@ function preserveAnchor(viewport: ChartViewport, previous: readonly ChartCandle[
   const index = Math.min(previous.length - 1, Math.max(0, Math.floor(viewport.start)));
   const fraction = viewport.start - index;
   const after = previous[Math.min(previous.length - 1, index + 1)];
+  // A price tick changes OHLC without changing these timestamps. Leave the
+  // fractional viewport untouched instead of round-tripping via epoch millis.
+  if (previous.length === next.length && next[index].time === previous[index].time
+    && next[Math.min(next.length - 1, index + 1)].time === after.time) return viewport;
   const time = previous[index].time + (after.time - previous[index].time) * fraction;
   let left = 0;
   let right = next.length - 1;
@@ -86,15 +90,13 @@ export function useChartController({ candles, identity, initialCount, forming = 
       const current = clampViewport(viewport.value, previous.length);
       const changedSeries = seriesIdentity.value !== identity;
       const followsLatest = current.start + current.count >= previous.length - epsilon && !interacting.value;
-      let next = changedSeries || !previous.length
+      const next = changedSeries || !previous.length
         ? initialViewport(candles.length, initialCount)
+        : followsLatest ? initialViewport(candles.length, current.count)
         : preserveAnchor(current, previous, candles);
-      if (!changedSeries && previous.length && followsLatest) {
-        next = clampViewport({ start: candles.length - current.count, count: current.count }, candles.length);
-      }
       sharedCandles.value = candles;
       prepared.value = preparedData;
-      viewport.value = next;
+      if (next.start !== viewport.value.start || next.count !== viewport.value.count) viewport.value = next;
       seriesIdentity.value = identity;
       if (changedSeries || !candles.length) {
         priceOffset.value = 0;

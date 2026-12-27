@@ -32,8 +32,12 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
   const id = useId().replace(/:/g, '');
   const top = 16;
   const bottom = height - 32;
-  const layout = { left: 8, top, width: Math.max(1, plotW - 16), height: bottom - top, precision };
-  const geometry = useDerivedValue(() => buildChartGeometry(prepared.value, viewport.value, layout, average, Math.max(16, Math.min(180, Math.floor(plotW / 1.5))), priceOffset?.value ?? 0));
+  const geometry = useDerivedValue(() => buildChartGeometry(
+    prepared.value, viewport.value,
+    { left: 8, top, width: Math.max(1, plotW - 16), height: bottom - top, precision },
+    average, Math.max(16, Math.min(180, Math.floor(plotW / 1.5))), priceOffset?.value ?? 0,
+    mode === 'Line' ? 'Line' : 'Candles',
+  ));
   const visibleLevels = showLevels ? levels : [];
   const lineProps = useAnimatedProps(() => ({ d: geometry.value.linePath }));
   const areaProps = useAnimatedProps(() => ({ d: geometry.value.areaPath }));
@@ -80,7 +84,7 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
             </> : <>
               <AnimatedPath animatedProps={upWickProps} stroke={paint.up} strokeWidth={1} fill="none" />
               <AnimatedPath animatedProps={downWickProps} stroke={paint.down} strokeWidth={1} fill="none" />
-              <AnimatedPath animatedProps={upProps} stroke={paint.up} strokeWidth={0.8} fill={tradeStyle ? paint.up : 'none'} />
+              <AnimatedPath animatedProps={upProps} stroke={paint.up} strokeWidth={0.8} fill="none" />
               <AnimatedPath animatedProps={downProps} stroke={paint.down} strokeWidth={0.8} fill={paint.down} />
             </>}
             {average && <AnimatedPath animatedProps={averageProps} stroke={averageColor} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />}
@@ -123,10 +127,14 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   }, (next, previous) => {
     // Only text is sent to React at a bounded rate; plot geometry never crosses
     // back to JS during a gesture. Native paths keep updating on the UI thread.
-    const now = Date.now();
-    if (!previous || next.active !== previous.active || now - lastSent.value >= 80) { lastSent.value = now; scheduleOnRN(setSnapshot, next); }
-    // A paused/static chart still gets its final exact labels after motion ends.
     cancelAnimation(trailing);
+    const now = Date.now();
+    if (!previous || next.active !== previous.active || now - lastSent.value >= 80) {
+      lastSent.value = now;
+      scheduleOnRN(setSnapshot, next);
+      return;
+    }
+    // A paused/static chart still gets its final exact labels after motion ends.
     trailing.set(0);
     trailing.set(withDelay(90, withTiming(1, { duration: 0 }, finished => { if (finished) scheduleOnRN(setSnapshot, next); }), ReduceMotion.Never));
   });
@@ -134,6 +142,7 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   const top = 16;
   const bottom = height - 32;
   const markerY = Math.max(top + 12, Math.min(bottom - 12, snapshot.active ? snapshot.cursorY : snapshot.lastY));
+  const ticks = bottom - top < 4 * (axisFontSize + 6) ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
   const time = (value: number) => {
     if (!Number.isFinite(value)) return '—';
     const utc = new Date(value).toISOString();
@@ -143,24 +152,29 @@ function ChartAxes({ prepared, viewport, crosshair, geometry, width, height, plo
   };
   return <>
     {snapshot.latest && <G clipPath={`url(#${clipId})`}>{levels.filter(level => !level.label.startsWith('Prior') && level.price >= snapshot.low && level.price <= snapshot.high).map(level => <SvgText key={level.label} x={7} y={Math.max(top + 8, top + (snapshot.high - level.price) / Math.max(Number.EPSILON, snapshot.high - snapshot.low) * (bottom - top) - 4)} fill={level.color} fontSize={8} fontFamily={fonts.medium}>{level.label.split(' · ')[0].toUpperCase()}</SvgText>)}</G>}
-    {[0, 0.25, 0.5, 0.75, 1].map(fraction => {
+    {ticks.map(fraction => {
       const y = top + fraction * (bottom - top);
       const covered = Math.abs(y - markerY) < 14 + axisFontSize / 2;
       return <SvgText key={fraction} x={plotW + 8} y={y + 3} opacity={covered ? 0 : 1} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium}>{(snapshot.high - fraction * (snapshot.high - snapshot.low)).toFixed(precision)}</SvgText>;
     })}
-    {[snapshot.startTime, snapshot.midTime, snapshot.endTime].map((value, index) => <SvgText key={index} x={8 + index / 2 * (plotW - 16)} y={height - 8} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{time(value)}</SvgText>)}
+    {[snapshot.startTime, snapshot.midTime, snapshot.endTime].map((value, index) => {
+      if (index === 1 && (plotW < 16 + 3 * time(value).length * axisFontSize * 0.68 || value === snapshot.startTime || value === snapshot.endTime)) return null;
+      if (index === 2 && snapshot.startTime === snapshot.endTime) return null;
+      return <SvgText key={index} x={8 + index / 2 * (plotW - 16)} y={height - 8} fill={paint.axis} fontSize={axisFontSize} fontFamily={fonts.medium} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'}>{time(value)}</SvgText>;
+    })}
     <Rect x={plotW + 2} y={markerY - 12} width={width - plotW - 2} height={24} rx={5} fill={paint.price} />
     <SvgText x={plotW + (width - plotW) / 2} y={markerY + 3.5} fill={paint.onPrice} fontSize={axisFontSize} fontFamily={fonts.bold} textAnchor="middle">{(snapshot.active ? snapshot.cursorPrice : snapshot.close).toFixed(precision)}</SvgText>
   </>;
 }
 
 /** Independent text updates keep React OHLC rendering out of the gesture path. */
-export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, frame, axisColor, up, down, muted, inspectionOnly = false }: Values & { plotW: number; precision: number; frame: string; axisColor: string; up: string; down: string; muted: string; inspectionOnly?: boolean }) {
+export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, frame, axisColor, up, down, muted, inspectionOnly = false, am = false }: Values & { plotW: number; precision: number; frame: string; axisColor: string; up: string; down: string; muted: string; inspectionOnly?: boolean; am?: boolean }) {
   const [reading, setReading] = useState<{ candle: PreparedChartData['candles'][number]; active: boolean } | null>(null);
   const lastSent = useSharedValue(0);
   const trailing = useSharedValue(0);
   useEffect(() => () => cancelAnimation(trailing), [trailing]);
   useAnimatedReaction(() => {
+    if (inspectionOnly && !crosshair.value.active) return null;
     const candles = prepared.value.candles;
     const view = clampViewport(viewport.value, candles.length);
     const ratio = crosshair.value.active ? (crosshair.value.x - 8) / Math.max(1, plotW - 16) : 1;
@@ -168,9 +182,16 @@ export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, 
     return { candle: candles[index], active: crosshair.value.active };
   }, (next, previous) => {
     cancelAnimation(trailing);
-    if (!next.candle) { scheduleOnRN(setReading, null); return; }
+    if (!next?.candle) {
+      if (previous?.candle) scheduleOnRN(setReading, null);
+      return;
+    }
     const now = Date.now();
-    if (next.candle && (!previous?.candle || next.active !== previous.active || now - lastSent.value >= 80)) { lastSent.value = now; scheduleOnRN(setReading, next); }
+    if (!previous?.candle || next.active !== previous.active || now - lastSent.value >= 80) {
+      lastSent.value = now;
+      scheduleOnRN(setReading, next);
+      return;
+    }
     trailing.set(0);
     trailing.set(withDelay(90, withTiming(1, { duration: 0 }, finished => { if (finished) scheduleOnRN(setReading, next); }), ReduceMotion.Never));
   });
@@ -181,10 +202,14 @@ export function ChartReadout({ prepared, viewport, crosshair, plotW, precision, 
   const closeColor = direction > 0 ? up : direction < 0 ? down : muted;
   return <View pointerEvents={inspectionOnly ? 'none' : undefined} style={inspectionOnly ? { position: 'absolute', left: 8, right: 8, bottom: 32, zIndex: 2, padding: 8, borderRadius: 12, backgroundColor: '#FFFFFFF2', gap: 4 } : { gap: 4 }}>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, rowGap: 4, minHeight: 20 }}>
-      {(['open', 'high', 'low', 'close'] as const).map((key, index) => <View key={key} style={{ flex: 1, flexBasis: plotW < 220 ? '44%' : '20%', flexDirection: 'row', gap: 4, alignItems: 'center' }}>
+      {(['open', 'high', 'low', 'close'] as const).map((key, index) => <View key={key} style={{ flex: 1, flexBasis: plotW < 280 ? '44%' : '20%', flexDirection: 'row', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
         <Label size={inspectionOnly ? 11 : 9} color={muted}>{['O', 'H', 'L', 'C'][index]}</Label><Label size={inspectionOnly ? 11 : 9} color={key === 'close' ? closeColor : muted}>{candle ? `${key === 'close' ? arrow : ''}${candle[key].toFixed(precision)}` : '—'}</Label>
       </View>)}
     </View>
-    {candle && <Label size={inspectionOnly ? 11 : 9} color={axisColor}>{reading?.active ? 'Selected bar' : 'Latest visible bar'} · {frame === '1D' ? `${new Date(candle.time).toISOString().slice(0, 10)} · UTC date anchor` : `${new Date(candle.time).toISOString().slice(0, 16).replace('T', ' ')} UTC · open time`}</Label>}
+    {candle && <Label size={inspectionOnly ? 11 : 9} color={axisColor}>
+      {am ? (reading?.active ? 'የተመረጠው ሻማ' : 'የመጨረሻው የሚታይ ሻማ') : (reading?.active ? 'Selected bar' : 'Latest visible bar')} · {frame === '1D'
+        ? `${new Date(candle.time).toISOString().slice(0, 10)} · ${am ? 'የUTC ቀን' : 'UTC date anchor'}`
+        : `${new Date(candle.time).toISOString().slice(0, 16).replace('T', ' ')} UTC · ${am ? 'የመክፈቻ ሰዓት' : 'open time'}`}
+    </Label>}
   </View>;
 }

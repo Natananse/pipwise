@@ -262,3 +262,22 @@ test('Trade tokens keep readable text/actions and an eight-point spacing scale w
   assert.ok(Object.values(tokens.tradeSpace).every(value => value % 8 === 0));
   assert.ok(!fs.readFileSync('src/lib/tradeTheme.ts', 'utf8').includes('ThemeProvider'));
 });
+
+test('full-screen Trade exposes zoom, reset and a stable history-limit notice in either language', () => {
+  const h = fixture('trade', { candles: Array(120).fill({}) });
+  h.controller.controls.canZoomOut = false;
+  for (const [language, minus, plus, reset, status] of [
+    ['en', 'Zoom out', 'Zoom in', 'Reset chart view', 'Showing all 120 bars'],
+    ['am', 'ገበታውን አሳንስ', 'ገበታውን አጉላ', 'ገበታውን ወደ መጀመሪያው እይታ መልስ', 'ሁሉም ሻማዎች ይታያሉ'],
+  ]) {
+    const tree = h.render({ fill: true, fullScreen: true, fillHeight: 440, language });
+    const visible = label => walk(tree, (node, parents) => outsideSheets(node, parents) && node.props.accessibilityLabel === label)[0];
+    assert.equal(visible(minus).props.disabled, true);
+    assert.ok(visible(plus));
+    assert.ok(visible(reset));
+    const notice = walk(tree, node => node.props.accessibilityLiveRegion === 'polite')[0];
+    assert.equal(text(notice).trim(), status);
+    assert.equal(notice.props.style.position, 'absolute', 'The notice cannot resize a plot in the middle of a pinch');
+    assert.equal(notice.props.pointerEvents, 'none');
+  }
+});
