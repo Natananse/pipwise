@@ -64,3 +64,18 @@ test('translation preserves English and has a safe fallback for untranslated app
   assert.equal(translate('ar', 'Choose your language'), 'اختر لغتك');
   assert.equal(translate('am', 'Trade'), 'ግብይት');
 });
+
+test('the welcome message follows all ten languages and account and disclaimer prompts use Amharic', () => {
+  for (const language of languages.filter(item => item.code !== 'en')) {
+    for (const key of ['Welcome to PipWise', 'Learn trading. Practice without risking real money.']) {
+      assert.notEqual(translate(language.code, key), key);
+    }
+  }
+  for (const key of ['Full name', 'I have a recovery code', 'Enter the six-digit code from your email.',
+    'Choose a new password', 'Choose your country', 'I understand · Continue', 'Before you practice',
+    'Stop loss and take profit levels are practice targets. Close simulated positions manually in Portfolio.']) {
+    assert.match(translate('am', key), /[\u1200-\u139f]/);
+    assert.equal(translate('en', key), key);
+  }
+  assert.match(translate('am', 'Resume practice · {amount} virtual balance'), /\{amount\}/);
+});
