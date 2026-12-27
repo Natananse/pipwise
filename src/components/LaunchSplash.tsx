@@ -47,22 +47,18 @@ export function LaunchSplash({ fontsReady, resourcesReady, language, onComplete 
       setIntroFinished(true);
     };
     // Some native animation callbacks can be interrupted during reload/resume.
-    const fallback = setTimeout(finishIntro, reducedMotion ? 50 : 2200);
+    const fallback = setTimeout(finishIntro, reducedMotion ? 50 : 600);
     const duration = (value: number) => reducedMotion ? 0 : value;
-    const animation = Animated.sequence([
-      Animated.parallel([
-        Animated.timing(mark, { toValue: 1, duration: duration(750), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
-        Animated.timing(orbit, { toValue: 1, duration: duration(1300), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
-        Animated.timing(progress, { toValue: 1, duration: duration(1400), easing: Easing.inOut(Easing.quad), useNativeDriver, isInteraction: false }),
-        Animated.sequence([
-          Animated.delay(duration(280)),
-          Animated.timing(wordmark, { toValue: 1, duration: duration(600), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
-        ]),
-        Animated.stagger(duration(90), candles.map(value => Animated.timing(value, {
-          toValue: 1, duration: duration(620), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false,
-        }))),
-      ]),
-      Animated.delay(duration(100)),
+    // Keep the brand reveal concurrent with startup work. No extra dwell
+    // after the last candle, even on a fully restored offline launch.
+    const animation = Animated.parallel([
+      Animated.timing(mark, { toValue: 1, duration: duration(210), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
+      Animated.timing(orbit, { toValue: 1, duration: duration(300), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
+      Animated.timing(progress, { toValue: 1, duration: duration(300), easing: Easing.inOut(Easing.quad), useNativeDriver, isInteraction: false }),
+      Animated.timing(wordmark, { toValue: 1, duration: duration(240), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false }),
+      Animated.stagger(duration(25), candles.map(value => Animated.timing(value, {
+        toValue: 1, duration: duration(200), easing: Easing.out(Easing.cubic), useNativeDriver, isInteraction: false,
+      }))),
     ]);
     animation.start(({ finished }) => { if (finished) { clearTimeout(fallback); setIntroFinished(true); } });
     return () => { clearTimeout(fallback); animation.stop(); };
@@ -74,7 +70,7 @@ export function LaunchSplash({ fontsReady, resourcesReady, language, onComplete 
       if (!completed.current) { completed.current = true; onComplete(); }
     };
     const fallback = setTimeout(complete, reducedMotion ? 50 : 400);
-    const exit = Animated.timing(opacity, { toValue: 0, duration: reducedMotion ? 0 : 200, useNativeDriver, isInteraction: false });
+    const exit = Animated.timing(opacity, { toValue: 0, duration: reducedMotion ? 0 : 150, useNativeDriver, isInteraction: false });
     exit.start(({ finished }) => {
       if (finished) { clearTimeout(fallback); complete(); }
     });
@@ -121,7 +117,7 @@ export function LaunchSplash({ fontsReady, resourcesReady, language, onComplete 
         <Label size={12} color="#A3AAA7" style={{ textAlign: 'center', maxWidth: 272, lineHeight: 20 }}>{onboardingText(language, 'Build confidence, one practice trade at a time.')}</Label>
       </Animated.View>
       <View style={styles.loadingArea}>
-        {introFinished && !resourcesReady && reducedMotion === false ? <ActivityIndicator accessibilityLabel="Preparing your workspace" color={lime} /> : <View accessibilityRole="progressbar" accessibilityLabel="Preparing your workspace" accessibilityState={{ busy: true }} style={styles.progressTrack}><Animated.View style={[styles.progressFill, { transform: [{ scaleX: progress.interpolate({ inputRange: [0, 1], outputRange: [0.06, 1] }) }] }]} /></View>}
+        {introFinished && !resourcesReady && reducedMotion === false ? <ActivityIndicator accessibilityLabel={onboardingText(language, 'Preparing your workspace')} color={lime} /> : <View accessibilityRole="progressbar" accessibilityLabel={onboardingText(language, 'Preparing your workspace')} accessibilityState={{ busy: true }} style={styles.progressTrack}><Animated.View style={[styles.progressFill, { transform: [{ scaleX: progress.interpolate({ inputRange: [0, 1], outputRange: [0.06, 1] }) }] }]} /></View>}
       </View>
     </SafeAreaView>
   </Animated.View>;
