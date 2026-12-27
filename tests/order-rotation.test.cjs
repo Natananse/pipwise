@@ -81,6 +81,7 @@ function fixture() {
 
 test('actual embedded order keeps quantity, SL/TP and review through repeated rotation/fullscreen without executing', async () => {
   const h = fixture();
+  assert.match(h.text(), /These targets are reminders. Close the trade yourself in Portfolio/);
   h.input('Quantity (units)', '100');
   h.input('Stop loss (optional)', '1.08');
   h.input('Take profit (optional)', '1.10');

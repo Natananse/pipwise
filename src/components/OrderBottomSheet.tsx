@@ -43,7 +43,7 @@ export function OrderBottomSheet({
   onInputBlur?: () => void;
   onPortfolio?: () => void;
 }) {
-  const { wallet, trade } = useWorkspace();
+  const { wallet, trade, language } = useWorkspace();
   const { snapshot, ready, quotes } = useDemoMarket();
   const { colors } = useTheme();
   const [quantity, setQuantity] = useState("");
@@ -176,6 +176,9 @@ export function OrderBottomSheet({
                 <AppButton compact variant="secondary" label="25% funds" onPress={() => allocateFunds(0.25)} />
                 <AppButton compact variant="secondary" label="50% funds" onPress={() => allocateFunds(0.5)} />
               </Row>
+              <Label muted size={13}>{language === 'am'
+                ? 'እነዚህ የዋጋ ግቦች ናቸው። ግብይቱ በራሱ አይዘጋም። በፖርትፎሊዮ ውስጥ እርስዎ ይዝጉት።'
+                : 'These targets are reminders. Close the trade yourself in Portfolio.'}</Label>
               <View onLayout={event => { fieldOffsets.current.sl = event.nativeEvent.layout.y; }}><AppInput
                 label="Stop loss (optional)"
                 keyboardType="decimal-pad"
