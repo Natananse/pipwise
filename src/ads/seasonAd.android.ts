@@ -1,10 +1,16 @@
 import { isRunningInExpoGo } from 'expo';
-import { AppState } from 'react-native';
+import { AppState, TurboModuleRegistry } from 'react-native';
 import type { AdPrivacyResult, SeasonAdResult } from './seasonAd';
 
 // The native module isn't linked in Expo Go. Import it only on supported builds.
 export const supportsSeasonAds = !isRunningInExpoGo();
 type AdsSdk = typeof import('react-native-google-mobile-ads');
+// The SDK calls getEnforcing at module evaluation. Metro reports a fatal
+// exception before an import catch can recover on older native binaries.
+function loadAdSdk(): Promise<AdsSdk> {
+  if (!TurboModuleRegistry.get('RNGoogleMobileAdsModule')) throw new Error('Ad services unavailable.');
+  return import('react-native-google-mobile-ads');
+}
 const productionUnit = 'ca-app-pub-3677004432811896/2224876374';
 const useLiveAds = !__DEV__ && process.env.EXPO_PUBLIC_ADMOB_LIVE === '1';
 let consentUpdate: Promise<boolean> | undefined;
@@ -50,7 +56,7 @@ function updateConsent(sdk: AdsSdk) {
 export async function refreshAdConsent(): Promise<void> {
   if (!supportsSeasonAds) return;
   try {
-    await updateConsent(await import('react-native-google-mobile-ads'));
+    await updateConsent(await loadAdSdk());
   } catch {
     // Missing native code must not crash launch or unlock a season.
   }
@@ -61,7 +67,7 @@ export async function showAdPrivacyOptions(): Promise<AdPrivacyResult> {
   if (busy || formPending) return 'busy';
   busy = true;
   try {
-    const sdk = await import('react-native-google-mobile-ads');
+    const sdk = await loadAdSdk();
     await updateConsent(sdk);
     const info = await waitFor(sdk.AdsConsent.getConsentInfo(), 15000);
     if (info.privacyOptionsRequirementStatus === 'NOT_REQUIRED') return 'not-required';
@@ -93,7 +99,7 @@ export async function showSeasonAd(onEarned: () => void, owner?: AbortSignal): P
   });
   busy = true;
   try {
-    const sdk = await import('react-native-google-mobile-ads');
+    const sdk = await loadAdSdk();
     const refreshed = await waitFor(updateConsent(sdk), undefined, signal);
     if (signal?.aborted || AppState.currentState !== 'active') return 'closed';
     // On network failure UMP may still have a valid decision from a prior session.

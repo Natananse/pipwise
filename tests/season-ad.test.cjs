@@ -50,8 +50,14 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
   };
   const api = local({
     expo: { isRunningInExpoGo: () => expoGo },
-    'react-native': { AppState: appState },
-    ...(!missingSdk && { 'react-native-google-mobile-ads': sdk }),
+    'react-native': { AppState: appState, TurboModuleRegistry: { get(name) {
+      assert.equal(name, 'RNGoogleMobileAdsModule');
+      return missingSdk ? null : {};
+    } } },
+    get 'react-native-google-mobile-ads'() {
+      if (missingSdk) events.push('unsafe SDK evaluation');
+      return sdk;
+    },
   }, {
     __DEV__: dev, AbortController,
     process: { env: { EXPO_PUBLIC_ADMOB_LIVE: live ? '1' : undefined } },
@@ -282,6 +288,7 @@ test('missing native SDK keeps the Android gate enabled, Expo Go skips it', asyn
     await api.refreshAdConsent();
     assert.equal(api.supportsSeasonAds, !expoGo);
     assert.equal(await show(), 'unavailable');
+    assert.equal(await api.showAdPrivacyOptions(), expoGo ? 'not-required' : 'unavailable');
     assert.deepEqual(events, []);
   }
 });
