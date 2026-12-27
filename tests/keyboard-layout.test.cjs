@@ -180,3 +180,25 @@ test('floating dock hides for the native keyboard, returns with safe clearance a
   cleanup.forEach(effect => effect());
   assert.deepEqual(removed.sort(), ['keyboardDidHide', 'keyboardDidShow']);
 });
+
+test('large screens paint the margin behind the floating rail, with no margin in full screen', () => {
+  const chrome = { active: true, fullScreen: false };
+  const navigation = load('src/lib/navigation.ts');
+  const { default: Layout } = load('src/app/(tabs)/_layout.tsx', {
+    react: { ...react, useSyncExternalStore: (_subscribe, get) => get() },
+    'react-native': native('android', 1200), 'expo-router': { Tabs: 'Tabs' },
+    '../../lib/tradeChrome': { tradeChrome: { getSnapshot: () => chrome } },
+    '../../lib/theme': { ThemeSurface: 'ThemeSurface' }, '../../lib/tradeTheme': { tradeColors: { bg: 'trade' } },
+    '../../components/reference': { referenceColors: { bg: 'light' } },
+    '../../lib/haptics': {}, '../../lib/navigation': navigation, '../../components/FloatingTabBar': {},
+    '../../lib/workspace': { useWorkspace: () => ({ t: label => label }) },
+  });
+  const background = () => nodes(Layout()).find(node => node.type === 'View').props.style.backgroundColor;
+  const margin = () => nodes(Layout()).find(node => node.type === 'Tabs').props.screenOptions.sceneStyle.marginLeft;
+  assert.equal(background(), 'trade');
+  assert.equal(margin(), navigation.navigationLayout.railWidth);
+  chrome.fullScreen = true;
+  assert.equal(margin(), 0);
+  chrome.active = false;
+  assert.equal(background(), 'light');
+});

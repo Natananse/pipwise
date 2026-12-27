@@ -148,3 +148,23 @@ test('unknown native dimensions wait, web remains responsive, and cleanup remove
   const web = fixture({ startup: true, platform: 'web' });
   assert.equal(web.starts, 1); assert.equal(web.timerCount, 0); web.unmount();
 });
+
+test('wide Android launch and setup remain usable when the OS retains landscape on a tablet', () => {
+  const splash = fixture({ startup: true, width: 1200, height: 800 });
+  assert.equal(splash.starts, 1);
+  assert.equal(splash.timerCount, 0);
+  splash.advance(11000);
+  assert.doesNotMatch(splash.text(), /Turn your device upright/);
+  splash.unmount();
+
+  const wizard = fixture({ width: 1024, height: 600 });
+  wizard.draft('saved choice');
+  assert.equal(wizard.timerCount, 0);
+  assert.equal(wizard.all().find(node => node.props.importantForAccessibility === 'auto').props.pointerEvents, 'auto');
+  wizard.window(1024, 599);
+  assert.equal(wizard.timerCount, 1);
+  wizard.window(1024, 600);
+  assert.equal(wizard.node('Probe').props.draft, 'saved choice');
+  assert.equal(wizard.timerCount, 0);
+  wizard.unmount();
+});

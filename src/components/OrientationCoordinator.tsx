@@ -54,9 +54,11 @@ export function useOrientationStatus() { return useSyncExternalStore(subscribeSt
 
 function usePortraitPresentation(required: boolean) {
   const { width, height } = useWindowDimensions();
-  // A browser follows its resizable viewport; it has no native app orientation owner.
-  const portrait = Platform.OS === 'web' || width > 0 && height >= width;
-  const waiting = required && !portrait;
+  // Wide Android windows can remain landscape despite a portrait request.
+  // The centered setup frame fits when the shorter side is at least 600dp.
+  const largeAndroidWindow = Platform.OS === 'android' && Math.min(width, height) >= 600;
+  const fits = Platform.OS === 'web' || largeAndroidWindow || width > 0 && height >= width;
+  const waiting = required && !fits;
   const [attempt, setAttempt] = useState(0);
   const wait = useMemo(() => ({ waiting, attempt }), [waiting, attempt]);
   const [expiredWait, setExpiredWait] = useState<typeof wait | null>(null);
@@ -82,7 +84,7 @@ function PortraitWait({ dark, failed, retry }: { dark: boolean; failed: boolean;
   </ScrollView>;
 }
 
-/** Do not start or run the welcome animation while its portrait window is unavailable. */
+/** Keep the welcome visible for its full duration on small, rotating screens. */
 export function PortraitStartupGate({ children }: { children: React.ReactNode }) {
   const presentation = usePortraitPresentation(true);
   return <View style={{ flex: 1, backgroundColor: '#0D1011' }}>{presentation.waiting
