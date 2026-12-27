@@ -23,6 +23,8 @@ import { stageRegistrationDetails, syncPendingRegistrationDetails } from "../lib
 import { accountErrorMessage, normalizeEmailCode, validAccountEmail, validEmailCode } from "../lib/accountAccess";
 import { responsiveLayout } from "../lib/responsiveLayout";
 
+type AccessAction = 'email' | 'demo' | 'google' | 'apple' | 'verify' | 'resend' | 'recovery';
+
 export default function Auth() {
   const { startDemo, beginPasswordRecovery } = useSession();
   const { t, language, wallet, loaded, storageScope } = useWorkspace();
@@ -46,7 +48,9 @@ export default function Auth() {
   const appleAvailable = appleAuthEnabled && Platform.OS !== 'android';
   const nativeProviders = Platform.OS !== 'web' && (googleAuthEnabled || appleAvailable);
   const [privacyOpen, setPrivacyOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [activeAction, setActiveAction] = useState<AccessAction | null>(null);
+  const busy = activeAction !== null;
+  const actionState = (action: AccessAction) => ({ disabled: busy, busy: activeAction === action });
   const [confirmationPending, setConfirmationPending] = useState(false);
   const [confirmationCode, setConfirmationCode] = useState('');
   const submitting = useRef(false);
@@ -55,12 +59,12 @@ export default function Auth() {
   const [phoneNumber, setPhoneNumber] = useState('');
 
   // On success the session listener updates and the guard moves us to the app.
-  const run = async (fn: () => Promise<void>) => {
+  const run = async (action: AccessAction, fn: () => Promise<void>) => {
     if (submitting.current) return;
     submitting.current = true;
     setMessage("");
     setMessageTone("info");
-    setBusy(true);
+    setActiveAction(action);
     try {
       await fn();
     } catch (e: unknown) {
@@ -76,7 +80,7 @@ export default function Auth() {
       }
     } finally {
       submitting.current = false;
-      setBusy(false);
+      setActiveAction(null);
     }
   };
 
@@ -91,7 +95,7 @@ export default function Auth() {
     router.push('/reset-password');
   };
   const submit = () =>
-    run(async () => {
+    run('email', async () => {
       if (confirmationPending) return;
       if (!validAccountEmail(email)) throw new Error("Enter a valid email address.");
       if (!reset && password.length < 8) throw new Error("Use a password of at least 8 characters.");
@@ -104,12 +108,13 @@ export default function Auth() {
         const session = await withStartupTimeout(createAccount(email.trim(), password, displayName), "Creating your account took too long. Check your email for a code before trying to register again.", 25000);
         setShow(false);
         setProvidersOpen(false);
-        setConfirmationPending(!session);
         try {
           await withStartupTimeout(stageRegistrationDetails(email, details), "Saving your profile took too long.");
           if (session) await withStartupTimeout(syncPendingRegistrationDetails(session), "Saving your profile took too long.");
         } catch {
           throw new Error('Your account was created, but your country and phone details could not be saved yet. Confirm your email, then add them from your profile.');
+        } finally {
+          setConfirmationPending(!session);
         }
         if (!session) {
           setMessage(t("Check your email for a confirmation code. Check your spam folder before requesting another code."));
@@ -119,12 +124,12 @@ export default function Auth() {
       }
     });
 
-  const google = () => run(async () => {
+  const google = () => run('google', async () => {
     // The system browser remains open while the user chooses and confirms an
     // account. Only the network steps inside the flow have a timeout.
     await signInWithGoogle(authRedirectUri());
   });
-  const apple = () => run(async () => {
+  const apple = () => run('apple', async () => {
     await signInWithApple(authRedirectUri());
   });
 
@@ -155,15 +160,18 @@ export default function Auth() {
     });
     return () => back.remove();
   }, [confirmationPending, providersOpen, reset, signUp, switchMode]));
-  const verifyConfirmation = () => run(async () => {
+  const verifyConfirmation = () => run('verify', async () => {
     if (!validEmailCode(confirmationCode)) throw new Error('Enter the six-digit code from your email.');
     await withStartupTimeout(verifyEmail(email.trim(), confirmationCode.trim()), 'Confirmation took too long. Check your connection and try again.');
     // Verification already consumed the code. A connection failure during
     // sign-in should leave an editable login form, never a second OTP prompt.
-    switchMode(false);
-    await withStartupTimeout(signIn(email.trim(), password), 'Email confirmed. Sign-in took too long. Check your connection and try again.', 21000);
+    try {
+      await withStartupTimeout(signIn(email.trim(), password), 'Email confirmed. Sign-in took too long. Check your connection and try again.', 21000);
+    } finally {
+      switchMode(false);
+    }
   });
-  const resendConfirmation = () => run(async () => {
+  const resendConfirmation = () => run('resend', async () => {
     await withStartupTimeout(resendVerification(email.trim()), 'The request took too long. Check your connection and try again.');
     setConfirmationCode('');
     setMessage(t('A new code was requested. Check your inbox and spam folder.'));
@@ -210,15 +218,16 @@ export default function Auth() {
         </View>
 
         {demo && !reset && !signUp && !confirmationPending && <Pressable accessibilityRole="button" accessibilityLabel={demoTitle}
-          accessibilityHint={t("Continue in demo mode")} accessibilityState={{ disabled: busy, busy }} disabled={busy}
-          onPress={() => run(startDemo)} style={({ pressed }) => [styles.demo, { flexDirection: rowDirection, opacity: busy ? 0.55 : pressed ? 0.75 : 1 }]}>
+          accessibilityHint={t("Continue in demo mode")} accessibilityState={actionState('demo')} disabled={busy}
+          onPress={() => run('demo', startDemo)} style={({ pressed }) => [styles.demo, { flexDirection: rowDirection, opacity: busy && activeAction !== 'demo' ? 0.55 : pressed ? 0.75 : 1 }]}>
           <Icon name="wallet-outline" size={21} color={lime} />
           <View style={{ flex: 1, gap: 5 }}>
             <Label bold size={14} color={lime} style={textDirection}>{demoTitle}</Label>
             {!newWallet && <Label size={12} color="#FFFFFF" style={textDirection}>{t('Available cash')} {money(demo.available)} · {t('Reserved')} {money(demo.reserved)}</Label>}
             <Label size={12} color="#F4F3EF" style={textDirection}>{t("No account needed · No withdrawals")}</Label>
           </View>
-          <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />
+          {activeAction === 'demo' ? <ActivityIndicator size="small" color={lime} />
+            : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />}
         </Pressable>}
 
         {confirmationPending ? <View style={styles.formCard}>
@@ -231,14 +240,16 @@ export default function Auth() {
               onSubmitEditing={verifyConfirmation} style={[styles.input, styles.code]} />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Verify email")}
-            accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={verifyConfirmation}
-            style={[styles.primary, { flexDirection: rowDirection, opacity: busy ? 0.6 : 1 }]}>
+            accessibilityState={actionState('verify')} disabled={busy} onPress={verifyConfirmation}
+            style={[styles.primary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'verify' ? 0.6 : 1 }]}>
             <Label bold color={ink} style={{ flexShrink: 1 }}>{t("Verify email")}</Label>
-            {busy && <ActivityIndicator size="small" color={ink} />}
+            {activeAction === 'verify' && <ActivityIndicator size="small" color={ink} />}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Resend confirmation email")}
-            disabled={busy} onPress={resendConfirmation} style={[styles.secondary, { opacity: busy ? 0.5 : 1 }]}>
-            <Label bold size={13} color={ink}>{t("Resend confirmation email")}</Label>
+            accessibilityState={actionState('resend')} disabled={busy} onPress={resendConfirmation}
+            style={[styles.secondary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'resend' ? 0.5 : 1 }]}>
+            <Label bold size={13} color={ink} style={{ flexShrink: 1 }}>{t("Resend confirmation email")}</Label>
+            {activeAction === 'resend' && <ActivityIndicator size="small" color={ink} />}
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Back to sign in")} disabled={busy}
             onPress={() => switchMode(false)} style={[styles.back, { flexDirection: rowDirection }]}>
@@ -330,12 +341,15 @@ export default function Auth() {
           </View>}
 
           {notice}
-          <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} accessibilityState={{ disabled: busy, busy }}
-            disabled={busy} onPress={submit} style={({ pressed }) => [styles.primary, { flexDirection: rowDirection, opacity: busy ? 0.6 : pressed ? 0.75 : 1 }]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} accessibilityState={actionState('email')}
+            disabled={busy} onPress={submit} style={({ pressed }) => [styles.primary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'email' ? 0.6 : pressed ? 0.75 : 1 }]}>
             <Label bold size={15} color={ink} style={{ flexShrink: 1 }}>{actionLabel}</Label>
-            {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={ink} />}
+            {activeAction === 'email' ? <ActivityIndicator size="small" color={ink} /> : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={ink} />}
           </Pressable>
-          {reset && <Pressable accessibilityRole="button" accessibilityLabel={t("I have a recovery code")} disabled={busy} onPress={() => run(async () => enterRecoveryCode())} style={styles.secondary}><Label bold size={13} color={ink}>{t("I have a recovery code")}</Label></Pressable>}
+          {reset && <Pressable accessibilityRole="button" accessibilityLabel={t("I have a recovery code")} accessibilityState={actionState('recovery')}
+            disabled={busy} onPress={() => run('recovery', async () => enterRecoveryCode())} style={styles.secondary}>
+            <Label bold size={13} color={ink}>{t("I have a recovery code")}</Label>
+          </Pressable>}
           {!reset && nativeProviders && (
             <Pressable accessibilityRole="button" accessibilityLabel={t("Other sign-in options")}
               accessibilityState={{ disabled: busy, expanded: providersOpen }} disabled={busy}
@@ -347,15 +361,15 @@ export default function Auth() {
           {!reset && (!nativeProviders || providersOpen) && <>
             {nativeProviders && <Label size={13} color={muted} style={textDirection}>{providerHint}</Label>}
             {googleAuthEnabled && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")}
-              accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={{ disabled: busy, busy }}
-              disabled={busy} onPress={google} style={({ pressed }) => [styles.secondary, { flexDirection: rowDirection, opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}>
-              <Icon name="logo-google" size={17} color={ink} />
+              accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={actionState('google')}
+              disabled={busy} onPress={google} style={({ pressed }) => [styles.secondary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'google' ? 0.5 : pressed ? 0.6 : 1 }]}>
+              {activeAction === 'google' ? <ActivityIndicator size="small" color={ink} /> : <Icon name="logo-google" size={17} color={ink} />}
               <Label bold size={13} color={ink} style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Google")}</Label>
             </Pressable>}
             {appleAvailable && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Apple")}
-              accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={{ disabled: busy, busy }}
-              disabled={busy} onPress={apple} style={({ pressed }) => [styles.secondary, styles.apple, { flexDirection: rowDirection, opacity: busy ? 0.5 : pressed ? 0.6 : 1 }]}>
-              <Icon name="logo-apple" size={18} color="#FFFFFF" />
+              accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={actionState('apple')}
+              disabled={busy} onPress={apple} style={({ pressed }) => [styles.secondary, styles.apple, { flexDirection: rowDirection, opacity: busy && activeAction !== 'apple' ? 0.5 : pressed ? 0.6 : 1 }]}>
+              {activeAction === 'apple' ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon name="logo-apple" size={18} color="#FFFFFF" />}
               <Label bold size={13} color="#FFFFFF" style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Apple")}</Label>
             </Pressable>}
           </>}

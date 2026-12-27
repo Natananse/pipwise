@@ -44,7 +44,7 @@ function form({ pending = null, params = {}, ready = true } = {}) {
     '../components/design': { AppButton: 'button', AppInput: 'input', Label: 'text' },
     '../lib/session': { useSession: () => session },
     '../lib/workspace': { useWorkspace: () => ({ t: value => value }) },
-    '../lib/neonAuth': { resetPassword: async (...args) => { requests.push(args); } },
+    '../lib/neonAuth': { resetPassword: async (...args) => { requests.push(args); }, requestPasswordReset: async email => { requests.push(['resend', email]); } },
     '../lib/startupTasks': { withStartupTimeout: value => value },
   })('src/app/reset-password').default;
   function render() {
@@ -147,4 +147,17 @@ test('changing the recovery email invalidates an old code and duplicate taps iss
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(h.routes, []);
   assert.deepEqual(h.requests, [['123456', 'new-password', 'new@example.test']]);
+});
+
+test('requesting a fresh code marks only resend as busy and disables saving meanwhile', async () => {
+  const h = form({ pending: { email: 'a@example.test' } });
+  h.field('Request another code').onPress();
+  h.render();
+  assert.equal(h.field('Request another code').busy, true);
+  assert.equal(h.field('Save new password').busy, false);
+  assert.equal(h.field('Save new password').disabled, true);
+  await new Promise(resolve => setImmediate(resolve));
+  h.render();
+  assert.equal(h.field('Save new password').disabled, false);
+  assert.deepEqual(h.requests, [['resend', 'a@example.test']]);
 });

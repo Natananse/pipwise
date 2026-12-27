@@ -21,7 +21,8 @@ export default function ResetPassword() {
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [action, setAction] = useState<'save' | 'resend' | null>(null);
+  const busy = action !== null;
   const [saved, setSaved] = useState(false);
   const submitting = useRef(false);
   useEffect(() => {
@@ -63,24 +64,24 @@ export default function ResetPassword() {
     if (!token && !validEmailCode(code)) { setError('Enter the six-digit code from your email.'); return; }
     if (password.length < 8) { setError('Use a password of at least 8 characters.'); return; }
     if (password !== confirmation) { setError('Your passwords do not match.'); return; }
-    submitting.current = true; setBusy(true);
+    submitting.current = true; setAction('save');
     try {
       await withStartupTimeout(resetPassword(token || code.trim(), password, token ? undefined : email.trim()), 'Updating your password took too long. Check your connection and try again.');
       clearPasswordRecovery(); setSaved(true); setToken(''); setEmail(''); setPassword(''); setConfirmation(''); setCode('');
     } catch (cause) { setError(accountErrorMessage(cause, 'Your password could not be updated. Please try again.')); }
-    finally { submitting.current = false; setBusy(false); }
+    finally { submitting.current = false; setAction(null); }
   };
   const resend = async () => {
     if (submitting.current) return;
     setError(''); setNotice('');
     if (!validAccountEmail(email)) { setError('Enter your account email address.'); return; }
-    submitting.current = true; setBusy(true);
+    submitting.current = true; setAction('resend');
     try {
       await withStartupTimeout(requestPasswordReset(email.trim()), 'The request took too long. Check your connection and try again.');
       setCode('');
       setNotice('If an account exists, a new recovery code has been requested. Check your inbox and spam folder.');
     } catch (cause) { setError(accountErrorMessage(cause, 'The recovery code could not be requested. Please try again.')); }
-    finally { submitting.current = false; setBusy(false); }
+    finally { submitting.current = false; setAction(null); }
   };
   const title = saved ? 'Password updated' : 'Choose a new password';
   const detail = saved ? 'Use your new password the next time you sign in.' : token
@@ -104,8 +105,8 @@ export default function ResetPassword() {
         onPress={() => setShow(!show)} variant="ghost" disabled={busy} />
       {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="polite"><Label color="#A33F32">{t(error)}</Label></View>}
       {!!notice && <View accessibilityRole="alert" accessibilityLiveRegion="polite"><Label color="#4B6334">{t(notice)}</Label></View>}
-      <AppButton label={t('Save new password')} onPress={() => { void save(); }} busy={busy} />
-      {!token && <AppButton label={t('Request another code')} onPress={() => { void resend(); }} variant="secondary" disabled={busy} />}
+      <AppButton label={t('Save new password')} onPress={() => { void save(); }} busy={action === 'save'} disabled={busy} />
+      {!token && <AppButton label={t('Request another code')} onPress={() => { void resend(); }} variant="secondary" busy={action === 'resend'} disabled={busy} />}
       <AppButton label={t('Back to sign in')} onPress={leave} variant="secondary" disabled={busy} />
     </>}
   </AuthFlowScreen>;

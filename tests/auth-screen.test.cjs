@@ -123,7 +123,7 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
   }
   render();
   return {
-    calls, detailWrites, recovery, find,
+    calls, detailWrites, recovery, find, render,
     back() { const handled = back?.(); render(); return handled; },
     blur() { cleanup?.(); },
     details(countryCode, phoneNumber = '') { const field = allNodes().find(node => node.type === 'RegistrationFields'); assert.ok(field); field.props.onCountryChange(countryCode); field.props.onPhoneChange(phoneNumber); render(); },
@@ -451,4 +451,33 @@ test('leaving sign-up clears private details while preserving the email for sign
   assert.equal(fixture.find('Full name').props.value, '');
   assert.equal(fixture.find('Email address').props.value, 'example@example.test');
   assert.doesNotMatch(fixture.text(), /912 345 678/);
+});
+
+test('only the chosen demo, email, provider or code action shows progress while all submissions are locked', async () => {
+  const demo = 'Practice with $10,000 virtual funds';
+  const verify = 'Verify email', resend = 'Resend confirmation email';
+  const entry = [demo, 'Sign in', 'Continue with Google', 'Continue with Apple'];
+  for (const label of [...entry, verify, resend]) {
+    const apple = label === 'Continue with Apple';
+    const h = screen({ platform: apple ? 'ios' : 'android', socialEnabled: true });
+    await h.press('Other sign-in options');
+    h.enter('Email address', 'sample@example.test');
+    h.enter('Password', 'sample-password');
+    if (!entry.includes(label)) {
+      await h.press('Sign in');
+      h.enter('Email confirmation code', '012345');
+    }
+    const start = h.find(label, 'button').props.onPress;
+    const request = start();
+    h.render();
+    const choices = apple ? entry : entry.slice(0, 3);
+    for (const key of entry.includes(label) ? choices : [verify, resend]) {
+      const option = h.find(key, 'button');
+      assert.equal(option.props.disabled, true);
+      assert.equal(option.props.accessibilityState.busy, key === label);
+      assert.equal(JSON.stringify(option).includes('ActivityIndicator'), key === label);
+    }
+    assert.equal(h.back(), apple ? undefined : true);
+    await request;
+  }
 });
