@@ -5,6 +5,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { local } = require('./support/local.cjs');
 
 function replayHarness(pickChartUpload) {
+  const workspace = { storageScope: 'demo', loaded: true, milestones: [], update(patch) { Object.assign(workspace,patch); workspace.milestones.push(patch); } };
   const slots = [], effects = [], timers = new Map(), saved = [];
   let index = 0, listener, tree, id = 0, focused = true;
   const changed = (slot, deps) => !slot || deps.some((d,i) => slot.deps[i] !== d);
@@ -34,7 +35,7 @@ function replayHarness(pickChartUpload) {
     '../components/design': {AppButton:'button',Chip:'chip',Label:'label',Row:'row',Sheet:'sheet',ConfirmationDialog:'confirm'},
     '../components/PracticeScreen':{PracticeScreen:'page',PracticeAction:'button'},
     '../components/reference':{ReferenceCard:'card'}, '../components/TradingChart':{TradingChart:'chart'},
-    '../lib/chartUploads':{pickChartUpload}, '../lib/workspace':{useWorkspace:()=>({storageScope:'demo'})},
+    '../lib/chartUploads':{pickChartUpload}, '../lib/workspace':{useWorkspace:()=>workspace},
     './learnerStorage':{
       readLearnerData:async()=>null, saveLearnerData:async(_scope,_key,raw)=>{saved.push(JSON.parse(raw));},
     },
@@ -60,7 +61,7 @@ function replayHarness(pickChartUpload) {
     }
   };
   return {
-    saved,timers,
+    saved,timers,workspace,
     async settle(){for(let i=0;i<15;i++){await Promise.resolve();render();}},
     chart(){return find(n=>n.type==='chart').props.external;},
     button(label){return find(n=>n.props?.label===label)?.props;},
@@ -96,6 +97,19 @@ test('replay controls pass visible bars only, persist once per tap and stop play
   app.focus(false);await app.settle();app.focus(true);await app.settle();
   assert.equal(app.timers.size,0);
   assert.equal(app.chart().candles.length,42);
+});
+
+test('replay milestone is recorded once, only after the last candle is saved', async () => {
+  const app = replayHarness();
+  await app.settle();
+  for (let i = 0; i < 120 && app.button('Next candle'); i++) {
+    assert.equal(app.workspace.milestones.length, 0);
+    app.press('Next candle');
+    await app.settle();
+  }
+  assert.equal(app.workspace.milestones.length, 1);
+  assert.equal(app.workspace.completedReplay, true);
+  assert.equal(app.button('Next candle'), undefined);
 });
 
 test('cancel keeps a selected local replay file, failed replacement cannot submit the older file', async () => {

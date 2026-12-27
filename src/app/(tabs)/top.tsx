@@ -1,36 +1,40 @@
-import { PracticeProgress } from '../../components/PracticeProgress';
 import { router } from 'expo-router';
 import React from 'react';
-import { View, useWindowDimensions } from 'react-native';
-import { AppButton, Icon, Label, Row } from '../../components/design';
-import { ReferenceCard, ReferenceScreen, referenceColors as c } from '../../components/reference';
+import { View } from 'react-native';
+import { PracticeProgress } from '../../components/PracticeProgress';
+import { AppButton, Label } from '../../components/design';
+import { ReferenceCard, ReferenceScreen } from '../../components/reference';
 import { lessons } from '../../lib/lessons';
 import { useWorkspace } from '../../lib/workspace';
-import { responsiveLayout } from '../../lib/responsiveLayout';
 
 export default function Top() {
-  const compact = responsiveLayout(useWindowDimensions()).compactHeight;
-  const { completed, wallet } = useWorkspace();
+  const { completed, wallet, language } = useWorkspace();
+  const am = language === 'am';
   const lessonCount = lessons.filter(lesson => completed.includes(lesson.id)).length;
-  return <ReferenceScreen>
-    <View style={{ alignItems: 'center', gap: compact ? 6 : 10, paddingTop: 8, paddingBottom: 8 }}><View style={{ height: compact ? 44 : 68, width: compact ? 44 : 68, borderRadius: compact ? 16 : 24, backgroundColor: '#FFF2C9', alignItems: 'center', justifyContent: 'center' }}><Icon name="trophy" size={compact ? 26 : 35} color="#D7A53D" /></View><Label bold size={compact ? 24 : 28} color={c.ink}>Your practice progress</Label><Label muted size={12} style={{ textAlign: 'center' }}>Build good habits. Review what you have learned.</Label></View>
+  const hasClosed = wallet.history.length > 0;
+  return <ReferenceScreen header={null} contentStyle={{ gap: 16, maxWidth: 760 }}>
+    <Label bold size={26}>{am ? 'የልምምድ ሂደቴ' : 'Your progress'}</Label>
     <PracticeProgress />
-    <ReferenceCard style={{ backgroundColor: '#EFF4FF', borderColor: '#DCE6FB' }}><Label bold size={17}>Your progress on this device</Label><Row style={{ flexWrap: 'wrap', gap: 16 }}><View style={compact ? { flexGrow: 1, minWidth: 120 } : undefined}><Label bold size={25} color={c.blue}>{lessonCount}/{lessons.length}</Label><Label muted size={11}>Lessons completed</Label></View><View style={compact ? { flexGrow: 1, minWidth: 120 } : undefined}><Label bold size={25} color={c.blue}>{wallet.history.length}</Label><Label muted size={11}>Closed practice trades</Label></View></Row></ReferenceCard>
     <ReferenceCard>
-      <Label bold size={19}>Virtual challenge · No real funding</Label>
-      <Label muted>Practice protecting a separate balance under a fixed set of example limits.</Label>
-      <AppButton label="Explore virtual challenge" onPress={() => router.push('/virtual-challenge')} />
+      <Label bold size={18}>{am ? 'የመማሪያ መንገድ' : 'Learning path'}</Label>
+      <Label muted>{lessonCount === 0
+        ? (am ? 'በመጀመሪያው ትምህርት ይጀምሩ። የመጀመሪያዎቹ 10 ትምህርቶች ነፃ ናቸው።' : 'Start with lesson 1. Your first 10 lessons are free.')
+        : lessonCount === lessons.length
+          ? (am ? 'ሁሉንም ትምህርቶች አጠናቀዋል። ርዕስ መርጠው ይከልሱ።' : 'All lessons complete. Pick a topic to review.')
+          : (am ? 'ካቆሙበት ይቀጥሉ ወይም ያለፉ ስህተቶችን ይከልሱ።' : 'Resume your course or review earlier mistakes.')}</Label>
+      <AppButton label={am ? 'ትምህርቶችን ይክፈቱ' : 'Open lessons'} variant="secondary" icon="book-outline" onPress={() => router.push('/(tabs)/learn')} />
+      <View style={{ height: 1, backgroundColor: '#E1E6DE' }} />
+      <Label bold size={18}>{am ? 'የግብይት ማስታወሻ' : 'Trading journal'}</Label>
+      <Label muted>{hasClosed
+        ? (am ? 'የዘጉትን ግብይት፣ ወጪና ውጤት ይመልከቱ።' : 'Review costs, results and notes on closed trades.')
+        : (am ? 'የልምምድ ግብይት ሲዘጉ ውጤቱ እዚህ ይታያል።' : 'Close a virtual trade to see its result and record what you learned.')}</Label>
+      <AppButton label={hasClosed ? (am ? 'ፖርትፎሊዮን ይመልከቱ' : 'Review portfolio') : (am ? 'ልምምድ ይጀምሩ' : 'Open practice')} variant="secondary" icon={hasClosed ? 'pie-chart-outline' : 'swap-horizontal-outline'} onPress={() => router.push(hasClosed ? { pathname: '/portfolio', params: { view: 'history' } } : '/(tabs)/practice')} />
     </ReferenceCard>
     <ReferenceCard>
-      <Label bold size={19}>Keep learning</Label>
-      <Label muted size={13}>{lessonCount === 0 ? 'Start a lesson to learn market concepts and check your understanding.' : lessonCount === lessons.length ? 'You have completed every lesson. Revisit a topic and test what you remember.' : 'Continue your lessons or revisit a topic you want to understand better.'}</Label>
-      <AppButton label="Open lessons" icon="book-outline" onPress={() => router.push('/(tabs)/learn')} />
+      <Label bold size={18}>{am ? 'የልምምድ ፈተና' : 'Virtual challenge'}</Label>
+      <Label muted>{am ? 'በተለየ የልምምድ ሂሳብ የኪሳራ ገደቦችን ማክበር ይለማመዱ። እውነተኛ ገንዘብ አይሰጥም።' : 'Practice staying within loss limits on a separate virtual balance. No real funding.'}</Label>
+      <AppButton label={am ? 'ፈተናውን ይመልከቱ' : 'Explore virtual challenge'} variant="secondary" onPress={() => router.push('/virtual-challenge')} />
     </ReferenceCard>
-    <ReferenceCard>
-      <Label bold size={19}>Reflect on your practice</Label>
-      <Label muted size={13}>{wallet.history.length ? 'Review your closed practice trades, costs and results in your portfolio.' : 'Practice with virtual funds and moving simulated prices. Closed positions will appear in your portfolio.'}</Label>
-      <AppButton label={wallet.history.length ? 'Review portfolio' : 'Open practice'} icon={wallet.history.length ? 'pie-chart-outline' : 'swap-horizontal-outline'} onPress={() => router.push(wallet.history.length ? { pathname: '/portfolio', params: { view: 'history' } } : '/(tabs)/practice')} />
-    </ReferenceCard>
-    <Label muted size={11}>Your lesson progress and virtual trades are stored on this device. Simulated results do not predict real trading outcomes.</Label>
+    <Label muted size={12}>{am ? 'ሂደትዎ በዚህ መሣሪያ ላይ ይቀመጣል። የልምምድ ውጤት የእውነተኛ ግብይት ውጤትን አይተነብይም።' : 'Progress is saved on this device. Simulated results do not predict real trading outcomes.'}</Label>
   </ReferenceScreen>;
 }

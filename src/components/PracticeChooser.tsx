@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { usePracticeDay } from '../lib/usePracticeDay';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { beginDaily, dailyStatus, nextDay, startPuzzle, type PracticeLog } from '../lib/practiceLog';
@@ -8,14 +9,10 @@ import { AppButton, AppInput, Label, Row, Sheet } from './design';
 export function PracticeChooser({ log, update, onCharts }: {
   log: PracticeLog; update: (change: (old: PracticeLog) => PracticeLog) => void; onCharts: () => void;
 }) {
-  const [now, setNow] = useState(() => new Date());
+  const now = usePracticeDay();
   const [show, setShow] = useState(false);
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
-  useEffect(() => {
-    const clock = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(clock);
-  }, []);
   const { unfinished, today } = dailyStatus(log, now);
   const daily = () => { update(old => beginDaily(old, new Date())); setShow(false); };
   const choose = (code: string) => {

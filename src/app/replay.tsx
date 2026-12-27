@@ -17,7 +17,7 @@ const utc = (time: number) => new Date(time).toISOString().replace('T', ' ').rep
 const actionLabel = { buy: 'Buy', sell: 'Sell', wait: 'Wait', close: 'Close', hold: 'Hold', watch: 'Watch' };
 
 export default function Replay() {
-  const { storageScope } = useWorkspace();
+  const { storageScope, loaded, completedReplay, update } = useWorkspace();
   const { height } = useWindowDimensions();
   const [session, setSession] = useState<ReplaySession | null>(null);
   const [error, setError] = useState('');
@@ -38,6 +38,12 @@ export default function Replay() {
     });
     return () => { mounted = false; };
   }, [attempt, storageScope]);
+  // Only restored or successfully persisted final frames are eligible.
+  useEffect(() => {
+    if (loaded && !completedReplay && session?.scope === storageScope && session.frame.finished) {
+      update({ completedReplay: true });
+    }
+  }, [completedReplay, loaded, session, storageScope, update]);
   useFocusEffect(useCallback(() => {
     active.current = true;
     const subscription = AppState.addEventListener('change', state => { if (state !== 'active') play(false); });
