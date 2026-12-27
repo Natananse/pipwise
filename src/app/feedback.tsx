@@ -19,6 +19,7 @@ export default function Feedback() {
   const compact = responsiveLayout(useWindowDimensions()).compactHeight;
   const { session } = useSession();
   const { language } = useWorkspace();
+  const backLabel = language === 'am' ? 'ወደ ቅንብሮች ተመለስ' : 'Back to settings';
   const [rating, setRating] = useState(0);
   const [category, setCategory] = useState<FeedbackCategory>('other');
   const [message, setMessage] = useState('');
@@ -82,13 +83,13 @@ export default function Feedback() {
 
   return <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
     <ReferenceScreen contentStyle={{ maxWidth: 620 }}>
-      <AppButton label="Back to settings" icon="arrow-back" variant="ghost" onPress={() => router.replace('/settings')} disabled={busy} />
+      <AppButton label={backLabel} icon="arrow-back" variant="ghost" onPress={() => router.dismissTo('/settings')} disabled={busy} />
       <View style={{ gap: 7 }}><Label bold size={30} color={c.ink}>Help shape PipWise.</Label><Label size={13} color={c.muted}>Share what you enjoyed, what felt confusing, or what needs fixing.</Label></View>
       {sent ? <ReferenceCard>
         <View style={{ alignSelf: 'flex-start', padding: 14, borderRadius: 22, backgroundColor: lime }}><Icon name="checkmark-outline" color={c.ink} size={26} /></View>
         <Label bold size={22} color={c.ink}>Your review was sent.</Label>
         <Label color={c.muted}>Thank you for testing PipWise. Your feedback helps improve the next version.</Label>
-        <AppButton label="Back to settings" onPress={() => router.replace('/settings')} />
+        <AppButton label={backLabel} onPress={() => router.dismissTo('/settings')} />
         <AppButton label="Write another review" variant="ghost" onPress={() => { setSent(false); setRating(0); setCategory('other'); setMessage(''); setReport(''); setError(''); setNotice(''); pendingReport.current = null; }} />
       </ReferenceCard> : <>
         <ReferenceCard>
