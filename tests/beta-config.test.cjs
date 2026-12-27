@@ -9,21 +9,29 @@ const publicEnv = {
 };
 const app = {
   expo: {
-    name: 'PipWise', slug: 'pipwise', version: '1.0.0', scheme: 'pipwise',
+    name: 'PipWise', slug: 'pipwise', version: '1.1.0', scheme: 'pipwise',
     android: { package: 'io.pipwise.app' }, ios: { bundleIdentifier: 'io.pipwise.app' },
-    extra: { eas: { projectId: '12345678-1234-4234-8234-123456789abc' } },
+    extra: { eas: { projectId: '65b6f1aa-e283-46bd-8c3c-ad8ba7205c4b' } },
+    plugins: [['react-native-google-mobile-ads', {
+      androidAppId: 'ca-app-pub-3677004432811896~1103366397', delayAppMeasurementInit: true,
+    }]],
   },
 };
 const releaseProfile = (distribution, environment) => ({
-  distribution, environment, developmentClient: false,
+  distribution, environment, developmentClient: false, autoIncrement: true,
   env: { EXPO_PUBLIC_PREVIEW_ONBOARDING: '0' },
 });
+const androidProfile = (distribution, buildType, live) => {
+  const profile = releaseProfile(distribution, 'production');
+  profile.env.EXPO_PUBLIC_ADMOB_LIVE = live;
+  return { ...profile, android: { buildType } };
+};
 const easFixture = () => ({
   cli: { appVersionSource: 'remote' },
   build: {
-    preview: { ...releaseProfile('internal', 'production'), android: { buildType: 'apk' } },
+    preview: androidProfile('internal', 'apk', '0'),
     testflight: releaseProfile('store', 'production'),
-    production: releaseProfile('store', 'production'),
+    production: androidProfile('store', 'app-bundle', '1'),
   },
 });
 
@@ -31,12 +39,78 @@ test('the checked-in profiles produce standalone Android and physical-device iOS
   const { checkBetaConfig } = await checker;
   const config = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
   const actualApp = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-  // EAS init adds the real project ID after login; other checked-in settings must be ready now.
-  actualApp.expo.extra = { ...actualApp.expo.extra, eas: { projectId: app.expo.extra.eas.projectId } };
+  assert.equal(actualApp.expo.version, '1.1.0');
   for (const profile of ['preview', 'testflight', 'production']) {
     const result = checkBetaConfig({ appConfig: actualApp, easConfig: config, env: publicEnv, profile });
     assert.deepEqual(result.errors, [], `${profile}: ${result.errors.join('; ')}`);
   }
+});
+
+test('Android preflight requires an explicit ad mode and catches platform overrides even in a combined check', async () => {
+  const { checkBetaConfig } = await checker;
+  for (const profile of ['preview', 'production']) {
+    const easConfig = easFixture();
+    const build = easConfig.build[profile];
+    const expected = profile === 'preview' ? '0' : '1';
+    const wrong = expected === '0' ? '1' : '0';
+    const env = { ...publicEnv, EXPO_PUBLIC_ADMOB_LIVE: expected };
+    const check = platform => checkBetaConfig({ appConfig: app, easConfig, env, profile, platform }).errors.join('\n');
+    for (const value of [undefined, wrong, true, Number(expected), '']) {
+      build.env.EXPO_PUBLIC_ADMOB_LIVE = value;
+      assert.match(check('android'), /EXPO_PUBLIC_ADMOB_LIVE/);
+    }
+    build.env.EXPO_PUBLIC_ADMOB_LIVE = expected;
+    build.android.env = { EXPO_PUBLIC_ADMOB_LIVE: wrong };
+    assert.match(check('all'), /EXPO_PUBLIC_ADMOB_LIVE/);
+    assert.equal(check('ios'), '');
+    build.android.env = { EXPO_PUBLIC_ADMOB_LIVE: expected, EXPO_PUBLIC_SMTP_PASSWORD: 'hidden-value' };
+    const errors = check('android');
+    assert.match(errors, /EXPO_PUBLIC_SMTP_PASSWORD/);
+    assert.doesNotMatch(errors, /hidden-value/);
+  }
+});
+
+test('Android preflight protects the installed app, remote version counter and deferred AdMob initialization', async () => {
+  const { checkBetaConfig } = await checker;
+  const check = appConfig => checkBetaConfig({ appConfig, easConfig: easFixture(), env: publicEnv }).errors.join('\n');
+  const changed = structuredClone(app);
+  changed.expo.android.package = 'io.pipwise.other';
+  changed.expo.extra.eas.projectId = '12345678-1234-4234-8234-123456789abc';
+  assert.match(check(changed), /android.package/);
+  assert.match(check(changed), /projectId/);
+  const [[plugin, settings]] = app.expo.plugins;
+  for (const plugins of [undefined, [plugin], [...app.expo.plugins, plugin],
+    [[plugin, { ...settings, androidAppId: 'unexpected-value' }]],
+    [[plugin, { ...settings, delayAppMeasurementInit: false }]]]) {
+    const errors = check({ expo: { ...app.expo, plugins } });
+    assert.match(errors, /androidAppId/);
+    assert.doesNotMatch(errors, /unexpected-value/);
+  }
+});
+
+test('Android versionCode must increment and custom Gradle commands cannot swap an APK for a Play bundle', async () => {
+  const { checkBetaConfig } = await checker;
+  for (const profile of ['preview', 'production']) {
+    const easConfig = easFixture();
+    const build = easConfig.build[profile];
+    const check = () => checkBetaConfig({ appConfig: app, easConfig, env: publicEnv, profile, platform: 'android' }).errors.join('\n');
+    delete build.autoIncrement;
+    assert.match(check(), /autoIncrement/);
+    build.autoIncrement = true;
+    for (const value of [false, 'version']) {
+      build.android.autoIncrement = value;
+      assert.match(check(), /versionCode/);
+    }
+    build.android.autoIncrement = 'versionCode';
+    build.android.gradleCommand = profile === 'preview' ? ':app:assembleRelease' : ':app:bundleRelease';
+    assert.equal(check(), '');
+    build.android.gradleCommand = profile === 'production' ? ':app:assembleRelease' : ':app:bundleRelease';
+    build.android.buildType = profile === 'production' ? 'apk' : 'app-bundle';
+    assert.match(check(), /gradleCommand/);
+    assert.match(check(), /buildType/);
+  }
+  const errors = checkBetaConfig({ appConfig: app, easConfig: easFixture(), env: publicEnv, profile: 'testflight', platform: 'android' }).errors;
+  assert.match(errors.join('\n'), /TestFlight is for iOS/);
 });
 
 test('preflight catches a development APK, mismatched environment, or simulator-only iPhone build', async () => {

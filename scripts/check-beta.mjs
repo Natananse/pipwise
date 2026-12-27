@@ -12,6 +12,37 @@ const profiles = {
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
+function checkAndroidRelease(app, build, profile, errors) {
+  if (profile === 'testflight') {
+    errors.push('Use the preview or production profile for Android. TestFlight is for iOS only.');
+    return;
+  }
+  if (app.android?.package !== 'io.pipwise.app') errors.push('Keep expo.android.package set to io.pipwise.app for existing installations.');
+  if (app.extra?.eas?.projectId !== '65b6f1aa-e283-46bd-8c3c-ad8ba7205c4b') {
+    errors.push('Restore the PipWise expo.extra.eas.projectId before using its remote version counter.');
+  }
+  const plugin = 'react-native-google-mobile-ads';
+  const entries = Array.isArray(app.plugins) ? app.plugins.filter(item => (Array.isArray(item) ? item[0] : item) === plugin) : [];
+  const ads = entries.length === 1 && Array.isArray(entries[0]) ? entries[0][1] : undefined;
+  if (ads?.androidAppId !== 'ca-app-pub-3677004432811896~1103366397' || ads?.delayAppMeasurementInit !== true) {
+    errors.push('Configure one react-native-google-mobile-ads plugin with the PipWise androidAppId and delayAppMeasurementInit set to true.');
+  }
+  const preview = profile === 'preview';
+  const live = preview ? '0' : '1';
+  if (build.env.EXPO_PUBLIC_ADMOB_LIVE !== live) {
+    errors.push(`Set EXPO_PUBLIC_ADMOB_LIVE to "${live}" in the ${profile} Android build profile. Check platform overrides in eas.json.`);
+  }
+  if (build.autoIncrement !== true && build.android?.autoIncrement !== 'versionCode') {
+    errors.push(`Enable autoIncrement for build.${profile} so Android increments the remote versionCode.`);
+  }
+  const artifact = preview ? 'apk' : 'app-bundle';
+  const command = preview ? ':app:assembleRelease' : ':app:bundleRelease';
+  if (build.android?.buildType !== artifact) errors.push(`Set build.${profile}.android.buildType to ${artifact} in eas.json.`);
+  if (build.android?.gradleCommand !== undefined && build.android.gradleCommand !== command) {
+    errors.push(`Remove the custom build.${profile}.android.gradleCommand or use ${command} for a standalone release.`);
+  }
+}
+
 function publicServiceUrl(value) {
   if (!nonempty(value)) return false;
   try {
@@ -30,14 +61,22 @@ function publicServiceUrl(value) {
 
 /** Local release configuration checks. Never returns environment values. */
 export function checkBetaConfig({ appConfig, easConfig, env = {}, profile = 'preview', platform } = {}) {
+  const targetPlatform = platform ?? (profile === 'testflight' ? 'ios' : profile === 'preview' ? 'android' : 'all');
+  if (targetPlatform === 'all') {
+    const results = ['android', 'ios'].map(target => checkBetaConfig({ appConfig, easConfig, env, profile, platform: target }));
+    const unique = key => [...new Set(results.flatMap(result => result[key]))];
+    return { errors: unique('errors'), warnings: unique('warnings') };
+  }
   const errors = [];
   const warnings = [];
   const app = isRecord(appConfig?.expo) ? appConfig.expo : {};
   const eas = isRecord(easConfig) ? easConfig : {};
   const expected = Object.hasOwn(profiles, profile) ? profiles[profile] : null;
-  const build = isRecord(eas.build?.[profile]) ? eas.build[profile] : {};
-  const targetPlatform = platform ?? (profile === 'testflight' ? 'ios' : profile === 'preview' ? 'android' : 'all');
-  if (!['android', 'ios', 'all'].includes(targetPlatform)) errors.push('Choose the android, ios, or all target platform.');
+  const common = isRecord(eas.build?.[profile]) ? eas.build[profile] : {};
+  // EAS platform-specific settings override the shared profile, including env keys.
+  const overrides = isRecord(common[targetPlatform]) ? common[targetPlatform] : {};
+  const build = { ...common, ...overrides, env: { ...common.env, ...overrides.env } };
+  if (!['android', 'ios'].includes(targetPlatform)) errors.push('Choose the android, ios, or all target platform.');
   if (!expected) errors.push('Choose the preview, testflight, or production build profile.');
   if (!nonempty(app.extra?.eas?.projectId) || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(app.extra.eas.projectId)) {
     errors.push('Link this app to Expo: run pnpm dlx eas-cli@latest login, then pnpm dlx eas-cli@latest init to set expo.extra.eas.projectId.');
@@ -59,13 +98,10 @@ export function checkBetaConfig({ appConfig, easConfig, env = {}, profile = 'pre
     if (build.environment !== expected.environment) errors.push(`Set build.${profile}.environment to ${expected.environment} in eas.json.`);
     if (build.developmentClient !== false) errors.push(`Set build.${profile}.developmentClient to false so testers receive a standalone app.`);
     if (build.env?.EXPO_PUBLIC_PREVIEW_ONBOARDING !== '0') errors.push(`Set build.${profile}.env.EXPO_PUBLIC_PREVIEW_ONBOARDING to "0" for returning-user navigation.`);
-    if (profile === 'preview' && build.android?.buildType !== 'apk') errors.push('Set build.preview.android.buildType to apk for direct Android installation.');
-    if (build.android?.gradleCommand && !/:assembleRelease$/.test(build.android.gradleCommand)) {
-      errors.push(`Remove the custom build.${profile}.android.gradleCommand or use :app:assembleRelease for a standalone release.`);
-    }
-    if (profile !== 'preview' && build.ios?.simulator === true) errors.push(`Disable build.${profile}.ios.simulator to distribute to physical iPhones.`);
+    if (targetPlatform === 'android') checkAndroidRelease(app, build, profile, errors);
+    if (targetPlatform === 'ios' && profile !== 'preview' && build.ios?.simulator === true) errors.push(`Disable build.${profile}.ios.simulator to distribute to physical iPhones.`);
   }
-  const effective = { ...env, ...(isRecord(build.env) ? build.env : {}) };
+  const effective = { ...env, ...build.env };
   for (const [name, value] of Object.entries(effective)) {
     if (name.startsWith('EXPO_PUBLIC_') && nonempty(value)
       && /(?:DATABASE|SECRET|PASSWORD|PRIVATE_KEY|SERVICE_ROLE|SERVICE_ACCOUNT|(?:OPENAI|GEMINI|TWELVE_DATA|MARKETAUX)_API_KEY)/i.test(name)) {
@@ -102,7 +138,7 @@ export function checkBetaConfig({ appConfig, easConfig, env = {}, profile = 'pre
   } else {
     warnings.push('Google and Apple sign-in are disabled by default; their buttons remain hidden until the corresponding EXPO_PUBLIC_ flag is "1".');
   }
-  if (googleEnabled && !appleEnabled && ['ios', 'all'].includes(targetPlatform) && (profile === 'testflight' || profile === 'production')) {
+  if (googleEnabled && !appleEnabled && targetPlatform === 'ios' && (profile === 'testflight' || profile === 'production')) {
     errors.push('Enable EXPO_PUBLIC_APPLE_AUTH_ENABLED="1" and configure Sign in with Apple before shipping Google sign-in in an iOS testflight/production build. This app uses Apple as the equivalent login option required by App Review guideline 4.8.');
   }
   warnings.push('Local checks do not verify Expo login, remote EAS environment values, database migrations, OAuth providers, email delivery, or real-device signup.');
