@@ -44,9 +44,12 @@ export function validTradeFacts(input: unknown): input is TradeFacts {
 }
 
 export function tradeCopyOptions(input: TradeFacts) {
+  // Installed clients allow only these three response strings. Extra
+  // exercises like changing quantity are available locally on newer builds.
+  const { direction, fees, flat } = studyQuestions(input.side);
   return {
     summaries: summaries[input.result] as readonly string[],
-    questions: Object.values(studyQuestions(input.side)),
+    questions: [direction, fees, flat],
   };
 }
 

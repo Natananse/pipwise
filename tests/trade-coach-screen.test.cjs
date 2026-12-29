@@ -134,3 +134,15 @@ test('Amharic coach keeps the approved categorical payload and localizes the ver
   h.action('በእኔ ቁጥሮች አስላ')();
   assert.match(h.labels(), /Device calculation fees/);
 });
+
+test('the size exercise stays offline and connected options remain readable by installed clients', () => {
+  const { tradeCopyOptions, studyQuestions, parseTradeCopy } = require('./support/local.cjs').local()('src/lib/tradeCoach');
+  for (const side of ['buy', 'sell']) {
+    const input = { ...facts, side };
+    const { questions, summaries } = tradeCopyOptions(input);
+    assert.equal(questions.length, 3);
+    for (const question of questions) assert.ok(parseTradeCopy(input, JSON.stringify({ summary: summaries[0], question })));
+    const local = studyQuestions(side).size;
+    assert.equal(parseTradeCopy(input, JSON.stringify({ summary: summaries[0], question: local })), null);
+  }
+});
