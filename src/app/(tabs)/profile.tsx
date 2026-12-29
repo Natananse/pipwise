@@ -214,6 +214,18 @@ function ProfileWorkspace() {
           </View>
           <Label size={13} bold color="#18754D">{!complete ? (am ? 'ትምህርት 1 ይጀምሩ' : 'Start lesson 1') : complete === lessons.length ? (am ? 'ትምህርቶችን ይከልሱ' : 'Review lessons') : (am ? 'መማርዎን ይቀጥሉ' : 'Continue learning')} →</Label>
         </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro'}
+          accessibilityHint={am ? 'ሳምንታዊ ግምገማዎን በነጻ ይመልከቱ' : 'See your weekly review for free'}
+          onPress={() => router.push('/pro')} style={({ pressed }) => [styles.brokerBanner, { backgroundColor: c.charcoal, borderColor: c.charcoal, opacity: pressed ? 0.8 : 1 }]}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#C8F169' }}>
+            <Icon name="stats-chart" size={22} color={c.charcoal} />
+          </View>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Label bold size={15} color="white">{am ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro'}</Label>
+            <Label size={12} color="#D4DFD7">{am ? 'ሳምንታዊ ግምገማዎን በነጻ ይመልከቱ።' : 'See your weekly review for free.'}</Label>
+          </View>
+          <Icon name="chevron-forward" size={20} color="#C8F169" />
+        </Pressable>
         {!!storageError && <View accessibilityRole="alert"><Label size={12} color={c.red}>{storageError}</Label></View>}
         <View style={styles.informationCard}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}><Label bold size={18} color={c.ink}>{session ? (am ? 'የመለያ መረጃ' : 'Account information') : (am ? 'የልምምድ መገለጫ' : 'Practice profile')}</Label><Pressable accessibilityRole="button" accessibilityLabel={am ? 'የመገለጫ መረጃን ያስተካክሉ' : 'Edit profile information'} onPress={openEditor} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 12, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Label bold size={12} color={c.blue}>{am ? 'አስተካክል' : 'Edit'}</Label></Pressable></View>

@@ -335,6 +335,16 @@ test('profile has no offers, membership controls or purchase links', () => {
   assert.ok(find(tree, n => n.props.accessibilityLabel === 'Profile settings'));
 });
 
+test('the bilingual Pro preview opens without changing the learner or starting a purchase', () => {
+  for (const language of ['en', 'am']) {
+    const h = profileHarness(language);
+    const label = language === 'am' ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro';
+    find(h.render(), item => item.props.accessibilityLabel === label).props.onPress();
+    assert.deepEqual(h.routes, ['/pro']);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
 test('Amharic profile keeps identity, a reachable edit form and opt-in only reminder', () => {
   const h = profileHarness('am');
   let tree = h.render();
