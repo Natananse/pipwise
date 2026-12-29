@@ -76,3 +76,60 @@ test('stale and invalid responses are never reported as a successful sync', asyn
   await assert.rejects(accountService({ body: { backup: { revision: randomUUID(), updatedAt: new Date().toISOString(), data: {} } } }).inspectBackup(who), /INVALID_PROGRESS/);
   await assert.rejects(accountService().removeBackup(who, randomUUID()), /UNAVAILABLE/);
 });
+
+// Emulate the opaque Expo native key and sealed-data handles. This fixture
+// checks orchestration, not the platform's implementation of encryption.
+function device() {
+  let cacheDeleted = false, fail = false, fileBytes;
+  let stored, generated;
+  const load = local({
+    'expo-crypto': {
+      AESEncryptionKey: {
+        generate: async () => ({ encoded: async encoding => {
+          assert.equal(encoding, 'hex'); generated = 'a'.repeat(64); return generated;
+        } }),
+        import: async (key, encoding) => { assert.equal(encoding,'hex'); return key; },
+      },
+      AESSealedData: { fromCombined: bytes => bytes },
+      aesEncryptAsync: async (bytes, key) => {
+        assert.equal(key, generated); stored = bytes;
+        return { combined: async () => new Uint8Array(80).fill(3) };
+      },
+      aesDecryptAsync: async (bytes, key) => {
+        if (key !== generated || bytes.length !== 80 || bytes.some(x => x !== 3)) throw Error('invalid');
+        return stored;
+      },
+    },
+    'expo-document-picker': { getDocumentAsync: async () => ({ canceled:false, assets:[{uri:'file:///test/cache/picked.pipwise'}] }) },
+    'expo-file-system': {
+      Paths: { cache: { uri: 'file:///test/cache' } },
+      File: class {
+        constructor(uri) { this.uri = uri; this.exists = true; this.size = fileBytes.length; }
+        async bytes() { return fileBytes; }
+        delete() { cacheDeleted = true; }
+      },
+      Directory: { pickDirectoryAsync: async () => {
+        if (fail) throw Object.assign(Error('dismissed'), { code: 'ERR_PICKER_CANCELLED' });
+        return { createFile: name => ({ name, write: async bytes => { fileBytes = bytes; }, bytes: async () => fileBytes }) };
+      } },
+    },
+  }, { TextDecoder });
+  const { snapshotOf } = load('src/lib/progressSync');
+  return { ...load('src/lib/demoBackup'), data: snapshotOf({ wallet: load('src/lib/simulator').initialWallet, completed: [], favorites: [], bookmarks: ['private'] }),
+    cancelled: () => { fail = true; }, deleted: () => cacheDeleted, written: () => fileBytes };
+}
+test('portable backup writes only sealed bytes, requires the matching key and cleans up temporary imports', async () => {
+  const d = device();
+  const key = await d.createRecoveryKey();
+  assert.ok(d.validKey(key));
+  assert.equal(d.validKey('weak'), false);
+  assert.match(await d.exportDemo(d.data, key), /\.pipwise$/);
+  assert.ok(d.written().every(b => b === 3));
+  await assert.rejects(d.importDemo('c'.repeat(64)));
+  assert.ok(d.deleted());
+  assert.equal(JSON.stringify(await d.importDemo(key)), JSON.stringify(d.data));
+  d.written()[0] ^= 1;
+  await assert.rejects(d.importDemo(key));
+  d.cancelled();
+  assert.equal(await d.exportDemo(d.data, key), null);
+});
