@@ -41,6 +41,7 @@ test('Progress waits for course and practice, offers retry and resumes the saved
     '../lib/usePracticeDay': { usePracticeDay: () => new Date('2026-02-01') },
     '../lib/workspace': { useWorkspace: () => ({ completed: [], wallet: { positions: [], history: [] } }) },
     '../lib/lessonProgress': { useLessonProgress: () => course },
+    './CourseCertificate': { CourseCertificate: 'certificate' },
     './design': { LoadingState: 'loading', AppButton: 'button' }, './reference': {},
   })('src/components/PracticeProgress');
   const button = label => {
@@ -83,6 +84,88 @@ test('the UTC refresh sleeps when hidden, runs only at midnight and cleans up on
   cleanup();
   assert.equal(subscription, null);
   assert.equal(timers.size, 0);
+});
+
+function renderProgress() {
+  const { emptyPractice } = load('src/lib/practiceLog');
+  const { initialProgress } = load('src/lib/lessonAttempts');
+  const practice = { ready: true, value: emptyPractice, update(fn) { this.value = fn(this.value); } };
+  const course = { ready: true, value: initialProgress };
+  const state = { language: 'en', completed: [], preferences: { goal: 'Practice trading' }, wallet: { positions: [], history: [] } };
+  const routes = [];
+  const react = { useState: value => [value, () => {}], createElement: (type, props, ...children) => ({ type, ...props, children }) };
+  react.default = react;
+  const { PracticeProgress } = local({
+    react, 'react-native': { View: 'view' }, 'expo-router': { router: { push: value => routes.push(value) } },
+    '../ads/seasonAd': { supportsSeasonAds: true },
+    '../lib/learnerRecords': { useLearnerRecord: () => practice },
+    '../lib/usePracticeDay': { usePracticeDay: () => new Date('2027-01-01') },
+    '../lib/workspace': { useWorkspace: () => state },
+    '../lib/lessonProgress': { useLessonProgress: () => course },
+    './CourseCertificate': { CourseCertificate: 'certificate' },
+    './design': { AppButton: 'button' }, './reference': {},
+  })('src/components/PracticeProgress');
+  function nodes(node) {
+    if (Array.isArray(node)) return node.flatMap(nodes);
+    if (!node || typeof node !== 'object' || node.visible === false) return [];
+    return [node, ...nodes(node.children)];
+  }
+  const find = predicate => nodes(PracticeProgress()).find(predicate);
+  const button = label => find(node => node.label === label);
+  return { state, course, practice, routes, find, button };
+}
+
+test('Progress presents the same next lesson number it sends to Learn', () => {
+  const { state, routes, button } = renderProgress();
+  state.preferences = { experience: 'Complete beginner' };
+  state.completed = [lessons[0].id];
+  button('Continue to lesson 2').onPress();
+  assert.equal(routes[0].pathname, '/(tabs)/learn');
+  assert.equal(routes[0].params.resumeLesson, '2');
+});
+
+test('reviewing a missed daily with a locked lesson preserves the daily and standalone answers separately', () => {
+  const { practice, routes, button } = renderProgress();
+  const { dailyPuzzle, beginDaily, startPuzzle, advance, emptyPractice } = load('src/lib/practiceLog');
+  const now = new Date('2026-12-30T00:00:00Z');
+  const puzzle = dailyPuzzle(now);
+  const daily = beginDaily(emptyPractice, now);
+  const wrong = puzzle.choices.find(choice => choice.id !== puzzle.correct).id;
+  const answered = advance(daily, daily.active, 'answer', wrong, now);
+  const standalone = startPuzzle(answered, puzzle, now);
+  practice.value = advance(standalone, puzzle.id, 'answer', puzzle.correct, now);
+  const attempts = practice.value.attempts;
+  assert.equal(practice.value.active, puzzle.id);
+  button('Review this puzzle').onPress();
+  assert.equal(routes[0].pathname, '/(tabs)/analyse');
+  assert.equal(routes[0].params.open, puzzle.id);
+  assert.equal(practice.value.active, daily.active);
+  assert.equal(practice.value.attempts, attempts);
+  assert.equal(attempts[daily.active].choice, wrong);
+  assert.equal(attempts[puzzle.id].choice, puzzle.correct);
+});
+
+test('Progress opens the suggested activity, routes to weekly journal only with history and offers a bilingual alternative to a locked course', () => {
+  const { state, course, routes, find, button } = renderProgress();
+  assert.equal(button('Compare trading weeks'), undefined);
+  button('Try a puzzle · Available funds').onPress();
+  assert.equal(routes[0].pathname, '/puzzle');
+  assert.equal(routes[0].params.code, 'AL11');
+  state.wallet.history = [{ id: 'closed' }];
+  button('Compare trading weeks').onPress();
+  assert.equal(routes[1].pathname, '/portfolio');
+  assert.equal(routes[1].params.section, 'journal');
+  state.language = 'am';
+  state.completed = lessons.slice(0, 10).map(item => item.id);
+  find(node => node.icon === 'school-outline').onPress();
+  assert.equal(routes[2].pathname, '/mini-lesson');
+  assert.equal(routes[2].params.lang, 'am');
+  assert.ok(Number(routes[2].params.number) <= 10);
+  state.completed = lessons.map(item => item.id);
+  course.value = { ...course.value, days: ['2026-12-27', '2026-12-28', '2026-12-31'] };
+  assert.equal(find(node => node.type === 'certificate').am, true);
+  assert.equal(find(node => node.accessibilityRole === 'progressbar').accessibilityValue.now, 3);
+  assert.ok(find(node => node.children.includes('የሳምንቱን ግብ ደርሰዋል')));
 });
 
 test('the in-app Profile reminder skips pending, failed and completed days and opens one daily challenge', () => {

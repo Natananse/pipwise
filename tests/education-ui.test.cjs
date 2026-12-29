@@ -37,6 +37,7 @@ function renderScreen(name, state, params = {}, ads = { supportsSeasonAds: false
     useMemo: callback => callback(),
     useRef: initial => react.useState({ current: initial })[0],
     useEffect: callback => callback(),
+    useEffectEvent: callback => callback,
   };
   react.default = react;
   const workspace = {
@@ -68,7 +69,7 @@ function renderScreen(name, state, params = {}, ads = { supportsSeasonAds: false
   const imports = {
     '../../ads/seasonAd': ads, '../../components/LessonSeasonUnlock': unlock,
     '../../components/CourseCertificate': { CourseCertificate: 'CourseCertificate' },
-    react, 'expo-router': { useLocalSearchParams: () => params, router: { setParams: patch => Object.assign(params, patch), push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
+    react, 'expo-router': { useLocalSearchParams: () => params, useIsFocused: () => true, router: { setParams: patch => Object.assign(params, patch), push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
     'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}) },
     '../../components/design': design, '../../components/LessonActivity': activity, '../../components/LessonGlossary': {},
@@ -100,6 +101,50 @@ test('Learn offers the free fee challenge before the first chapter without chang
   links[0].onPress();
   assert.deepEqual(routes, ['/puzzle?code=PW21']);
   assert.deepEqual(workspace.completed, []);
+});
+
+test('Progress resumes the next course lesson once after restoration, retaining the saved answer', () => {
+  const [first, second] = bank.lessons;
+  const params = { resumeLesson: '2' };
+  const { render, store, workspace } = renderScreen('learn', { completed: [first.id] }, params);
+  const opened = attempts.openAttempt(store.value, 'course', second.id);
+  const saved = attempts.act(opened, 'course', second.id, 1, { type: 'select', choice: 'match' });
+  store.value = saved;
+  store.ready = false;
+  render();
+  assert.equal(params.resumeLesson, '2');
+  store.ready = true;
+  render();
+  assert.equal(params.resumeLesson, undefined);
+  assert.ok(render().some(node => node.accessibilityRole === 'radio' && node.accessibilityState.checked));
+  render().find(node => node.scrollKey === second.id).onClose();
+  assert.ok(!render().some(node => node.scrollKey === second.id));
+  assert.deepEqual(workspace.completed, [first.id]);
+  assert.equal(store.value, saved);
+});
+
+test('a stale, malformed or locked Progress link cannot reveal a lesson or start an unlock offer', () => {
+  const completed = bank.lessons.slice(0, 10).map(item => item.id);
+  const params = { resumeLesson: '11' };
+  const { render, store } = renderScreen('learn', { completed }, params, { supportsSeasonAds: true });
+  render();
+  assert.equal(params.resumeLesson, undefined);
+  assert.ok(!render().some(node => node.type === 'Sheet'));
+  assert.equal(store.value, attempts.initialProgress);
+  const unlocked = { ...store.value, seasonRewards: { 2: 2 } };
+  store.value = unlocked;
+  render();
+  assert.ok(!render().some(node => node.type === 'Sheet'));
+  for (const request of ['10', '12', '011', ['11']]) {
+    params.resumeLesson = request;
+    render();
+    assert.equal(params.resumeLesson, undefined);
+    assert.ok(!render().some(node => node.type === 'Sheet'));
+    assert.equal(store.value, unlocked);
+  }
+  params.resumeLesson = '11';
+  render();
+  assert.ok(render().some(node => node.scrollKey === bank.lessons[10].id));
 });
 
 test('the nine-season path shows the restored credit and never opens or rewards a locked future lesson', () => {

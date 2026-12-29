@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import React, { useMemo, useRef, useState } from 'react';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import { supportsSeasonAds } from '../../ads/seasonAd';
 import { LessonSeasonUnlock } from '../../components/LessonSeasonUnlock';
@@ -37,6 +37,8 @@ type Selection = { season: number } | { chapter: string };
 type Filter = 'all' | 'saved' | 'missed';
 
 export default function Learn() {
+  const { resumeLesson } = useLocalSearchParams<{ resumeLesson?: string }>();
+  const focused = useIsFocused();
   const { language, completed, bookmarks, toggle, loaded, update, storageError } = useWorkspace();
   const store = useLessonProgress();
   const [override, setOverride] = useState<CourseLanguage>();
@@ -87,6 +89,17 @@ export default function Learn() {
     activeId.current = item.id;
     setLesson(item);
   };
+  // A Progress link can resume only the current unlocked lesson. Consume even
+  // stale links so they cannot open later when a season or lesson unlocks.
+  const resumeNext = useEffectEvent((requested: string) => {
+    if (!next || requested !== String(numberOf(next)) || nextGate || store.error) return;
+    if (!activeId.current && !offer && !picker && !libraryVisible) openLesson(next);
+  });
+  useEffect(() => {
+    if (!focused || !ready || resumeLesson === undefined) return;
+    router.setParams({ resumeLesson: undefined });
+    resumeNext(resumeLesson);
+  }, [focused, ready, resumeLesson]);
   const openPractice = (item: Lesson) => {
     // The previous version may already have granted access to this season.
     if (!ready) return;
