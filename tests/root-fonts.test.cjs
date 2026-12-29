@@ -31,6 +31,7 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
     '../lib/persistence': { resumePersistenceAfterAccountDeletion() {} },
     '../lib/learnerStorage': {}, '../lib/startupTasks': {},
     '../lib/theme': { ThemeProvider: passthrough, ThemeSurface: passthrough },
+    '../lib/backupBoundary': { BackupBoundary: passthrough }, '../lib/backupStorage': {},
     '../lib/learnerRecords': { LearnerProvider: passthrough },
     '../lib/virtualChallengeProvider': { VirtualChallengeProvider: passthrough },
     '../lib/workspace': { CURRENT_ONBOARDING_VERSION: 1, WorkspaceProvider: passthrough, useWorkspace: () => ({ loaded: true, language: 'en', preferences: {}, onboardingVersion: 1, initializationError: workspaceError }) },

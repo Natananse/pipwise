@@ -245,6 +245,9 @@ export default function Settings() {
 
     <ReferenceCard>
       {title('Help & privacy', 'shield-checkmark-outline')}
+      {(session || (demo && Platform.OS === 'android')) && <AppButton
+        label={language === 'am' ? 'ምትኬና መልሶ ማግኛ' : 'Backup & restore'}
+        icon="cloud-upload-outline" variant="secondary" onPress={() => router.push('/backup')} />}
       <AppButton label={t('Send feedback')} variant="secondary" icon="chatbubble-ellipses-outline" onPress={() => router.push('/feedback')} />
       <AppButton label={t('Trading disclaimer')} variant="secondary" icon="information-circle-outline" onPress={() => router.push('/disclaimer')} />
       <AppButton label={t('About your data')} variant="secondary" icon="shield-checkmark-outline" onPress={() => setDialog('privacy')} />

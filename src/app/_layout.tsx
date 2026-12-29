@@ -22,6 +22,8 @@ import { ThemeProvider, ThemeSurface } from '../lib/theme';
 import { CURRENT_ONBOARDING_VERSION, restoreWorkspace, WorkspaceProvider, useWorkspace } from '../lib/workspace';
 import { learnerScope, type RestoredLearner } from '../lib/learnerStorage';
 import { withStartupTimeout } from '../lib/startupTasks';
+import { BackupBoundary } from '../lib/backupBoundary';
+import { resumeProgressSync } from '../lib/backupStorage';
 import { LearnerProvider } from '../lib/learnerRecords';
 import { VirtualChallengeProvider } from '../lib/virtualChallengeProvider';
 import { DemoMarketProvider, useDemoMarketStatus } from '../lib/demoMarketProvider';
@@ -109,7 +111,9 @@ function AccountWorkspace({ fontsReady, publicPage }: { fontsReady: boolean; pub
   if (publicPage) return <View style={{ flex: 1 }} onLayout={() => SplashScreen.hide()}><Slot /></View>;
   const storageScope = session ? learnerScope(session.user.id) : 'demo';
   // Unmount every screen carrying local state before loading another learner.
-  return <ScopedWorkspace key={storageScope + ':' + accountDataVersion} storageScope={storageScope} fontsReady={fontsReady} />;
+  return <BackupBoundary key={storageScope + ':' + accountDataVersion} owner={session?.user.id}>
+    <ScopedWorkspace storageScope={storageScope} fontsReady={fontsReady} />
+  </BackupBoundary>;
 }
 
 function ScopedWorkspace({ fontsReady, storageScope }: { fontsReady: boolean; storageScope: string }) {
@@ -123,7 +127,7 @@ function ScopedWorkspace({ fontsReady, storageScope }: { fontsReady: boolean; st
     if (!canLoad) return;
     let active = true;
     const message = 'Could not restore your saved workspace and prices. Please retry.';
-    void withStartupTimeout(restoreWorkspace(storageScope, restoredAccountId), message)
+    void withStartupTimeout(resumeProgressSync(storageScope).then(() => restoreWorkspace(storageScope, restoredAccountId)), message)
       .then(data => { if (active) setRestored(data); })
       .catch(() => { if (active) setRestoreError(message); });
     return () => { active = false; };
