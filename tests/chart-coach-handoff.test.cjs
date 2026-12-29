@@ -51,7 +51,7 @@ test('photo and empty prompts require a manual attachment and never claim a char
 
 const freeProvider = { available: true, provider: 'openai', requiresSubscription: false, monthlyLimit: 10, message: 'Connected' };
 
-function screen({ signedIn = false, photoReview, coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
+function screen({ signedIn = false, language = 'en', history = [], photoReview, coachStatus = { available: false, provider: null, requiresSubscription: false, monthlyLimit: 10, message: 'Disabled' } } = {}) {
   const slots = [], effects = [], calls = [];
   const timers = new Map();
   let cursor = 0, tree;
@@ -100,6 +100,7 @@ function screen({ signedIn = false, photoReview, coachStatus = { available: fals
     } } },
     '../lib/market': { assets: [{ symbol: 'EUR/USD' }] },
     '../lib/marketTypes': types,
+    '../lib/workspace': { useWorkspace: () => ({ language, wallet: { history } }) },
     '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
     '../lib/theme': { ThemeSurface: 'ThemeSurface' },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
@@ -126,6 +127,7 @@ function screen({ signedIn = false, photoReview, coachStatus = { available: fals
     error: () => visit(tree, node => node.type === 'ErrorState')?.props.message,
     async flush() { await new Promise(resolve => setImmediate(resolve)); render(); },
     hasButton: label => !!visit(tree, node => node.type === 'AppButton' && node.props.label === label),
+    queued: label => visit(tree, node => node.type === 'AppButton' && node.props.label === label)?.props.onPress,
     buttonDisabled: label => visit(tree, node => node.type === 'AppButton' && node.props.label === label)?.props.disabled,
     changeNotes(value) {
       const input = visit(tree, node => node.type === 'AppInput' && node.props.label === 'Fundamental notes (optional)');
@@ -276,4 +278,43 @@ test('a simulated study follows timeframe selection and never promotes the pause
     assert.equal(candles.at(-1).high, 101);
     assert.equal(onTimeframeChange, undefined, 'an existing report cannot relabel its bars');
   }
+});
+
+test('coach links to a separate tutorial or the local journal without sharing details', async () => {
+  const start = screen();
+  await start.press('Guided first trade');
+  assert.equal(start.calls[0].route, '/walkthrough');
+  const returning = screen({ language: 'am', history: [{ journal: { note: 'private' } }] });
+  await returning.press('የግብይት አሰልጣኝና ሳምንታዊ ግምገማ');
+  assert.deepEqual(JSON.parse(JSON.stringify(returning.calls)), [{ route: { pathname: '/portfolio', params: { section: 'journal' } } }]);
+});
+
+test('a queued photo review cannot reuse consent after editing, declining, returning or sending', async () => {
+  const app = screen({ signedIn: true, coachStatus: freeProvider });
+  await app.flush();
+  await app.press('Choose chart photo or candle file');
+  const label = 'Request connected photo review';
+  app.consent();
+  const previous = app.queued(label);
+  app.consent();
+  previous();
+  app.consent();
+  previous();
+  const beforeEdit = app.queued(label);
+  app.changeNotes('updated');
+  app.changeNotes('');
+  app.consent();
+  beforeEdit();
+  const beforeGuide = app.queued(label);
+  await app.press('Guided first trade');
+  beforeGuide();
+  await app.flush();
+  assert.equal(app.calls.filter(c => c.connectedReview).length, 0);
+  app.consent();
+  const send = app.queued(label);
+  send();
+  await app.flush();
+  send();
+  await app.flush();
+  assert.equal(app.calls.filter(c => c.connectedReview).length, 1);
 });
