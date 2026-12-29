@@ -263,6 +263,10 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
       <AppButton label={am ? 'ገበያዎችና የክትትል ዝርዝር' : 'Markets and watchlist'} disabled={savingOrder} icon="search-outline" variant="secondary" onPress={openSelector} />
       <Pressable accessibilityRole="button" accessibilityLabel={clockAction} onPress={toggleClock} style={({ pressed }) => ({ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 12, opacity: pressed ? 0.65 : 1 })}><Icon name={paused ? 'play' : 'pause'} /><Label bold style={{ flex: 1 }}>{clockAction}</Label></Pressable>
       <AppButton label={am ? 'የመጀመሪያ ግብይት መመሪያ' : 'Guided first trade'} variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/walkthrough'); }} />
+      {!!wallet.history.length && <AppButton label={am ? 'ሳምንታዊ ግምገማና ማስታወሻ' : 'Weekly review and journal'} variant="secondary" onPress={() => {
+        setDetailsOpen(false);
+        router.push({ pathname: '/portfolio', params: { section: 'journal' } });
+      }} />}
       <AppButton label={am ? 'የልምምድ ውድድር · እውነተኛ ገንዘብ የለውም' : 'Virtual challenge · No real funding'} variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/virtual-challenge'); }} />
       <AppButton label={am ? 'ግቦችን ይቀይሩ' : 'Change goals'} variant="secondary" onPress={() => { setDetailsOpen(false); router.push('/settings'); }} />
       <AppButton label={am ? 'ዋጋው ጨመረ። አተረፍኩ?' : 'Price went up. Did I profit?'} variant="secondary" onPress={() => {

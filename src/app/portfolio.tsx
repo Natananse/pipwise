@@ -35,8 +35,8 @@ function AnalyticsDashboard() {
   const layout = responsiveLayout({ width, height, insets });
   const wide = width > navigationLayout.wideBreakpoint;
   const { view, section: requested } = useLocalSearchParams<{ view?: string; section?: string }>();
-  const [section, setSection] = useState(requested === 'journal' ? 'Journal' : view === 'history' || view === 'winners' ? 'Trade history' : 'Open positions');
-  const { quotes, ready: pricesReady, storageError: priceError } = useDemoMarket({ active: section !== 'Journal' });
+  const [section, setSection] = useState(requested === 'journal' || view === 'journal' ? 'Journal' : view === 'history' || view === 'winners' ? 'Trade history' : 'Open positions');
+  const { quotes, ready: pricesReady, storageError: priceError } = useDemoMarket({ active: section !== 'Journal', observe: section !== 'Journal' });
   const content = useRef<React.ElementRef<typeof ScrollView>>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
   const selectReview = (id: string | null) => {
@@ -112,14 +112,14 @@ function AnalyticsDashboard() {
   ];
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
     <ScreenSystemBars style="dark" backgroundColor={colors.bg} />
-    {!loaded || !pricesReady ? <LoadingState /> : <ScrollView ref={content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: wide ? 32 : 16, paddingBottom: contentBottomPadding({ bottomInset: insets.bottom, wide, tabRoute: false, contentGap: wide ? 40 : 22 }), gap: 24, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
+    {!loaded || (!pricesReady && section !== 'Journal') ? <LoadingState /> : <ScrollView ref={content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: wide ? 32 : 16, paddingBottom: contentBottomPadding({ bottomInset: insets.bottom, wide, tabRoute: false, contentGap: wide ? 40 : 22 }), gap: 24, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
       <AppButton label={am ? 'ተመለስ' : 'Back'} variant="ghost" icon="arrow-back" onPress={() => router.canGoBack() ? router.back() : router.replace('/practice')} /><WorkspaceHeader title={am ? 'የፖርትፎሊዮ ትንታኔ' : 'Portfolio analytics'} subtitle={am ? 'ፖርትፎሊዮና ውጤት' : 'PORTFOLIO & PERFORMANCE'} />
       {am ? <Label muted size={12}>የልምምድ ገበያና ገንዘብ ብቻ</Label> : <PracticeLabel />}
       {!!storageError && <ErrorState message={storageError} />}
       {!!priceError && <ErrorState message={priceError} />}
       <SegmentedControl tone="light" labels={am ? sectionsAm : undefined} options={['Open positions', 'Trade history', 'Journal']} value={section}
         onChange={value => { setSection(value); setReviewId(null); setLimit(10); }} />
-      {section === 'Journal' ? <TradeJournal history={wallet.history} reviewId={reviewId} onSelect={selectReview} /> : <>
+      {section === 'Journal' ? <TradeJournal focused={focused} history={wallet.history} reviewId={reviewId} onSelect={selectReview} /> : <>
       <GlassCard style={{ padding: 16 }}>
         <Row style={{ flexWrap: 'wrap' }}><Label bold size={20}>{am ? 'ፖርትፎሊዮዎ' : 'Your portfolio'}</Label><Label muted size={12}>{positions.length} {section === 'Open positions' ? (am ? 'ክፍት' : 'open') : (am ? 'ውጤቶች' : 'results')}</Label></Row>
         {section === 'Trade history' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>{['All trades', 'Winners', 'Losers', 'Breakeven'].map(value => <Chip key={value} label={am ? filtersAm[value] : value} selected={filter === value} onPress={() => { setFilter(value); setLimit(10); }} />)}</ScrollView>}
