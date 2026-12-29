@@ -98,8 +98,9 @@ test('Neon owns retention scheduling and the env template keeps secrets blank wi
   assert.match(config, /variable: 'RETENTION_JOB_DATABASE_URL', role: 'retention_job'/);
   assert.doesNotMatch(config, /process\.env\.DATABASE_URL\b|APP_RUNTIME_DATABASE_URL|MIGRATOR_DATABASE_URL/);
   const assignments = fs.readFileSync('.env.example', 'utf8').split('\n').filter(line => /^[A-Z][A-Z0-9_]*=/.test(line));
-  assert(assignments.includes('PIPWISE_RETENTION_SCHEDULE_ENABLED=0'));
-  assert(assignments.every(line => line === 'PIPWISE_RETENTION_SCHEDULE_ENABLED=0' || /^[A-Z][A-Z0-9_]*=$/.test(line)));
+  const disabled = ['PIPWISE_RETENTION_SCHEDULE_ENABLED=0', 'PIPWISE_PROGRESS_SYNC=0', 'EXPO_PUBLIC_PROGRESS_SYNC=0'];
+  for (const flag of disabled) assert(assignments.includes(flag));
+  assert(assignments.every(line => disabled.includes(line) || /^[A-Z][A-Z0-9_]*=$/.test(line)));
   assert(assignments.includes('PIPWISE_RETENTION_CHECK_SECRET='));
   for (const name of ['APP_RUNTIME_DATABASE_URL', 'MIGRATOR_DATABASE_URL', 'RETENTION_JOB_DATABASE_URL']) assert(assignments.includes(`${name}=`));
 });

@@ -172,28 +172,43 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
   };
 }
 
+// Local legacy caches may contain additional fields. A portable snapshot
+// must contain only the simulated feed, down to the individual candles.
+const symbols = assets.map(asset => asset.symbol);
+const candleFields = ['time', 'open', 'high', 'low', 'close'];
+function onlyFields(value: object, fields: readonly string[]) {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+    && Object.keys(value).every(key => fields.includes(key));
+}
+
 /** Validate before publishing prices. The parsed copy is never shared with a caller's wallet. */
-export function decodeSavedMarket(raw: string): SavedMarket | null {
+export function decodeSavedMarket(raw: string, portable = false): SavedMarket | null {
   try {
     const saved: SavedMarket = JSON.parse(raw);
+    if (portable && (!onlyFields(saved, ['version', 'asOf', 'originAt', 'quotes', 'states'])
+      || !onlyFields(saved.quotes, symbols) || !onlyFields(saved.states, symbols))) return null;
     if (saved.version !== 1 || !Number.isSafeInteger(saved.asOf) || saved.asOf > 8640000000000000 || saved.asOf < 0) return null;
     if (saved.originAt !== undefined && (!Number.isSafeInteger(saved.originAt) || saved.originAt < 0 || saved.originAt > saved.asOf)) return null;
     for (const asset of assets) {
       const quote = saved.quotes[asset.symbol];
       const state = saved.states[asset.symbol];
+      if (portable && (!onlyFields(quote, ['symbol', 'price', 'changePercent', 'asOf', 'source'])
+        || !onlyFields(state, ['random', 'steps', 'series']) || !onlyFields(state.series, marketTimeframes))) return null;
       if (!quote || quote.symbol !== asset.symbol || !Number.isFinite(quote.price) || quote.price < asset.price * 0.5 || quote.price > asset.price * 1.5
         || Number(quote.price.toFixed(asset.precision)) !== quote.price
         || !Number.isFinite(quote.changePercent) || quote.source !== source || quote.asOf !== saved.asOf || !state
         || !Number.isInteger(state.random) || state.random < 0 || state.random > 4294967295 || !Number.isInteger(state.steps) || state.steps < 0) return null;
       for (const timeframe of marketTimeframes) {
         const series = state.series[timeframe];
+        if (portable && !onlyFields(series, ['symbol', 'timeframe', 'candles', 'source', 'asOf', 'receivedAt'])) return null;
         if (!series || series.timeframe !== timeframe || series.symbol !== asset.symbol || !Array.isArray(series.candles)
           || series.source !== source || series.asOf !== saved.asOf || series.receivedAt !== saved.asOf
           || !series.candles.length || series.candles.length > historyLimit) return null;
         const candles = series.candles;
         const span = timeframeMilliseconds[timeframe];
         const anchor = Math.floor(saved.asOf / span) * span;
-        if (candles.some((candle, i) => !validCandle(candle) || candle.time !== anchor - (candles.length - 1 - i) * span)
+        if (candles.some((candle, i) => (portable && !onlyFields(candle, candleFields))
+          || !validCandle(candle) || candle.time !== anchor - (candles.length - 1 - i) * span)
           || candles[candles.length - 1].close !== quote.price) return null;
       }
     }
