@@ -26,7 +26,7 @@ import { responsiveLayout } from "../lib/responsiveLayout";
 type AccessAction = 'email' | 'demo' | 'google' | 'apple' | 'verify' | 'resend' | 'recovery';
 
 export default function Auth() {
-  const { startDemo, beginPasswordRecovery } = useSession();
+  const { startDemo, beginPasswordRecovery, authConfigured } = useSession();
   const { t, language, wallet, loaded, storageScope } = useWorkspace();
   const demo = loaded && storageScope === 'demo' ? summary(wallet) : null;
   const newWallet = demo && wallet.cash === initialWallet.cash && !wallet.positions.length && !wallet.history.length;
@@ -68,7 +68,7 @@ export default function Auth() {
     try {
       await fn();
     } catch (e: unknown) {
-      if (e instanceof AccountAccessError && e.code === 'EMAIL_NOT_VERIFIED') {
+      if (action === 'email' && !reset && e instanceof AccountAccessError && e.code === 'EMAIL_NOT_VERIFIED') {
         setReset(false);
         setShow(false);
         setProvidersOpen(false);
@@ -76,7 +76,11 @@ export default function Auth() {
         setMessage(t('Confirm your email to finish signing in. Check your inbox or spam folder for the latest code.'));
       } else {
         setMessageTone("error");
-        setMessage(t(accountErrorMessage(e, "Check your connection and try again.")));
+        // Browser/provider diagnostics may contain redirect URLs and account
+        // details. An OAuth failure must not start an email-code challenge.
+        setMessage(t(action === 'google' || action === 'apple'
+          ? 'Browser sign-in could not finish. Try again or use email and password.'
+          : accountErrorMessage(e, "Check your connection and try again.")));
       }
     } finally {
       submitting.current = false;
@@ -109,7 +113,7 @@ export default function Auth() {
         setShow(false);
         setProvidersOpen(false);
         try {
-          await withStartupTimeout(stageRegistrationDetails(email, details), "Saving your profile took too long.");
+          await withStartupTimeout(stageRegistrationDetails(email.trim(), details), "Saving your profile took too long.");
           if (session) await withStartupTimeout(syncPendingRegistrationDetails(session), "Saving your profile took too long.");
         } catch {
           throw new Error('Your account was created, but your country and phone details could not be saved yet. Confirm your email, then add them from your profile.');
@@ -124,13 +128,13 @@ export default function Auth() {
       }
     });
 
-  const google = () => run('google', async () => {
+  const social = (provider: 'google' | 'apple') => run(provider, async () => {
     // The system browser remains open while the user chooses and confirms an
     // account. Only the network steps inside the flow have a timeout.
-    await signInWithGoogle(authRedirectUri());
-  });
-  const apple = () => run('apple', async () => {
-    await signInWithApple(authRedirectUri());
+    setShow(false);
+    const signInWithProvider = provider === 'google' ? signInWithGoogle : signInWithApple;
+    const result = await signInWithProvider(authRedirectUri());
+    if (result === 'cancelled') setMessage(t('Sign-in cancelled. You can try again or use email and password.'));
   });
 
   const switchMode = useCallback((nextSignUp: boolean) => {
@@ -213,7 +217,7 @@ export default function Auth() {
               style={{ ...textDirection, fontFamily: fonts.extraBold, letterSpacing: rtl || language === 'am' ? 0 : -1 }}>{title}</Label>
           </View>
           {confirmationPending && <Label size={14} bold color={ink} style={{ writingDirection: "ltr" }}>{email.trim()}</Label>}
-          {!confirmationPending && !reset && !signUp && demo &&
+          {authConfigured && !confirmationPending && !reset && !signUp && demo &&
             <Label size={14} color={muted} style={textDirection}>{t("Try the demo or sign in with email.")}</Label>}
         </View>
 
@@ -230,7 +234,10 @@ export default function Auth() {
             : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />}
         </Pressable>}
 
-        {confirmationPending ? <View style={styles.formCard}>
+        {!authConfigured ? <View style={styles.formCard}>
+          {notice}
+          <Label size={14} color={ink} style={textDirection}>{t('Account sign-in is unavailable in this build. You can still practice in demo mode.')}</Label>
+        </View> : confirmationPending ? <View style={styles.formCard}>
           {notice}
           <View style={styles.field}>
             <Label bold size={13} color={ink} style={textDirection}>{t("Email confirmation code")}</Label>
@@ -362,13 +369,13 @@ export default function Auth() {
             {nativeProviders && <Label size={13} color={muted} style={textDirection}>{providerHint}</Label>}
             {googleAuthEnabled && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Google")}
               accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={actionState('google')}
-              disabled={busy} onPress={google} style={({ pressed }) => [styles.secondary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'google' ? 0.5 : pressed ? 0.6 : 1 }]}>
+              disabled={busy} onPress={() => social('google')} style={({ pressed }) => [styles.secondary, { flexDirection: rowDirection, opacity: busy && activeAction !== 'google' ? 0.5 : pressed ? 0.6 : 1 }]}>
               {activeAction === 'google' ? <ActivityIndicator size="small" color={ink} /> : <Icon name="logo-google" size={17} color={ink} />}
               <Label bold size={13} color={ink} style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Google")}</Label>
             </Pressable>}
             {appleAvailable && <Pressable accessibilityRole="button" accessibilityLabel={t("Continue with Apple")}
               accessibilityHint={nativeProviders ? providerHint : undefined} accessibilityState={actionState('apple')}
-              disabled={busy} onPress={apple} style={({ pressed }) => [styles.secondary, styles.apple, { flexDirection: rowDirection, opacity: busy && activeAction !== 'apple' ? 0.5 : pressed ? 0.6 : 1 }]}>
+              disabled={busy} onPress={() => social('apple')} style={({ pressed }) => [styles.secondary, styles.apple, { flexDirection: rowDirection, opacity: busy && activeAction !== 'apple' ? 0.5 : pressed ? 0.6 : 1 }]}>
               {activeAction === 'apple' ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Icon name="logo-apple" size={18} color="#FFFFFF" />}
               <Label bold size={13} color="#FFFFFF" style={{ textAlign: "center", flexShrink: 1 }}>{t("Continue with Apple")}</Label>
             </Pressable>}

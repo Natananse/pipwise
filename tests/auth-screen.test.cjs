@@ -37,7 +37,7 @@ const { AccountAccessError } = load('src/lib/neonAuth.ts', {
   './accountProfile': profile,
 });
 
-function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, deliveryFailure = false, loginOffline = false, wallet = simulator.initialWallet, storageScope = 'demo' } = {}) {
+function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', socialEnabled = false, socialResult, authConfigured = true, staleVerification = false, deliveryFailure = false, loginOffline = false, wallet = simulator.initialWallet, storageScope = 'demo' } = {}) {
   const slots = [];
   let index = 0;
   let tree;
@@ -77,7 +77,7 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
     '../components/design': { Icon: 'Icon', Label: 'Label', Sheet: 'Sheet' },
     '../components/LegalPage': { PrivacySections: 'PrivacySections' },
     '../lib/legal': load('src/lib/legal.ts', {}),
-    '../lib/session': { useSession: () => ({ authConfigured: true, beginPasswordRecovery: input => recovery.push({ ...input }), startDemo: async () => { calls.push({ action: 'demo' }); } }) },
+    '../lib/session': { useSession: () => ({ authConfigured, beginPasswordRecovery: input => recovery.push({ ...input }), startDemo: async () => { calls.push({ action: 'demo' }); } }) },
     '../lib/market': market, '../lib/simulator': simulator,
     '../lib/workspace': { useWorkspace: () => ({ wallet, storageScope, loaded: true, language: 'en', t: value => value }) },
     '../lib/languages': { languages: [{ code: 'en' }] },
@@ -93,11 +93,11 @@ function screen({ failureCode = 'EMAIL_NOT_VERIFIED', platform = 'android', soci
       AccountAccessError,
       googleAuthEnabled: socialEnabled,
       appleAuthEnabled: socialEnabled,
-      async signInWithGoogle(callbackURL) { calls.push({ action: 'google', callbackURL }); },
-      async signInWithApple(callbackURL) { calls.push({ action: 'apple', callbackURL }); },
+      async signInWithGoogle(callbackURL) { calls.push({ action: 'google', callbackURL }); return socialResult?.(); },
+      async signInWithApple(callbackURL) { calls.push({ action: 'apple', callbackURL }); return socialResult?.(); },
       async signIn(email, password) {
         calls.push({ action: 'signIn', email, password });
-        if (!verified) throw new AccountAccessError({ code: failureCode, message: failureCode === 'EMAIL_NOT_VERIFIED' ? 'Email is not verified' : 'Invalid email or password' });
+        if (!verified || staleVerification) throw new AccountAccessError({ code: failureCode, message: failureCode === 'EMAIL_NOT_VERIFIED' ? 'Email is not verified' : 'Invalid email or password' });
         if (loginOffline) throw new Error('Offline');
         return { user: { id: 'returning-user', email } };
       },
@@ -230,6 +230,7 @@ test('sign-up requires a name, stores normalized Unicode text, and keeps verific
   await fixture.press('Create account');
   assert.deepEqual(fixture.calls, [{ action: 'signUp', email: 'new@example.test', password: 'example-password', name: 'ናትናኤል ተስፋዬ' }]);
   assert.equal(fixture.detailWrites[0].details.countryCode, 'ET');
+  assert.equal(fixture.detailWrites[0].email, 'new@example.test');
   assert.equal(fixture.detailWrites[0].details.phoneNumber, '+251912345678');
   assert.ok(fixture.find('Email confirmation code'));
   assert.match(fixture.text(), /Check your email for a confirmation code/);
@@ -305,6 +306,73 @@ test('invalid credentials show their error without opening email verification co
   assert.equal(fixture.find('Verify email', 'button'), undefined);
   assert.equal(fixture.find('Resend confirmation email', 'button'), undefined);
   assert.equal(fixture.calls.length, 1);
+});
+
+test('a build with no auth service keeps demo usable without collecting credentials', async () => {
+  const h = screen({ authConfigured: false, socialEnabled: true });
+  assert.match(h.text(), /sign-in is unavailable/);
+  assert.doesNotMatch(h.text(), /Email address|Password|Create account|Continue with Google|Try the demo or sign in/);
+  await h.press('Practice with $10,000 virtual funds');
+  assert.deepEqual(h.calls, [{ action: 'demo' }]);
+});
+
+test('a verification response followed by stale account status cannot demand the consumed code again', async () => {
+  const h = screen({ staleVerification: true });
+  h.enter('Email address', 'sample@example.test');
+  h.enter('Password', 'password-example');
+  await h.press('Sign in');
+  h.enter('Email confirmation code', '001234');
+  await h.press('Verify email');
+  assert.equal(h.find('Email confirmation code'), undefined);
+  assert.equal(h.find('Password').props.value, '');
+  assert.match(h.text(), /sign in again with your email/);
+  assert.deepEqual(h.calls.map(c => c.action), ['signIn', 'verifyEmail', 'signIn']);
+});
+
+test('closing a native provider restores the form with the password masked and permits a retry', async () => {
+  for (const provider of ['Google', 'Apple']) {
+    const h = screen({ platform: 'ios', socialEnabled: true, socialResult: () => 'cancelled' });
+    h.enter('Email address', 'a@example.test');
+    h.enter('Password', 'sample-password');
+    await h.press('Show password');
+    await h.press('Other sign-in options');
+    const label = 'Continue with ' + provider;
+    const open = h.find(label, 'button').props.onPress;
+    await Promise.all([open(), open()]);
+    h.render();
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].callbackURL, 'pipwise://auth-callback');
+    assert.match(h.text(), /Sign-in cancelled/);
+    assert.equal(h.find('Password').props.secureTextEntry, true);
+    assert.equal(h.find('Email address').props.value, 'a@example.test');
+    assert.equal(h.find(label).props.disabled, false);
+    await h.press(label);
+    assert.equal(h.calls.length, 2);
+  }
+});
+
+test('Google failures do not expose callback details or trigger an unrelated email verification flow', async () => {
+  const secret = 'https://auth.example.test?neon_auth_session_verifier=private';
+  for (const failure of [new Error(secret), new AccountAccessError({ code: 'EMAIL_NOT_VERIFIED', message: secret })]) {
+    const h = screen({ socialEnabled: true, socialResult: () => { throw failure; } });
+    await h.press('Other sign-in options');
+    await h.press('Continue with Google');
+    assert.equal(h.find('Email confirmation code'), undefined);
+    assert.equal(h.find('Sign in', 'button').props.disabled, false);
+    assert.match(h.text(), /Browser sign-in could not finish/);
+    assert.doesNotMatch(h.text(), /neon_auth_session_verifier|auth\.example/);
+    assert.deepEqual(h.calls.map(c => c.action), ['google']);
+  }
+});
+
+test('email errors preserve useful guidance while hiding service details and callback URLs', () => {
+  const { accountErrorMessage } = load('src/lib/accountAccess.ts', {});
+  const message = 'https://auth.example.test?neon_auth_session_verifier=private';
+  for (const cause of [new Error(message), new AccountAccessError({ message: 'internal SMTP details' }),
+    Object.assign(new Error('internal provider error'), { error: { code: 'UNEXPECTED' } })])
+    assert.equal(accountErrorMessage(cause, 'Try again'), 'Try again');
+  const cooldown = 'Please wait 17 seconds before requesting another confirmation code. Check your inbox and spam folder for the last code.';
+  assert.equal(accountErrorMessage(new AccountAccessError({ code: 'VERIFICATION_RATE_LIMITED', message: cooldown }), 'fallback'), cooldown);
 });
 
 test('revealing mobile sign-in options never launches a provider and makes the browser handoff explicit', async () => {

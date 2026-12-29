@@ -377,10 +377,15 @@ export async function signIn(email: string, password: string) {
 export async function signUp(email: string, password: string, displayName: string) {
   const generation = clientGeneration;
   const name = normalizeProfileName(displayName);
-  const result = await (await getClient()).signUp.email({ email, password, name }, { timeout: 10000 });
+  const address = email.trim();
+  const result = await (await getClient()).signUp.email({ email: address, password, name }, { timeout: 10000 });
   assertAuthGeneration(generation);
   check(result.error);
-  if (result.data?.user.emailVerified !== true) {
+  const created = result.data?.user;
+  if (typeof created?.id !== 'string' || !created.id.trim() || typeof created.email !== 'string'
+    || created.email.trim().toLowerCase() !== address.toLowerCase() || typeof created.emailVerified !== 'boolean')
+    throw new AccountAccessError({ code: 'INVALID_SIGNUP_RESPONSE', message: 'Could not confirm account creation. Check your email before trying again.' });
+  if (!created.emailVerified) {
     // Managed Auth's required OTP flow issues the first code during signup.
     // An explicit send here creates a second code before the first is entered.
     verificationSentAt.set(codeKey('verification', email), Date.now());
@@ -547,7 +552,7 @@ export async function cancelNativeAuth() {
 
 export function nativeAuthReturnPath() { return nativeOAuth?.returnPath(); }
 
-async function signInWithProvider(provider: 'google' | 'apple', callbackURL: string) {
+async function signInWithProvider(provider: 'google' | 'apple', callbackURL: string): Promise<'redirecting' | 'signed-in' | 'cancelled'> {
   const generation = clientGeneration;
   if (!(provider === 'google' ? googleAuthEnabled : appleAuthEnabled))
     throw new Error('This sign-in option is currently unavailable. Use email and password to continue.');
@@ -555,7 +560,7 @@ async function signInWithProvider(provider: 'google' | 'apple', callbackURL: str
   if (Platform.OS === 'web') {
     check((await withStartupTimeout(client.signIn.social({ provider, callbackURL }), 'Sign-in took too long. Check your connection and try again.')).error);
     assertAuthGeneration(generation);
-    return;
+    return 'redirecting';
   }
   try {
     const session = await nativeOAuth!.start(provider, async nativeCallbackURL => {
@@ -567,8 +572,12 @@ async function signInWithProvider(provider: 'google' | 'apple', callbackURL: str
       return result.data.url;
     }, exchangeNativeVerifier, callbackURL === '/delete-account' ? '/delete-account' : undefined);
     assertAuthGeneration(generation);
-    if (session) publishNativeSession(session);
-    else await discardCancelledOAuthCookie();
+    if (session) {
+      publishNativeSession(session);
+      return 'signed-in';
+    }
+    await discardCancelledOAuthCookie();
+    return 'cancelled';
   } catch (error) {
     await discardCancelledOAuthCookie();
     throw error;
