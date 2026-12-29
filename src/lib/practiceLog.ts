@@ -72,16 +72,26 @@ export function advance(log: PracticeLog, code: string, action: PuzzleAction, id
   return { ...log, attempts: { ...log.attempts, [code]: next } };
 }
 
-export function practiceSummary(log: PracticeLog, otherDays: string[] = []) {
-  const done = Object.values(log.attempts).filter(a => a.first && a.answered)
-    .sort((a,b) => a.answered!.localeCompare(b.answered!));
-  const right = done.filter(a => a.first === puzzleByCode(a.id)?.correct);
-  const days = [...new Set([...otherDays, ...done.map(a => a.answered!.slice(0,10))])].sort();
+/** Input is a sorted list of distinct UTC dates. */
+export function bestLearningStreak(days: readonly string[]) {
   let best = 0, run = 0;
   days.forEach((day, index) => {
     run = index && Date.parse(day) - Date.parse(days[index-1]) === dayMs ? run + 1 : 1;
     best = Math.max(run,best);
   });
+  return best;
+}
+
+export function answeredPuzzles(log: PracticeLog) {
+  return Object.values(log.attempts).filter(a => a.first && a.answered)
+    .sort((a,b) => Date.parse(a.answered!) - Date.parse(b.answered!));
+}
+
+export function practiceSummary(log: PracticeLog, otherDays: string[] = []) {
+  const done = answeredPuzzles(log);
+  const right = done.filter(a => a.first === puzzleByCode(a.id)?.correct);
+  const days = [...new Set([...otherDays, ...done.map(a => dayOf(new Date(a.answered!)))])].sort();
+  const best = bestLearningStreak(days);
   const latestMiss = [...done].reverse().find(a => a.choice !== puzzleByCode(a.id)?.correct && a.step === 'explanation');
   const topics = [...new Set(done.map(a => puzzleByCode(a.id)!.topic))];
   return {
@@ -89,6 +99,7 @@ export function practiceSummary(log: PracticeLog, otherDays: string[] = []) {
     daily: done.filter(a => a.day).length, spottedFees: right.some(a => a.id === feeCode || a.id === followUp),
     waited: right.some(a => a.id === 'WT11' || a.id === 'FD11'),
     suggestion: latestMiss && puzzleByCode(latestMiss.id),
+    suggestionKey: latestMiss?.day ? dayKey(latestMiss.day) : latestMiss?.id,
     mastered: right.length ? puzzleByCode(right[right.length-1].id)!.topic : undefined,
   };
 }
