@@ -67,6 +67,7 @@ function renderScreen(name, state, params = {}, ads = { supportsSeasonAds: false
   });
   const imports = {
     '../../ads/seasonAd': ads, '../../components/LessonSeasonUnlock': unlock,
+    '../../components/CourseCertificate': { CourseCertificate: 'CourseCertificate' },
     react, 'expo-router': { useLocalSearchParams: () => params, router: { setParams: patch => Object.assign(params, patch), push: route => routes.push(route), canGoBack: () => false, replace: route => routes.push(route) } }, 'react-native-svg': {},
     'react-native': native,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({}) },
@@ -227,6 +228,22 @@ test('guided practice is optional after checking the first lesson and preserves 
   action('Continue lesson 1').onPress();
   assert.equal(store.value.course[first.id], answer);
   assert.equal(action('Complete & continue').disabled, false);
+});
+
+test('Learn exposes the certificate only after completing the entire course with no outstanding storage failure', () => {
+  const ids = bank.lessons.map(lesson => lesson.id);
+  const { render, workspace, store } = renderScreen('learn', { language: 'am', completed: [...ids.slice(0, -1), ids[0], 'legacy'] });
+  const certificate = () => render().find(node => node.type === 'CourseCertificate');
+  assert.equal(certificate(), undefined);
+  workspace.completed = ids;
+  store.saving = true;
+  assert.equal(certificate(), undefined);
+  store.saving = false;
+  workspace.storageError = 'save failed';
+  assert.equal(certificate(), undefined);
+  workspace.storageError = '';
+  assert.equal(certificate().am, true);
+  assert.equal(certificate().completed, ids);
 });
 
 test('shuffled answers are graded by identity and duplicate completion cannot unlearn a lesson', () => {

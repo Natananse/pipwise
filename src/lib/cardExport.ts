@@ -3,6 +3,7 @@ import { Directory, File as LocalFile, Paths } from 'expo-file-system';
 import { PixelRatio, Platform, Share } from 'react-native';
 import { dimensions, fileName, pngSize, type CardShape } from './cardLayout';
 import { shortCaption } from './puzzles';
+import { courseCertificate } from './courseCertificate';
 
 async function render(svg: Svg, width: number, height: number) {
   return new Promise<string>((resolve, reject) => {
@@ -23,8 +24,16 @@ export async function cardPNG(svg: Svg, shape: CardShape) {
   return data;
 }
 export async function exportCard(data: string, code: string, shape: CardShape, action: 'save'|'share') {
-  const name = fileName(code, shape);
-  const caption = shortCaption(code);
+  return exportImage(data, fileName(code, shape), shortCaption(code), action);
+}
+
+export async function exportCertificate(data: string, completed: readonly string[], am: boolean, action: 'save'|'share') {
+  const certificate = courseCertificate(completed, am);
+  if (!certificate) throw new Error('Course incomplete');
+  return exportImage(data, certificate.name, certificate.caption, action);
+}
+
+async function exportImage(data: string, name: string, caption: string, action: 'save'|'share') {
   if (Platform.OS === 'web') {
     const url = 'data:image/png;base64,' + data;
     if (action === 'save') {

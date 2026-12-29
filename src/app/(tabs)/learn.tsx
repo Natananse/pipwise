@@ -3,6 +3,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, TextInput, View, useWindowDimensions } from 'react-native';
 import { supportsSeasonAds } from '../../ads/seasonAd';
 import { LessonSeasonUnlock } from '../../components/LessonSeasonUnlock';
+import { CourseCertificate } from '../../components/CourseCertificate';
 import { Icon, Label, Row, Sheet } from '../../components/design';
 import { CourseSwitch, LessonActivity, LessonButton, LessonStatus } from '../../components/LessonActivity';
 import { LessonGlossary } from '../../components/LessonGlossary';
@@ -36,7 +37,7 @@ type Selection = { season: number } | { chapter: string };
 type Filter = 'all' | 'saved' | 'missed';
 
 export default function Learn() {
-  const { language, completed, bookmarks, toggle, loaded, update } = useWorkspace();
+  const { language, completed, bookmarks, toggle, loaded, update, storageError } = useWorkspace();
   const store = useLessonProgress();
   const [override, setOverride] = useState<CourseLanguage>();
   const lang = override ?? courseLanguage(language);
@@ -175,10 +176,12 @@ export default function Learn() {
         <Label bold size={13} color="#C8F169">{next
           ? seasonLabel + ' ' + currentSeason.season + ' · ' + lessonLabel + ' ' + numberOf(next) + ' · ' + duration(next)
           : am ? 'ሁሉንም ዙሮች አጠናቀዋል!' : 'All seasons complete!'}</Label>
-        <Label size={compact ? 18 : 22} bold color="white">{title(nextLesson)}</Label>
+        <Label size={compact ? 18 : 22} bold color="white">{next ? title(nextLesson)
+          : am ? 'ሁሉንም ' + lessons.length + ' ትምህርቶች ጨርሰዋል።' : 'You finished all ' + lessons.length + ' lessons.'}</Label>
         {starting && <Label size={14} color="#E4F0E4">{am ? 'እያንዳንዱ ሰው ለክፍያ የሚፈልገውን ምንዛሬ ይምረጡ።' : 'Match each person’s payment to the currency they need.'}</Label>}
       </View>
       {ready && <LessonButton label={continueLabel} onPress={() => openLesson(nextLesson)} />}
+      {!next && ready && !storageError && !store.error && !store.saving && <CourseCertificate completed={completed} am={am} />}
       {nextGate && <Label color="#E4F0E4" size={13}>{rewardStatus(nextGate)}</Label>}
       {supportsSeasonAds && starting && <Label color="#E4F0E4" size={13}>{am ? 'የመጀመሪያዎቹ 10 ትምህርቶች ያለ ማስታወቂያ ይቀርባሉ። ከዚያ በኋላ እያንዳንዱን ዙር ለመክፈት ሁለት የቪዲዮ ማስታወቂያዎችን ይመልከቱ።' : 'The first 10 lessons are ad-free. Two video ads unlock each new season.'}</Label>}
     </View>
