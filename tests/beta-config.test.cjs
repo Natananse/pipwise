@@ -9,7 +9,7 @@ const publicEnv = {
 };
 const app = {
   expo: {
-    name: 'PipWise', slug: 'pipwise', version: '1.1.0', scheme: 'pipwise',
+    name: 'PipWise', slug: 'pipwise', version: '1.2.0', scheme: 'pipwise',
     android: { package: 'io.pipwise.app' }, ios: { bundleIdentifier: 'io.pipwise.app' },
     extra: { eas: { projectId: '65b6f1aa-e283-46bd-8c3c-ad8ba7205c4b' } },
     plugins: [['react-native-google-mobile-ads', {
@@ -39,7 +39,7 @@ test('the checked-in profiles produce standalone Android and physical-device iOS
   const { checkBetaConfig } = await checker;
   const config = JSON.parse(fs.readFileSync('eas.json', 'utf8'));
   const actualApp = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-  assert.equal(actualApp.expo.version, '1.1.0');
+  assert.equal(actualApp.expo.version, '1.2.0');
   for (const profile of ['preview', 'testflight', 'production']) {
     const result = checkBetaConfig({ appConfig: actualApp, easConfig: config, env: publicEnv, profile });
     assert.deepEqual(result.errors, [], `${profile}: ${result.errors.join('; ')}`);
