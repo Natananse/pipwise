@@ -1,5 +1,5 @@
 import { assets, type Asset } from './market';
-import { closePosition, initialWallet, openOrder, orderCost, summary, type Direction, type Position, type Wallet } from './simulator';
+import { closePosition, exitBreakdown, initialWallet, openOrder, orderCost, summary, validateOrder, type Direction, type Position, type Wallet } from './simulator';
 import { isSavedWallet } from './walletPersistence';
 import type { Preferences } from './workspace';
 
@@ -45,6 +45,21 @@ export function validGuide(g: Guided) {
 }
 export function guideSize(text: string) {
   return /^\d+(?:[.,]\d+)?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : NaN;
+}
+
+/** Illustration only. Use the simulator's FX conversion and both fee rules
+ * without constructing a fill or recording a trade. */
+export function guidePreview(g: Guided, asset: Asset) {
+  if (g.symbol !== asset.symbol || (g.step !== 'draft' && g.step !== 'review')) return null;
+  const quantity = guideSize(g.quantity);
+  try {
+    const { collateral, fee, required } = validateOrder(g.wallet, asset, g.side, quantity);
+    const scenario = { symbol: g.symbol, direction: g.side, quantity, entry: asset.price, fee };
+    const flat = exitBreakdown(scenario, asset.price);
+    const adversePrice = Number((asset.price * (g.side === 'buy' ? 0.99 : 1.01)).toFixed(asset.precision));
+    const adverse = exitBreakdown(scenario, adversePrice);
+    return { quantity, collateral, fee, available: Math.max(0, g.wallet.cash - required), flat, adverse, adversePrice };
+  } catch { return null; }
 }
 export function nextGuide(g: Guided, from: Guided['step'], asset: Asset): Guided {
   if (g.step !== from || g.symbol !== asset.symbol) return g;

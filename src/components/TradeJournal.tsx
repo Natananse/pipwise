@@ -203,7 +203,7 @@ function ReflectionForm({ position: p, am }: { position: Position; am: boolean }
         if (!pending.current && !deleting) { setEmotion(emotion === tag ? undefined : tag); setNotice(''); }
       }} />)}
     </Row>
-    <AppButton label={am ? 'ማስታወሻውን አስቀምጥ' : 'Save reflection'} busy={saving} disabled={!answer || deleting} onPress={() => answer && persist(answer)} />
+    <AppButton label={am ? 'ማስታወሻውን አስቀምጥ' : 'Save reflection'} busy={saving} disabled={!answer || !!deleting} onPress={() => answer && persist(answer)} />
     {!!notice && <View accessibilityRole="alert"><Label>{notice}</Label></View>}
     {!!error && <ErrorState message={error} />}
     {(p.entryPlan || p.journal) && (deleting ? <>
