@@ -212,6 +212,23 @@ test('Android Back invalidates a queued lesson completion without losing the che
   assert.deepEqual(Array.from(workspace.completed), [first.id]);
 });
 
+test('guided practice is optional after checking the first lesson and preserves the answer without completing it', () => {
+  const { workspace, render, store, routes } = renderScreen('learn');
+  const action = label => render().find(node => node.accessibilityLabel === label);
+  action('Start lesson 1').onPress();
+  assert.equal(action('Try the guided trade'), undefined);
+  const first = bank.lessons[0];
+  action(course.exercises[first.id].choices[0].label.en).onPress();
+  action('Check answer').onPress();
+  const answer = store.value.course[first.id];
+  action('Try the guided trade').onPress();
+  assert.deepEqual(routes, ['/walkthrough']);
+  assert.equal(workspace.completed.length, 0);
+  action('Continue lesson 1').onPress();
+  assert.equal(store.value.course[first.id], answer);
+  assert.equal(action('Complete & continue').disabled, false);
+});
+
 test('shuffled answers are graded by identity and duplicate completion cannot unlearn a lesson', () => {
   const { workspace, render, store } = renderScreen('learn');
   const [first, second] = bank.lessons;

@@ -342,6 +342,18 @@ export default function Learn() {
           </Pressable>
         </Row>
         <LessonActivity lesson={lesson} mode="course" review={reviewing} language={lang} finishLabel={finishLabel} onFinish={finishLesson} />
+        {numberOf(lesson) <= 3 && canFinish(lesson.id, store.value.course[lesson.id]) && <View style={{ backgroundColor: '#EAF5D9', padding: 16, borderRadius: 16, gap: 8 }}>
+          <Label bold>{am ? 'የተማሩትን ይሞክሩ' : 'Put it into practice'}</Label>
+          <Label size={14}>{am
+            ? 'በተለየ የልምምድ ሂሳብ ግብይት ከፍተው ይዝጉ። መልስዎ ተጠብቆ ይቆያል።'
+            : 'Open and close a guided trade with separate virtual funds. You can return to this answer.'}</Label>
+          <Pressable accessibilityRole="button" accessibilityLabel={am ? 'በመመሪያ ግብይት ይለማመዱ' : 'Try the guided trade'}
+            onPress={() => { closeLesson(); router.push('/walkthrough'); }}
+            style={{ minHeight: 48, flexDirection: direction, gap: 8, alignItems: 'center' }}>
+            <Icon name="school-outline" color="#175337" />
+            <Label bold color="#175337" style={{ flex: 1 }}>{am ? 'በመመሪያ ግብይት ይለማመዱ' : 'Try the guided trade'}</Label>
+          </Pressable>
+        </View>}
       </>}
     </Sheet>
   </ReferenceScreen>;
