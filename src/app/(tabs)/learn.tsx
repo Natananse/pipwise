@@ -270,7 +270,7 @@ export default function Learn() {
       })}
       </View>
     </View>
-    <Label size={13} color="#515D53">{am ? 'ሂደትዎ በዚህ መሣሪያ ይቀመጣል። ገንዘቡ ለልምምድ ብቻ ነው። የአማርኛ ትርጉሙ ረቂቅ ነው፣ የቋንቋ ባለሙያ ግምገማ ይጠብቃል።' : 'Your progress stays on this device. All examples use virtual funds. The Amharic translation is a draft awaiting fluent review.'}</Label>
+    <Label size={13} color="#515D53">{am ? 'ሁሉም ምሳሌዎች የልምምድ ገንዘብ ይጠቀማሉ። የአማርኛ ትርጉሙ ረቂቅ ነው፣ የቋንቋ ባለሙያ ግምገማ ይጠብቃል።' : 'All examples use virtual funds. The Amharic translation is a draft awaiting fluent review.'}</Label>
 
     <Sheet visible={!!picker} title={picker === 'chapters' ? chooseChapter : chooseSeason} closeLabel={closeLabel} onClose={() => setPicker(undefined)}>
       {picker === 'seasons' && lessonSeasons.map(group => {

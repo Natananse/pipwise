@@ -83,8 +83,8 @@ export function LessonSeasonUnlock({ offer, language, onStart, onClose }: Props)
         ? am ? 'ትምህርት ' + offer.practice + ' ይለማመዱ' : 'Practice lesson ' + offer.practice
         : am ? 'ትምህርት ' + first + ' ይጀምሩ' : 'Start lesson ' + first} disabled={loading || store.saving} onPress={onStart} /> : <>
       <Label size={16}>{am
-        ? 'ይህን ዙር ለመክፈት ሁለት የቪዲዮ ማስታወቂያዎችን እስከ መጨረሻ ይመልከቱ። እያንዳንዱን ሲጨርሱ ሂደትዎ በዚህ መሣሪያ ይቀመጣል።'
-        : 'Finish two video ads to unlock this season. Each completed ad counts once, and your progress stays on this device.'}</Label>
+        ? 'ይህን ዙር ለመክፈት ሁለት የቪዲዮ ማስታወቂያዎችን እስከ መጨረሻ ይመልከቱ። እያንዳንዱን ማስታወቂያ ለብቻ ይመርጣሉ።'
+        : 'Finish two video ads to unlock this season. You choose each video separately and each completed ad counts once.'}</Label>
       <Label muted>{am ? 'በኋላ መመለስ ይችላሉ። የተከፈቱትን ትምህርቶች መከለስና መለማመድ ይችላሉ።'
         : 'You can come back later. Your unlocked lessons and practice tools stay available.'}</Label>
       {!loading && result && result !== 'earned' && <View accessibilityRole="alert">

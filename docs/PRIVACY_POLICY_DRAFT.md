@@ -1,6 +1,6 @@
 # PipWise Privacy Policy
 
-Effective 25 December 2026
+Effective 29 December 2026
 
 ## Who operates PipWise
 
@@ -20,7 +20,7 @@ Our authentication and email services process the technical information needed t
 
 ## Practice information on your device
 
-Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice records are not synced to our account database. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.
+Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice stays on this device by default. Optional backup controls are described below. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.
 
 The Android app requests that Android exclude local app data from cloud backup and automatic device transfer. Switching devices, uninstalling the app or clearing app storage may permanently remove your practice records.
 
@@ -30,9 +30,19 @@ Signing out keeps local practice records. Demo practice and each signed-in accou
 
 You can remove a journal entry and its plan from Portfolio. The financial record stays in simulated trade history. Account deletion clears that account’s local records on the installation or browser where you confirm. To remove local records elsewhere, use the storage controls on those devices.
 
+## Optional backup and recovery
+
+Backup is optional. Lessons, answers, reflections, season credits, puzzle activity, saved markets, bookmarks, replay completion, simulated trades, prices for open positions and journal notes may be included. Backup files exclude sign-in credentials, profile details, imported chart files and AI conversations.
+
+In Android demo mode you can save an encrypted file to a folder you choose. Store its separate key privately. Anyone with both can read the backup. PipWise cannot recover a lost key. A folder provider you select may store the file online. Deleting a PipWise account or the app does not remove your exported files.
+
+Where account sync is enabled, checking your copy retrieves it from our server. Confirming sync sends your selected account’s practice records over HTTPS to our Neon database, associated with your account. Cloud copies are readable by the service. The latest copy stays until you replace or delete it in Backup & restore, or delete the account. Removing a local note does not remove it from an existing backup. Sync the updated copy or delete that backup separately.
+
 ## Sharing your practice
 
 PipWise can save a public puzzle code on this device to reopen the exercise after setup or sign-in. Public puzzle cards and captions use simulated examples and omit your answers, identity, trades, notes and uploads. A PNG you save, download or prepare for sharing may remain in your chosen folder or device cache.
+
+An optional completion certificate shares the completed lesson and season counts. It omits your name, account, dates, scores, notes and wallet.
 
 If you preview and choose to share your learning report, the text includes the number of exercises completed, a comparison of first answers and one topic you answered correctly. It excludes account details, dates, balances, positions and notes. You choose a destination through your device’s share sheet. The destination’s privacy practices apply to any copy you send.
 
@@ -66,7 +76,7 @@ PipWise calculates your portfolio statistics from your local practice wallet.
 
 In Android versions with Google AdMob, you can choose to watch two ads to unlock the next group of lessons. You choose each ad separately. You can decline or close an ad and keep using your unlocked lessons and practice tools. The reward is access to lessons for that learner only. It has no cash value and cannot be transferred.
 
-PipWise saves completed ad credits and unlocked lessons separately for each learner on this device. Unlocks do not expire while those records remain on the device. They do not sync across devices. Clearing app storage or uninstalling PipWise can erase them. PipWise does not send your practice trades, lesson answers or journal to Google for advertising.
+PipWise saves completed ad credits and unlocked lessons separately for each learner on this device. Unlocks do not expire while those records remain on the device. A backup you choose to make can include these credits and unlocks. Clearing app storage or uninstalling PipWise can erase them. PipWise does not send your practice trades, lesson answers or journal to Google for advertising.
 
 Google’s consent service checks which privacy choices apply when you start the app and records your choices. Where available, you can review or change them in Settings → Ad privacy options. Choosing to watch an ad is separate from your privacy choices.
 
@@ -90,7 +100,7 @@ PipWise is intended for adult learners aged 18 and over. It is not directed to c
 
 ## Your choices, deletion and privacy requests
 
-Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback and account-linked AI review usage from the active database.
+Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback, optional progress backup and account-linked AI review usage from the active database.
 
 Deletion is permanent. It does not remove files you independently shared with another service. Local-only records on other devices remain under your control as explained above. Aggregate counts that do not identify an account and provider security or backup records follow the retention terms above.
 

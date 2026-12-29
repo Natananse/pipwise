@@ -133,7 +133,7 @@ export default function DeleteAccount() {
     </LegalSection>}
     <LegalSection title="Permanently delete your entire account">
       <LegalText>Use the form below only if you want to close your account. Sign in to verify ownership, review the account shown and confirm permanent deletion.</LegalText>
-      <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, and account-linked AI review usage are permanently deleted from the active service.</LegalText>
+      <LegalText>Your authentication account and sessions, saved account name, email, country and phone, private feedback, optional progress backup, and account-linked AI review usage are permanently deleted from the active service.</LegalText>
       <LegalText>Deletion also clears this account’s local practice records in the current app or browser. Demo records and other accounts stay separate. To remove practice records on another device, clear PipWise storage on that device. Files you shared elsewhere remain under your control.</LegalText>
       <LegalText>Backup and provider security-log retention is described in the privacy policy. This page never asks for payment information or a new account.</LegalText>
       <LegalText>If you cannot sign in, email {legalDetails.contactEmail} from your account email address with the subject “PipWise account deletion”. We verify ownership and complete account-data deletion within 30 days. Feedback is kept for up to 12 months unless your account is deleted sooner.</LegalText>

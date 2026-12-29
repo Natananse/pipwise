@@ -279,6 +279,7 @@ export default function Settings() {
 
     {dialog === 'delete' && <Sheet visible title={t('Permanently delete your account?')} closeLabel={t('Close')} onClose={dismissDialog}>
       <Label bold>{session?.user.email}</Label>
+      <Label>{language === 'am' ? 'የመለያ ምትኬዎም ይሰረዛል። ያስቀመጧቸው ፋይሎች አይሰረዙም።' : 'Account deletion also removes your cloud backup. Exported files stay with you.'}</Label>
       <Label>{t('All your account data will be permanently deleted, including your profile, feedback and saved review usage. This account’s trades, journal, replay data, challenges, lesson progress and preferences will be deleted from this device. Demo records and other accounts stay separate. This cannot be undone.')}</Label>
       <Label muted>{t('Local practice data on other devices and files you shared elsewhere must be removed there.')}</Label>
       {reauthenticate && !deletedOnServer && <>
@@ -297,6 +298,7 @@ export default function Settings() {
       {!deletedOnServer && <AppButton label={t('Keep my account')} variant="secondary" disabled={deleting} onPress={dismissDialog} />}
     </Sheet>}
     {dialog === 'privacy' && <Sheet visible title={t('About your data')} closeLabel={t('Close')} onClose={dismissDialog}>
+      <Label>{language === 'am' ? 'ምትኬ ማዘጋጀት አማራጭ ነው። የግል ማስታወሻዎችም ይካተታሉ።' : 'Backups are optional and can include private notes. Check Backup & restore for details.'}</Label>
       <Label>{t('Preferences, virtual trades, journal entries, parsed replay data, challenge results and learning activity stay on this device. Anyone using this demo can read demo entries. Local practice storage is not encrypted. Native sign-in credentials use secure device storage.')}</Label>
       <Label muted>{t('When you create an account, Neon Auth processes your name, email and authentication information. Your country and optional phone number are saved to the account backend. Feedback you submit includes your message, account identifier, rating, category, app version, platform and language. You can report an AI response privately without attaching the response or your input.')}</Label>
       <Label muted>{t('Provider charts can load TradingView content. Chart files are read only after you select them. Optional photo reviews send your chosen image and study notes to the displayed AI provider with your consent. For trade explanations you can approve sending just the trade side and outcome category.')}</Label>
