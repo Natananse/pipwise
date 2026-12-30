@@ -2,7 +2,7 @@ import { decodeSavedMarket } from './demoMarket';
 import { canFinish, initialProgress, validProgress, type Attempt as LessonAttempt, type LessonProgress } from './lessonAttempts';
 import { exercises } from './lessonExercises';
 import { emptyPractice, validPractice, type Attempt as PuzzleAttempt, type PracticeLog } from './practiceLog';
-import { initialWallet, type Wallet } from './simulator';
+import { initialWallet, type Position, type Wallet } from './simulator';
 import { isSavedWallet } from './walletPersistence';
 
 // Only this explicit subset may leave the learner's device. The authentication
@@ -84,6 +84,23 @@ export function walletText(wallet: Wallet) {
 const union = (a: string[], b: string[]) => Array.from(new Set([...a, ...b]));
 const unused = (w: Wallet) => !w.positions.length && !w.history.length && w.cash === initialWallet.cash;
 
+// A revision can also change when a different phone deletes and recreates
+// the backup. A matching local cursor alone does not prove shared history.
+function preservesTrades(previous: Wallet, next: Wallet) {
+  const trades = new Map([...next.positions, ...next.history].map(trade => [trade.id, trade]));
+  const retained = (trade: Position) => {
+    const saved = trades.get(trade.id);
+    return saved && saved.symbol === trade.symbol && saved.direction === trade.direction
+      && saved.opened === trade.opened && saved.entry === trade.entry && saved.quantity === trade.quantity
+      && saved.fee === trade.fee && saved.pricingSource === trade.pricingSource
+      && saved.stopLoss === trade.stopLoss && saved.takeProfit === trade.takeProfit
+      && (!trade.closed || (saved.closed === trade.closed && saved.exit === trade.exit
+        && saved.exitFee === trade.exitFee && saved.pnl === trade.pnl));
+  };
+  // Closing a trade or editing/removing private notes is allowed.
+  return previous.positions.every(retained) && previous.history.every(retained);
+}
+
 function lessonAttempt(id: string, a: LessonAttempt, b: LessonAttempt) {
   if (exercises[id].kind === 'reflect') {
     const [here] = a.answers, [there] = b.answers;
@@ -127,15 +144,27 @@ function puzzleAttempt(a: PuzzleAttempt, b: PuzzleAttempt): PuzzleAttempt {
  * financial histories. Two changed wallets must stop before either write. */
 export function reconcileProgress(local: ProgressSnapshot, cloud: Backup | null, cursor: SyncCursor | null, localHash: string, remoteHash?: string) {
   if (!validSnapshot(local) || (cloud && (!validStamp(cloud) || !validSnapshot(cloud.data)))) throw new Error('INVALID_PROGRESS');
-  if (!cloud || cursor?.revision === cloud.revision) return local;
+  if (!cloud) return local;
+  if (cursor?.revision === cloud.revision) {
+    if (!preservesTrades(cloud.data.wallet, local.wallet)) throw new Error('WALLET_CONFLICT');
+    return local;
+  }
   return mergeProgress(local, cloud.data, cursor, localHash, remoteHash);
 }
 
 export function mergeProgress(local: ProgressSnapshot, other: ProgressSnapshot, cursor: SyncCursor | null = null, localHash?: string, remoteHash?: string) {
   if (!validSnapshot(local) || !validSnapshot(other)) throw new Error('INVALID_PROGRESS');
   const sameWallet = walletText(local.wallet) === walletText(other.wallet);
-  const takeRemote = !sameWallet && (unused(local.wallet) || (cursor && cursor.walletHash === localHash));
-  if (!sameWallet && !takeRemote && !unused(other.wallet) && !(cursor && cursor.walletHash === remoteHash)) throw new Error('WALLET_CONFLICT');
+  let takeRemote = false;
+  if (!sameWallet && !unused(other.wallet)) {
+    if (unused(local.wallet)) takeRemote = true;
+    else if (cursor && cursor.walletHash === localHash) {
+      if (!preservesTrades(local.wallet, other.wallet)) throw new Error('WALLET_CONFLICT');
+      takeRemote = true;
+    } else if (!cursor || cursor.walletHash !== remoteHash || !preservesTrades(other.wallet, local.wallet)) {
+      throw new Error('WALLET_CONFLICT');
+    }
+  }
   let prices = takeRemote ? other.prices : local.prices;
   // A phone can keep observing newer quotes without changing its wallet.
   if (local.prices && other.prices && local.prices !== other.prices) {

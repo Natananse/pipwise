@@ -199,6 +199,43 @@ test('deleting a remote copy does not erase the local wallet', async () => {
   assert.ok(h.map.get(h.key('workspace.v2')));
 });
 
+test('a recreated cloud copy can add lessons without erasing trades on a previously synced phone', async () => {
+  const h = storage();
+  await h.syncProgress(owner, { ...stamp(), data: closed }, false, () => true);
+  const replacement = { ...stamp(), data: one };
+  await h.syncProgress(owner, replacement, false, () => true);
+  const saved = JSON.parse(h.map.get(h.key('workspace.v2')));
+  assert.equal(walletText(saved.wallet), walletText(closed.wallet));
+  assert.equal(saved.completed.length, 2);
+  assert.equal(h.writes[1][1], replacement.revision);
+  assert.equal(walletText(h.writes[1][2].wallet), walletText(closed.wallet));
+});
+
+test('a stale cursor cannot replace unrelated trades, reopen a close or change a fill', async () => {
+  const h = storage();
+  await h.syncProgress(owner, { ...stamp(), data: closed }, false, () => true);
+  const before = [...h.map];
+  const independent = { ...one, wallet: openOrder(initialWallet, assets[1], 'sell', 1) };
+  const changed = { ...closed, wallet: { ...closed.wallet, history: [{ ...closed.wallet.history[0], exit: 1.5 }] } };
+  for (const data of [independent, moving, changed]) {
+    await assert.rejects(h.syncProgress(owner, { ...stamp(), data }, false, () => true), /WALLET_CONFLICT/);
+    assert.deepEqual([...h.map], before);
+    assert.equal(h.writes.length, 1);
+  }
+});
+
+test('a synced phone can edit or remove a journal entry but cannot drop a trade from the cloud', () => {
+  const remote = { ...stamp(), data: closed };
+  const cursor = { revision: remote.revision, updatedAt: remote.updatedAt, walletHash: fingerprint(closed) };
+  const journal = { reviewedAt: '2026-12-29T08:36:00Z', answer: 'yes', note: 'Practice only' };
+  const edited = { ...closed, wallet: { ...closed.wallet, history: [{ ...closed.wallet.history[0], journal }] } };
+  assert.equal(reconcileProgress(edited, remote, cursor, fingerprint(edited)), edited);
+  assert.equal(reconcileProgress(closed, { ...stamp(), data: edited }, cursor, fingerprint(closed), fingerprint(edited)).wallet, edited.wallet);
+  assert.equal(reconcileProgress(closed, { ...remote, data: edited }, { ...cursor, walletHash: fingerprint(edited) }, fingerprint(closed)), closed);
+  assert.throws(() => reconcileProgress(one, remote, cursor, fingerprint(one)), /WALLET_CONFLICT/);
+  assert.throws(() => reconcileProgress(moving, { ...stamp(), data: closed }, cursor, fingerprint(moving), fingerprint(closed)), /WALLET_CONFLICT/);
+});
+
 test('switching market streams stops before changing an active challenge or uploading any data', async () => {
   const h = storage();
   h.map.set(h.key('challenge.v1'), JSON.stringify({ current: { status: 'active' } }));
