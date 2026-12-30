@@ -108,10 +108,13 @@ function lessonAttempt(id: string, a: LessonAttempt, b: LessonAttempt) {
     // just because a different copy has already been marked as reviewed.
     if (here.trim() && there.trim() && here !== there) throw new Error('REFLECTION_CONFLICT');
     if (!!here.trim() !== !!there.trim()) return here.trim() ? a : b;
+  } else if (a.round !== b.round) {
+    // A learner can start a new round even after passing. Course credit
+    // and first scores are stored separately from the current attempt.
+    return a.round > b.round ? a : b;
   }
   const passed = canFinish(id, a);
   if (passed !== canFinish(id, b)) return passed ? a : b;
-  if (a.round !== b.round) return a.round > b.round ? a : b;
   if (a.checked !== b.checked) return a.checked ? a : b;
   if (a.step !== b.step) return a.step > b.step ? a : b;
   const filled = (attempt: LessonAttempt) => attempt.answers.filter(answer => answer.trim()).length;

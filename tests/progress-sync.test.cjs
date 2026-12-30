@@ -8,7 +8,7 @@ const { snapshotOf, validSnapshot, reconcileProgress, mergeProgress, walletText 
 const { initialWallet, openOrder, closePosition } = app('src/lib/simulator');
 const { assets } = app('src/lib/market');
 const { createDemoMarket } = app('src/lib/demoMarket');
-const { act, initialProgress, openAttempt } = app('src/lib/lessonAttempts');
+const { act, completeLesson, initialProgress, openAttempt } = app('src/lib/lessonAttempts');
 const { lessons } = app('src/lib/lessons');
 const { advance, emptyPractice, beginDaily } = app('src/lib/practiceLog');
 const { learnerScope, scopedKey } = local({ '@react-native-async-storage/async-storage': {} })('src/lib/learnerStorage');
@@ -54,6 +54,28 @@ test('lesson merges keep filled drafts and later successful attempts regardless 
     const a = { ...fresh(), lessons: before }, b = { ...fresh(), lessons: after };
     assert.equal(mergeProgress(a, b).lessons.practice[id], after.practice[id]);
     assert.equal(mergeProgress(b, a).lessons.practice[id], after.practice[id]);
+  }
+});
+
+test('an older pass cannot overwrite a new practice or course review attempt', () => {
+  const id = lessons[0].id;
+  for (const mode of ['practice', 'course']) {
+    const apply = (progress, action) => act(progress, mode, id, progress[mode][id].round, action);
+    const open = openAttempt(initialProgress, mode, id);
+    const passed = apply(apply(open, { type: 'select', choice: 'match' }), { type: 'check', review: mode === 'practice' });
+    const completed = completeLesson(passed, [], id);
+    const previous = { ...fresh(), completed, lessons: passed };
+    const retry = apply(passed, { type: 'retry' });
+    const draft = apply(retry, { type: 'select', choice: 'swapped' });
+    const missed = apply(draft, { type: 'check', review: true });
+    for (const current of [retry, draft, missed]) {
+      const latest = { ...previous, lessons: current };
+      for (const merged of [mergeProgress(previous, latest), mergeProgress(latest, previous)]) {
+        assert.equal(merged.lessons[mode][id], current[mode][id]);
+        assert.deepEqual([...merged.completed], mode === 'course' ? [id] : []);
+        assert.equal(merged.lessons.first[id], mode === 'course' ? true : undefined);
+      }
+    }
   }
 });
 
