@@ -22,6 +22,8 @@ const messages: Record<string, [string, string]> = {
   RESTORED: ['Practice restored. Check your progress and wallet.', 'ልምምድዎ ተመልሷል። ሂደትዎንና የልምምድ ሂሳብዎን ያረጋግጡ።'],
   CHANGED: ['Another device changed the backup. Check the latest copy and try again.', 'ሌላ መሣሪያ ምትኬውን ቀይሯል። አዲሱን ቅጂ ያረጋግጡና ይድገሙ።'],
   REAUTH: ['Sign in again before trying to sync.', 'ለማመሳሰል እንደገና ይግቡ።'],
+  REFLECTION_CONFLICT: ['The two copies have different answers to the same reflection. Both are unchanged. Save both answers separately before choosing which copy to keep.', 'በሁለቱ ቅጂዎች ውስጥ ለአንድ የማሰላሰያ ጥያቄ የተለያዩ መልሶች አሉ። ሁለቱም አልተቀየሩም። የሚያስቀሩትን ቅጂ ከመምረጥዎ በፊት ሁለቱንም መልሶች ለየብቻ ያስቀምጡ።'],
+  INVALID_PROGRESS: ['PipWise could not verify the saved progress. Keep the original copy and check that both devices have the latest app version.', 'PipWise የተቀመጠውን ሂደት ማረጋገጥ አልቻለም። ዋናውን ቅጂ ይጠብቁና ሁለቱም መሣሪያዎች የቅርብ ጊዜውን የመተግበሪያው ስሪት እንደሚጠቀሙ ያረጋግጡ።'],
   ACTIVE_CHALLENGE: ['Finish or archive your active trading challenge before changing its price history.', 'የዋጋ ታሪክን ከመቀየርዎ በፊት የግብይት ፈተናዎን ያጠናቅቁ ወይም ያስቀምጡ።'],
   WALLET_CONFLICT: ['These wallets have different trades or notes. Neither was overwritten. Restore on a device with an unused practice wallet.', 'የልምምድ ሂሳቦቹ የተለያዩ ግብይቶች ወይም ማስታወሻዎች አሏቸው። ሁለቱም ተጠብቀዋል። ግብይት ባልተደረገበት መሣሪያ ይመልሱ።'],
   INVALID_FILE: ['Check the recovery key and choose the matching PipWise file.', 'የመመለሻ ቁልፉን ያረጋግጡና ተዛማጁን የPipWise ፋይል ይምረጡ።'],
@@ -59,8 +61,20 @@ export default function BackupScreen() {
     catch (error) { setWarning(error instanceof Error && Object.hasOwn(messages, error.message) ? error.message : fallback); }
     finally { pending.current = false; setBusy(false); }
   };
-  const ready = work.loaded && (guest || !!session) && course.ready && practice.ready && market.ready && !course.saving && !practice.saving && !course.error &&
-    !practice.error && !work.storageError && !market.storageError;
+  const localError = course.error || practice.error || work.storageError || market.storageError;
+  const ready = work.loaded && (guest || !!session) && course.ready && practice.ready && market.ready && !course.saving && !practice.saving && !localError;
+  const retryLocal = () => run(async () => {
+    await Promise.all([
+      course.error && course.retry(),
+      practice.error && practice.retry(),
+      work.storageError && work.retrySave(),
+      market.storageError && market.retrySave(),
+    ]);
+  }, 'LOCAL_SAVE');
+  const localStatus = localError ? <View accessibilityLiveRegion="polite" style={{ gap: 10 }}>
+    <Label color={c.ink}>{t('Could not load or save your local progress. Keep PipWise open and retry before syncing or restoring.', 'በመሣሪያዎ ላይ ያለውን ሂደት መጫን ወይም ማስቀመጥ አልተቻለም። PipWiseን ሳይዘጉ ከማመሳሰልዎ ወይም ከመመለስዎ በፊት እንደገና ይሞክሩ።')}</Label>
+    <AppButton label={t('Retry local progress', 'የሂደት መረጃውን እንደገና ይሞክሩ')} disabled={busy || course.saving || practice.saving} variant="secondary" onPress={retryLocal} />
+  </View> : !ready ? <Label muted>{t('Waiting for your local progress to finish saving or loading.', 'መረጃዎ እስኪቀመጥ ወይም እስኪጫን ይጠብቁ።')}</Label> : null;
   const showStatus = (code: string) => <View accessibilityLiveRegion="polite" style={{ backgroundColor: ['SYNCED','DELETED','RESTORED'].includes(code) ? '#E2F3E3' : '#FFF0E1', padding: 14, borderRadius: 18 }}>
     <Label color={c.ink}>{(messages[code] ?? messages.UNAVAILABLE)[am ? 1 : 0]}</Label></View>;
   const incoming = guest ? imported : remote?.data;
@@ -87,7 +101,7 @@ export default function BackupScreen() {
     </View>
     {!sheet && (warning || actions.notice) ? showStatus(warning || actions.notice) : null}
     {!!file && <View accessibilityLiveRegion="polite"><Label bold color="#175337">{t('Saved and verified', 'ተቀምጧል እና ተረጋግጧል')} · {file}</Label></View>}
-    {!ready && <Label muted>{t('Waiting for your local progress to finish saving or loading.', 'መረጃዎ እስኪቀመጥ ወይም እስኪጫን ይጠብቁ።')}</Label>}
+    {!sheet && localStatus}
     {guest && Platform.OS === 'android' ? <>
       <ReferenceCard>
         <Label bold size={19}>{t('Save an encrypted file', 'የተመሰጠረ ፋይል ያስቀምጡ')}</Label>
@@ -105,14 +119,15 @@ export default function BackupScreen() {
       <Label bold size={19}>{t('Optional account sync', 'አማራጭ የመለያ ማመሳሰል')}</Label>
       {session && cloudEnabled ? <>
         <Label>{t('Check your cloud copy first. Nothing uploads until you confirm. Sync again after practice and before switching phones.', 'መጀመሪያ የደመና ቅጂዎን ያረጋግጡ። እስኪፈቅዱ ድረስ ምንም አይላክም። ከልምምድ በኋላና ስልክ ከመቀየርዎ በፊት ያመሳስሉ።')}</Label>
-        <AppButton label={t('Check cloud copy', 'የደመና ቅጂ ያረጋግጡ')} busy={busy && !sheet} disabled={!ready} onPress={preview} />
+        <AppButton label={t('Check cloud copy', 'የደመና ቅጂ ያረጋግጡ')} busy={busy && !sheet} onPress={preview} />
       </> : <Label>{t('Cloud sync is unavailable in this build. Keep your practice on this device.', 'በዚህ ስሪት የደመና ማመሳሰል አይገኝም። ልምምድዎን በዚህ መሣሪያ ላይ ይጠብቁ።')}</Label>}
     </ReferenceCard>}
     {!!sheet && <Sheet visible title={sheet === 'key' || sheet === 'open' ? t('Recovery key', 'የመመለሻ ቁልፍ') : sheet === 'delete' ? t('Delete cloud backup?', 'የደመና ምትኬ ይሰረዝ?') : t('Review backup', 'ምትኬውን ያረጋግጡ')} onClose={close}>
+      {sheet !== 'delete' && localStatus}
       {sheet === 'key' ? <>
         <Label>{t('Press and hold to copy this key. Save it privately before continuing. PipWise cannot recover it.', 'ቁልፉን ለመቅዳት ተጭነው ይቆዩ። ሳይቀጥሉ በሚስጥር ያስቀምጡት። PipWise ሊመልሰው አይችልም።')}</Label>
         <Text selectable style={{ fontFamily: 'monospace', color: '#19211C', backgroundColor: '#EDF2E8', padding: 16, fontSize: 16, borderRadius: 12 }}>{secret}</Text>
-        <AppButton label={t('Key saved · Choose folder', 'ቁልፉ ተቀምጧል · አቃፊ ይምረጡ')} busy={busy} onPress={() => run(async () => {
+        <AppButton label={t('Key saved · Choose folder', 'ቁልፉ ተቀምጧል · አቃፊ ይምረጡ')} disabled={!ready} busy={busy} onPress={() => run(async () => {
           const data = snapshotOf(work, course.value, practice.value, demoMarket.stringify());
           const name = await exportDemo(data, secret);
           if (name) { setFile(name); setSecret(''); setSheet(null); }
@@ -125,15 +140,19 @@ export default function BackupScreen() {
         }, 'INVALID_FILE')} />
       </> : sheet === 'delete' ? <>
         <Label>{t('Only the cloud copy will be erased. This cannot be undone. Your phone keeps its data.', 'የደመና ቅጂው ብቻ በቋሚነት ይሰረዛል። የስልክዎ መረጃ አይነካም።')}</Label>
-        {remote && <AppButton variant="danger" label={t('Delete cloud copy', 'የደመና ቅጂውን ሰርዝ')} onPress={() => actions.start({ type: 'delete', remote, am })} />}
+        {remote && <AppButton variant="danger" label={t('Delete cloud copy', 'የደመና ቅጂውን ሰርዝ')} busy={busy} onPress={() => run(async () => {
+          await actions.deleteCopy(remote);
+          setRemote(undefined);
+          setSheet(null);
+        })} />}
       </> : <>
         {remote && <Label muted>{new Date(remote.updatedAt).toLocaleString()}</Label>}
         <Label bold>{incoming ? showCounts(incoming) : t('No cloud copy yet.', 'የደመና ቅጂ ገና የለም።')}</Label>
         <Label>{guest ? t('Combine lessons and restore demo trades. Different wallets stay separate.', 'ትምህርቶችን ያዋህዱና የልምምድ ግብይቶችን ይመልሱ። የተለያዩ ሂሳቦች አይቀላቀሉም።')
           : t('Combine learning progress and save the updated copy, including private notes, on this phone and your account. Conflicting trades stop the sync.', 'የትምህርት ሂደትና የግል ማስታወሻዎች በዚህ ስልክና በመለያዎ ይቀመጣሉ። ግብይቶች ከተለያዩ ማመሳሰሉ ይቆማል።')}</Label>
-        {guest && imported ? <AppButton label={t('Restore demo', 'ልምምድ መልስ')} onPress={() => actions.start({ type: 'demo', data: imported, am })} />
-          : session && remote !== undefined && <AppButton label={t('Sync now', 'አሁን አመሳስል')} onPress={() => actions.start({ type: 'sync', remote, am })} />}
-        {!!remote && <AppButton label={t('Remove cloud backup', 'የደመና ምትኬ አስወግድ')} variant="danger" onPress={() => setSheet('delete')} />}
+        {guest && imported ? <AppButton label={t('Restore demo', 'ልምምድ መልስ')} disabled={!ready || busy} onPress={() => actions.start({ type: 'demo', data: imported, am })} />
+          : session && remote !== undefined && <AppButton label={t('Sync now', 'አሁን አመሳስል')} disabled={!ready || busy} onPress={() => actions.start({ type: 'sync', remote, am })} />}
+        {!!remote && <AppButton label={t('Remove cloud backup', 'የደመና ምትኬ አስወግድ')} variant="danger" disabled={busy} onPress={() => setSheet('delete')} />}
       </>}
       {!!warning && showStatus(warning)}
       <AppButton label={t('Cancel', 'ይቅር')} variant="ghost" disabled={busy} onPress={close} />

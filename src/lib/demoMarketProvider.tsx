@@ -35,7 +35,7 @@ export function persistDemoMarket(scope?: string) {
   pendingSave = { key, revision, write };
   return write;
 }
-type DemoContextValue = { paused: boolean; setPaused: (paused: boolean) => void; ready: boolean; storageError: string; initializationError: string; retryInitialization: () => void; activate: () => () => void };
+type DemoContextValue = { paused: boolean; setPaused: (paused: boolean) => void; ready: boolean; storageError: string; retrySave: () => Promise<void>; initializationError: string; retryInitialization: () => void; activate: () => () => void };
 const DemoContext = createContext<DemoContextValue | null>(null);
 
 type DemoMarketProps = {
@@ -99,13 +99,18 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
       ? missingPricesMessage : 'Could not restore saved demo prices. Try again. Saved prices have not been changed.'); });
     return () => { mounted = false; };
   }, [initializationAttempt, restoredPrices, restoredWorkspace, storageScope, waiting]);
+  const retrySave = useCallback(async () => {
+    if (!ready) return;
+    try {
+      await persistDemoMarket(storageScope);
+      setStorageError('');
+    } catch {
+      setStorageError('Demo prices could not be saved on this device.');
+    }
+  }, [ready, storageScope]);
   useEffect(() => {
     if (!ready) return;
-    const save = () => {
-      void persistDemoMarket(storageScope).then(() => setStorageError('')).catch(() => {
-        setStorageError('Demo prices could not be saved on this device.');
-      });
-    };
+    const save = () => { void retrySave(); };
     if (paused || !foreground || !hasConsumers) { save(); return; }
     // Keep one continuous interval when a second screen or a challenge
     // subscribes. Replacing it on each handoff can keep postponing a tick.
@@ -115,8 +120,8 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
     }, 1000);
     const persistence = setInterval(save, 15000);
     return () => { running = false; clearInterval(timer); clearInterval(persistence); save(); };
-  }, [paused, foreground, hasConsumers, ready, storageScope]);
-  const value = useMemo(() => ({ paused, setPaused, ready, storageError, initializationError, retryInitialization, activate }), [paused, ready, storageError, initializationError, retryInitialization, activate]);
+  }, [paused, foreground, hasConsumers, ready, storageScope, retrySave]);
+  const value = useMemo(() => ({ paused, setPaused, ready, storageError, retrySave, initializationError, retryInitialization, activate }), [paused, ready, storageError, retrySave, initializationError, retryInitialization, activate]);
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }
 
@@ -124,7 +129,7 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
 export function useDemoMarketStatus() {
   const context = useContext(DemoContext);
   if (!context) throw new Error('DemoMarketProvider is missing.');
-  return { ready: context.ready, paused: context.paused, storageError: context.storageError, initializationError: context.initializationError, retryInitialization: context.retryInitialization };
+  return { ready: context.ready, paused: context.paused, storageError: context.storageError, retrySave: context.retrySave, initializationError: context.initializationError, retryInitialization: context.retryInitialization };
 }
 
 /** A root-level challenge with open positions remains a price consumer while

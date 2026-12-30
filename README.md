@@ -2,7 +2,17 @@
 
 Educational markets app with provider charts and a separate virtual trading simulator. No brokerage execution.
 
-For the 1.1.0 Android candidate, see the [release report and Play checklist](docs/PIPWISE_1_1_RELEASE.md), [bug register](docs/PIPWISE_1_1_AUDIT.md) and [emulator screenshots](docs/evidence/1.1/README.md). [Build 14](docs/FINAL_RELEASE_STATUS.md) is the previous release.
+The current Android work is **1.2.0**. The [1.1 release report](docs/PIPWISE_1_1_RELEASE.md), [bug register](docs/PIPWISE_1_1_AUDIT.md) and [emulator screenshots](docs/evidence/1.1/README.md) document the previous candidate.
+
+## Try backup and restore
+
+Open **Profile → Settings → Backup & restore**.
+
+- **Android demo** — Choose **Create backup**, keep the recovery key separate from the encrypted `.pipwise` file, and wait for **Saved and verified**. On the second phone, choose **Restore from file**, enter the key and review the lesson and trade counts before confirming.
+- **Signed-in practice** — When account sync is enabled, **Check cloud copy** retrieves the preview. **Sync now** combines progress and uploads the result, including private notes. **Remove cloud backup** requires a second confirmation and leaves local progress in place.
+- **Recovery** — If a local save fails, keep the app open and choose **Retry local progress**. You can still inspect or delete a cloud copy. A newer lesson retry keeps its draft and existing course credit. An empty backup cannot erase trades. Incompatible trade histories or conflicting reflections stop the merge before either copy changes.
+
+Cloud sync defaults to off. See [the two flags in the environment template](.env.example), [migration 005](neon/migrations/005_progress_backups.sql) and [the backup disclosures](docs/PRIVACY_POLICY_DRAFT.md#optional-backup-and-recovery). Before enabling sync, verify the migration and account isolation on a test database, review the disclosures and test a signed build on two devices.
 
 ## Try the fee challenge
 

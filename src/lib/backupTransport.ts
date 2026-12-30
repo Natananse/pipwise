@@ -30,7 +30,13 @@ async function request(owner: string, method: 'GET' | 'PUT' | 'DELETE', expected
       },
       ...(method === 'GET' ? {} : { body: JSON.stringify({ expected, data }) }),
     });
-    if (!response.ok) throw new Error(response.status === 409 ? 'CHANGED' : response.status === 413 ? 'TOO_LARGE' : response.status === 401 ? 'REAUTH' : 'UNAVAILABLE');
+    if (!response.ok) {
+      if (response.status === 400) throw new Error('INVALID_PROGRESS');
+      if (response.status === 401) throw new Error('REAUTH');
+      if (response.status === 409) throw new Error('CHANGED');
+      if (response.status === 413) throw new Error('TOO_LARGE');
+      throw new Error('UNAVAILABLE');
+    }
     const result = await response.json();
     if (controller.signal.aborted || !result || typeof result !== 'object') throw new Error('UNAVAILABLE');
     return result;

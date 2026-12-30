@@ -236,6 +236,23 @@ test('queued price saves retain the executable marks from each caller save bound
   h.unmount();
 });
 
+test('a manual save retry keeps the current quotes without reloading the market', async () => {
+  let fail = true;
+  const h = fixture({ write: async () => { if (fail) throw new Error('storage unavailable'); } });
+  await h.settle();
+  h.tick();
+  h.focus(false);
+  await h.settle();
+  const saved = h.engine.demoMarket.stringify();
+  assert.ok(h.context.storageError);
+  fail = false;
+  await h.context.retrySave();
+  await h.settle();
+  assert.equal(h.context.storageError, '');
+  assert.equal(JSON.stringify(h.writes.at(-1).value), saved);
+  h.unmount();
+});
+
 test('a successful retry clears a previous demo-price save error', async () => {
   let fail = true;
   const h = fixture({ write: async () => { if (fail) throw new Error('storage unavailable'); } });

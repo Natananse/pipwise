@@ -67,15 +67,14 @@ export async function syncProgress(owner: string, remote: Backup | null, deletin
   try {
     const result = await serialized(async () => {
       verify();
-      await settleLearnerWrites();
-      await finishPending(scope);
       if (deleting) {
         if (!remote) throw new Error('CHANGED');
-        verify();
         await removeBackup(owner, remote.revision);
         await AsyncStorage.removeItem(scopedKey(scope, cursorKey));
         return 'DELETED';
       }
+      await settleLearnerWrites();
+      await finishPending(scope);
       const work = await workspace(scope);
       const [lessons, practice, prices, previous] = await Promise.all(['lessons.v1','practice.v1','prices.v1',cursorKey].map(key => readLearnerData(scope, key)));
       const local = snapshotOf(work, lessons === null ? undefined : JSON.parse(lessons), practice === null ? undefined : JSON.parse(practice), prices);

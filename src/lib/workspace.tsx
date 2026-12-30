@@ -207,7 +207,7 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
       savingTrade.current = false;
     }
   };
-  const persistSetupPatch = async (patch: Partial<Data>) => {
+  const persistPatch = async (patch: Partial<Data>) => {
     if (!writable()) throw new Error('Restoring your practice account. Please try again in a moment.');
     let expired = false;
     // Keep the physical write in the queue even if the UI's wait expires.
@@ -232,11 +232,14 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
       throw error;
     }
   };
-  const persistOnboarding = (preferences: Preferences, language: Language) => persistSetupPatch({
+  // Retry the latest in-memory copy through the same queue, without reloading
+  // older progress from storage or replaying a failed order.
+  const retrySave = () => persistPatch({});
+  const persistOnboarding = (preferences: Preferences, language: Language) => persistPatch({
     preferences: { ...preferences, markets: [...preferences.markets] },
     language, onboardingDraft: null, onboardingVersion: CURRENT_ONBOARDING_VERSION,
   });
-  const persistOnboardingDraft = (preferences: Preferences, language: Language, step: OnboardingStep) => persistSetupPatch({
+  const persistOnboardingDraft = (preferences: Preferences, language: Language, step: OnboardingStep) => persistPatch({
       language,
       onboardingDraft: { language, step, preferences: { ...preferences, markets: [...preferences.markets] } },
   });
@@ -244,7 +247,7 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
     const list = latest.current[key];
     update({ [key]: list.includes(value) ? list.filter(x => x !== value) : [...list, value] });
   };
-  return { ...data, storageScope: storageScope ?? 'demo', loaded, initializationError, retryInitialization, storageError, update, persistOnboarding, persistOnboardingDraft, toggle,
+  return { ...data, storageScope: storageScope ?? 'demo', loaded, initializationError, retryInitialization, storageError, retrySave, update, persistOnboarding, persistOnboardingDraft, toggle,
     answerPrediction: (id: string, answer: 'up' | 'down') => {
       if (!latest.current.predictionAnswers[id]) update({ predictionAnswers: { ...latest.current.predictionAnswers, [id]: answer } });
     },

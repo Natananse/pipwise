@@ -4,8 +4,13 @@ import { Label } from '../components/design';
 import { restoreDemo, syncProgress } from './backupStorage';
 import type { Backup, ProgressSnapshot } from './progressSync';
 
-type Request = ({ type: 'demo'; data: ProgressSnapshot } | { type: 'sync' | 'delete'; remote: Backup | null }) & { am: boolean };
-type Actions = { start: (action: Request) => void; notice: string; clear: () => void };
+type Request = ({ type: 'demo'; data: ProgressSnapshot } | { type: 'sync'; remote: Backup | null }) & { am: boolean };
+type Actions = {
+  start: (action: Request) => void;
+  deleteCopy: (remote: Backup) => Promise<void>;
+  notice: string;
+  clear: () => void;
+};
 const Context = createContext<Actions | null>(null);
 
 export function useBackupActions() {
@@ -30,7 +35,7 @@ export function BackupBoundary({ owner, children }: { owner?: string; children: 
     let attached = true;
     pending.current ??= request.type === 'demo'
       ? owner ? Promise.reject(new Error('REAUTH')) : restoreDemo(request.data, () => live.current)
-      : syncProgress(owner ?? '', request.remote, request.type === 'delete', () => live.current);
+      : syncProgress(owner ?? '', request.remote, false, () => live.current);
     const done = (message: string) => {
       if (!attached) return;
       pending.current = null;
@@ -44,7 +49,12 @@ export function BackupBoundary({ owner, children }: { owner?: string; children: 
     <ActivityIndicator color="#266645" size="large" />
     <Label bold color="#16231A">{request.am ? 'እባክዎ ይጠብቁ…' : 'Updating your backup…'}</Label>
   </View>;
-  return <Context.Provider value={{ notice, clear: () => setNotice(''), start: action => setRequest(current => current ?? action) }}>
+  // Cloud deletion leaves the learner mounted, including any unsaved edits.
+  const deleteCopy = async (remote: Backup) => {
+    const result = await syncProgress(owner ?? '', remote, true, () => live.current);
+    if (live.current) setNotice(result);
+  };
+  return <Context.Provider value={{ notice, clear: () => setNotice(''), start: action => setRequest(current => current ?? action), deleteCopy }}>
     {children}
   </Context.Provider>;
 }

@@ -71,7 +71,7 @@ test('only simulated price fields may leave a device, including inside each char
 });
 
 test('stale and invalid responses are never reported as a successful sync', async () => {
-  for (const [status, message] of [[401,'REAUTH'], [409,'CHANGED'], [413,'TOO_LARGE'], [503,'UNAVAILABLE']])
+  for (const [status, message] of [[400,'INVALID_PROGRESS'], [401,'REAUTH'], [409,'CHANGED'], [413,'TOO_LARGE'], [503,'UNAVAILABLE']])
     await assert.rejects(accountService({ status }).inspectBackup(who), new RegExp(message));
   await assert.rejects(accountService({ body: { backup: { revision: randomUUID(), updatedAt: new Date().toISOString(), data: {} } } }).inspectBackup(who), /INVALID_PROGRESS/);
   await assert.rejects(accountService().removeBackup(who, randomUUID()), /UNAVAILABLE/);

@@ -691,6 +691,22 @@ test('failed mark or wallet writes leave the old trade intact and permit one ret
   assert.equal(JSON.parse(disk.raw).wallet.history.length, 1);
 });
 
+test('retrying local progress saves unsaved lessons without re-executing a failed trade', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6), fail: 'wallet' };
+  const { render, asset } = await mountTradingWorkspace(disk);
+  render().update({ completed: ['why-people-trade'] });
+  await flushTasks();
+  assert.ok(render().storageError);
+  await assert.rejects(render().trade(asset, 'buy', 100), /Could not save/);
+  disk.fail = '';
+  await render().retrySave();
+  assert.equal(render().storageError, '');
+  const restored = await mountTradingWorkspace(disk);
+  assert.deepEqual([...restored.render().completed], ['why-people-trade']);
+  assert.equal(restored.render().wallet.positions.length, 0);
+  assert.equal(restored.render().wallet.cash, 10000);
+});
+
 test('an in-flight wallet write prevents duplicate submissions and retains concurrent preferences', async () => {
   const disk = { now: Date.UTC(2026, 10, 6), block: Promise.withResolvers() };
   const { render, asset } = await mountTradingWorkspace(disk);
