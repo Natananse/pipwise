@@ -175,7 +175,7 @@ export default function DeleteAccount() {
         <AppButton label="Sign out to use another account" variant="ghost" disabled={busy} onPress={() => { void run(signOut); }} />
       </>}
     </LegalSection>}
-    {!!message && <View accessibilityRole="status"><Label color="#175C3E">{message}</Label></View>}
+    {!!message && <View accessibilityRole="status"><Label color="#1B427B">{message}</Label></View>}
     {!!error && <View accessibilityRole="alert"><Label color="#A33F32">{error}</Label></View>}
   </LegalPage>;
 }

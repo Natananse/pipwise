@@ -25,7 +25,7 @@ const native = {
   ...Object.fromEntries(['ActivityIndicator', 'KeyboardAvoidingView', 'Pressable', 'ScrollView', 'TextInput', 'View'].map(name => [name, name])),
 };
 const market = load('src/lib/market.ts');
-const simulator = load('src/lib/simulator.ts', { './market': market });
+const simulator = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
 const profile = load('src/lib/accountProfile.ts', {});
 const registration = load('src/lib/registrationDetails.ts', {});
 const { AccountAccessError } = load('src/lib/neonAuth.ts', {

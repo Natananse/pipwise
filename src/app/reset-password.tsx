@@ -104,7 +104,7 @@ export default function ResetPassword() {
       <AppButton label={t(show ? 'Hide password' : 'Show password')} icon={show ? 'eye-off-outline' : 'eye-outline'}
         onPress={() => setShow(!show)} variant="ghost" disabled={busy} />
       {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="polite"><Label color="#A33F32">{t(error)}</Label></View>}
-      {!!notice && <View accessibilityRole="alert" accessibilityLiveRegion="polite"><Label color="#4B6334">{t(notice)}</Label></View>}
+      {!!notice && <View accessibilityRole="alert" accessibilityLiveRegion="polite"><Label color="#415C81">{t(notice)}</Label></View>}
       <AppButton label={t('Save new password')} onPress={() => { void save(); }} busy={action === 'save'} disabled={busy} />
       {!token && <AppButton label={t('Request another code')} onPress={() => { void resend(); }} variant="secondary" busy={action === 'resend'} disabled={busy} />}
       <AppButton label={t('Back to sign in')} onPress={leave} variant="secondary" disabled={busy} />
