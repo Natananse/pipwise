@@ -3,7 +3,22 @@ import { assets } from './market';
 import { closePosition, exitBreakdown, feeRate, initialWallet, openOrder } from './simulator';
 
 export type Choice = { id: string; label: string; feedback: string };
-export type Plot = { range?: boolean; hypotheticalAfter?: number; values: number[]; start: string; end: string };
+export type Plot = {
+  range?: boolean; hypotheticalAfter?: number; values: number[]; start: string; end: string;
+  /** Only a complete simulated tick sequence can supply the high and low within each interval. */
+  movesPerCandle?: number;
+};
+
+export function puzzleCandles({ values, movesPerCandle: moves, range, hypotheticalAfter }: Plot) {
+  if (!moves || !Number.isInteger(moves) || moves < 1 || range || hypotheticalAfter !== undefined || (values.length - 1) % moves !== 0) return [];
+  // The close of an interval is also the next one's opening tick.
+  const bars = [];
+  for (let i = 0; i + moves < values.length; i += moves) {
+    const ticks = values.slice(i, i + moves + 1);
+    bars.push({ open: ticks[0], high: Math.max(...ticks), low: Math.min(...ticks), close: ticks[moves] });
+  }
+  return bars;
+}
 export type Puzzle = {
   id: string; version: 1; topic: string; lesson: number; question: string;
   facts: string; source: 'Simulated exercise'; chart: Plot;
@@ -38,7 +53,7 @@ function feePuzzle(exit: number, second: boolean): Puzzle {
     question: second ? 'Five pips up. What did I earn after fees?' : 'Price went up. Did I profit?',
     source: 'Simulated exercise',
     facts: `EUR/USD · Buy ${size.toLocaleString('en-US')} units\n${perSide} to open + ${perSide} to close`,
-    chart: { start: 'Entry ' + entry.toFixed(5), end: 'Exit ' + exit.toFixed(5),
+    chart: { start: 'Entry ' + entry.toFixed(5), end: 'Exit ' + exit.toFixed(5), movesPerCandle: 2,
       values: [0, .25, .15, .4, .35, .7, .6, .85, 1].map(t => Number((entry + (exit - entry) * t).toFixed(5))) },
     choices, correct: netChoice.id, calculation: { gross, opening, closing, total, net },
     explanation: second
