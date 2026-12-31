@@ -23,7 +23,7 @@ export default function Top() {
           ? (am ? 'ሁሉንም ትምህርቶች አጠናቀዋል። ርዕስ መርጠው ይከልሱ።' : 'All lessons complete. Pick a topic to review.')
           : (am ? 'ካቆሙበት ይቀጥሉ ወይም ያለፉ ስህተቶችን ይከልሱ።' : 'Resume your course or review earlier mistakes.')}</Label>
       <AppButton label={am ? 'ትምህርቶችን ይክፈቱ' : 'Open lessons'} variant="secondary" icon="book-outline" onPress={() => router.push('/(tabs)/learn')} />
-      <View style={{ height: 1, backgroundColor: '#E1E6DE' }} />
+      <View style={{ height: 1, backgroundColor: '#D4DDEC' }} />
       <Label bold size={18}>{am ? 'የግብይት ማስታወሻ' : 'Trading journal'}</Label>
       <Label muted>{hasClosed
         ? (am ? 'የዘጉትን ግብይት፣ ወጪና ውጤት ይመልከቱ።' : 'Review costs, results and notes on closed trades.')

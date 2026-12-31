@@ -15,7 +15,7 @@ import { MarketBadge } from './MarketBadge';
 import { TradingChart } from './TradingChart';
 import { Icon, Label, Row } from './design';
 
-const c = { bg: '#0C100F', card: '#151B18', line: '#29332D', ink: '#F4F6EF', sub: '#A0AAA2', mint: '#6EE7BE', coral: '#FF9DA5', gold: '#EFCC83' };
+const c = { bg: '#091427', card: '#11213A', line: '#304563', ink: '#F2F6FF', sub: '#B2C2D9', mint: '#A9C9FF', coral: '#FF9DA5', gold: '#EFCC83' };
 const emptyCandles: never[] = [];
 const stateLabels: Record<MarketResource<unknown>['state'], string> = {
   idle: 'Not checked', loading: 'Connecting', ready: 'Available', stale: 'Stale · last available data',
@@ -147,7 +147,7 @@ function MarketTile({ asset, selected, sample, saved, onSelect, onStar }: { asse
   const quote = useMarketResource('quote', asset.symbol, '1h', focused && !sample);
   const fixture = useMemo(() => sample ? sampleMarket(asset, '1h').quote : null, [asset, sample]);
   const data = sample ? fixture : quote.data;
-  return <View style={[s.tile, { borderColor: selected ? '#538B70' : c.line, backgroundColor: selected ? '#1C3026' : c.card }]}>
+  return <View style={[s.tile, { borderColor: selected ? '#5477AC' : c.line, backgroundColor: selected ? '#192F4E' : c.card }]}>
     <Row><MarketBadge asset={asset} size={25} /><Action label={`${saved ? 'Remove' : 'Add'} ${asset.symbol} ${saved ? 'from' : 'to'} watchlist`} icon={saved ? 'star' : 'star-outline'} selected={saved} onPress={onStar} /></Row>
     <Pressable accessibilityRole="button" accessibilityLabel={`View ${asset.symbol}${selected ? ', selected' : ''}`} accessibilityState={{ selected }} onPress={onSelect} style={({ pressed }) => ({ gap: 5, minHeight: 64, justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
       <Label bold size={13} color={c.ink}>{asset.symbol}</Label><Label bold size={14} color={c.ink}>{data ? formatPrice(asset, data.price) : '—'}</Label><Label size={9} color={sample ? c.gold : c.sub}>{sample ? 'SIMULATED' : data ? `${quote.state === 'stale' ? 'Stale · ' : ''}${data.marketOpen === false ? 'Closed' : data.kind} · ${utc(data.asOf)}` : stateLabels[quote.state]}</Label>
@@ -194,7 +194,7 @@ function Action({ label, icon, onPress, disabled = false, selected = false }: { 
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.action, { opacity: disabled ? 0.35 : pressed ? 0.6 : 1 }]}><Icon name={icon} size={20} color={selected ? c.mint : c.ink} /></Pressable>;
 }
 function Pill({ label, onPress, selected = false, disabled = false, icon }: { label: string; onPress: () => void; selected?: boolean; disabled?: boolean; icon?: React.ComponentProps<typeof Icon>['name'] }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, { alignSelf: 'flex-start', borderColor: selected ? '#538B70' : c.line, backgroundColor: selected ? '#21382D' : c.card, opacity: disabled ? 0.5 : pressed ? 0.65 : 1 }]}>{icon && <Icon name={icon} size={16} color={c.mint} />}<Label bold size={12} color={selected ? c.mint : c.ink}>{label}</Label></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={({ pressed }) => [s.pill, { alignSelf: 'flex-start', borderColor: selected ? '#5477AC' : c.line, backgroundColor: selected ? '#233F69' : c.card, opacity: disabled ? 0.5 : pressed ? 0.65 : 1 }]}>{icon && <Icon name={icon} size={16} color={c.mint} />}<Label bold size={12} color={selected ? c.mint : c.ink}>{label}</Label></Pressable>;
 }
 function formatPrice(asset: Asset, value: number) {
   return value.toLocaleString('en-US', { minimumFractionDigits: asset.precision, maximumFractionDigits: asset.precision });
@@ -214,11 +214,11 @@ const s = StyleSheet.create({
   card: { borderRadius: 23, borderWidth: 1, borderColor: c.line, backgroundColor: c.card, padding: 18, gap: 14 },
   tile: { width: 172, borderRadius: 20, borderWidth: 1, padding: 12, gap: 4 },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  action: { minWidth: 44, minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#202923' },
+  action: { minWidth: 44, minHeight: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1A3050' },
   notice: { borderRadius: 14, backgroundColor: c.card, borderLeftWidth: 3, padding: 15, gap: 7 },
-  rule: { height: 1, backgroundColor: c.line }, sectionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#21382D', alignItems: 'center', justifyContent: 'center' },
+  rule: { height: 1, backgroundColor: c.line }, sectionIcon: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#233F69', alignItems: 'center', justifyContent: 'center' },
   badge: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' },
-  indicator: { flexGrow: 1, flexBasis: '44%', borderRadius: 13, backgroundColor: '#202923', padding: 12, gap: 7 },
+  indicator: { flexGrow: 1, flexBasis: '44%', borderRadius: 13, backgroundColor: '#1A3050', padding: 12, gap: 7 },
   scenario: { borderRadius: 13, borderWidth: 1, borderColor: c.line, padding: 14, gap: 7 },
   article: { paddingVertical: 14, borderBottomWidth: 1, borderColor: c.line, gap: 8, minHeight: 64 },
 });
