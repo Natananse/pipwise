@@ -99,7 +99,7 @@ function Guide() {
       <Label bold size={13}>{am ? 'ደረጃ' : 'Step'} {step} / 6</Label>
       <AppButton compact variant="ghost" label={closed ? (am ? 'ጨርስ' : 'Done') : (am ? 'ለአሁን ዝለል' : 'Skip for now')} onPress={leave} />
     </Row>
-    <Row style={{ gap: 4 }}>{Object.keys(steps).map((key, i) => <View key={key} style={{ flex: 1, height: 5, borderRadius: 4, backgroundColor: i < step ? '#137249' : '#D4DDEC' }} />)}</Row>
+    <Row style={{ gap: 4 }}>{Object.keys(steps).map((key, i) => <View key={key} style={{ flex: 1, height: 5, borderRadius: 4, backgroundColor: i < step ? '#18754D' : '#DDE2D7' }} />)}</Row>
     {warning}
     <Label bold size={23}>{steps[g.step][am ? 1 : 0]}</Label>
     <Label>{am ? `የመማሪያ ሂሳብ · ያለዎት ${money(g.wallet.cash)}። ዋናው የልምምድ ሂሳብዎ አይቀየርም።` : `Tutorial funds · ${money(g.wallet.cash)} available. Your main practice wallet stays separate.`}</Label>
