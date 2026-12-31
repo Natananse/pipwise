@@ -5,6 +5,7 @@ const { local } = require('./support/local.cjs');
 const load = local({
   react: { createElement: (type, props, ...children) => ({ type, ...props, children }) },
   'react-native': { View: 'View' }, 'react-native-svg': { default: 'Svg', Circle: 'Circle' },
+  '../lib/theme': { useTradeColors: () => ({ accent: 'blue', average: 'amber', down: 'red' }) },
   './design': { Label: 'Label' },
 });
 const { RiskRing } = load('src/components/RiskRing');
@@ -26,6 +27,13 @@ test('risk ring, fee breakdown and spoken risk agree at both sides of the small-
     assert.ok(ring.accessibilityLabel.includes('Close manually.'));
   }
 });
+test('an automatic simulated stop announces execution risk without prompting a manual exit', () => {
+  const ring = RiskRing({ risk: estimateOrderRisk(euro,'buy',1000,1.08,10000), automatic: true });
+  assert.match(ring.accessibilityLabel, /automatic stop target/);
+  assert.match(ring.accessibilityLabel, /price gap/);
+  assert.doesNotMatch(ring.accessibilityLabel, /manually/);
+});
+
 test('Amharic spoken risk announces manual closing only for a real estimate', () => {
   const ring = RiskRing({ risk: estimateOrderRisk(euro, 'buy', 100, 1.08, 10000), am: true });
   assert.match(ring.accessibilityLabel, /\$0\.64.*<0\.01%.*ግብይቱን እርስዎ ይዝጉት/);
