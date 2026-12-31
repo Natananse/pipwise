@@ -46,12 +46,12 @@ export function PuzzleShare({ code, onClose, onOpen }: { code: string; onClose: 
       <PublicCard key={shape} svgRef={svg} code={code} shape={shape} size={Math.max(120,Math.min(width-100,310))} />
     </View>
     <Label muted size={12}>{shape === 'portrait' ? '1080 × 1920' : '1080 × 1080'} PNG · Simulated exercise</Label>
-    <Text selectable style={{ color: '#102039', lineHeight: 21 }}>{shortCaption(code)}</Text>
+    <Text selectable style={{ color: '#202622', lineHeight: 21 }}>{shortCaption(code)}</Text>
     {Platform.OS === 'android' && <Label muted size={12}>Android shares the image on its own. Select and copy the caption above if you want to include it.</Label>}
     {!!notice && <Label>{notice}</Label>}
     <AppButton label="Share PNG" busy={busy} onPress={() => share('share')} />
     <AppButton variant="secondary" label="Save PNG" disabled={busy} onPress={() => share('save')} />
     <AppButton variant="secondary" label="Share text instead" disabled={busy} onPress={() => share('text')} />
-    <Text selectable style={{ color: '#102039', lineHeight: 21 }}>{puzzleCaption(code)}</Text>
+    <Text selectable style={{ color: '#202622', lineHeight: 21 }}>{puzzleCaption(code)}</Text>
   </Sheet>;
 }
