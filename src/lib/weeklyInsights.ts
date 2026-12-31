@@ -4,10 +4,10 @@ import type { Position } from './simulator';
 
 // Match Progress's UTC day boundary. Count a day once even if the learner
 // practised in several places. No journal text or wallet amounts enter the report.
-export function weeklyInsights(log: PracticeLog, lessonDays: readonly string[] | undefined, history: readonly Pick<Position, 'journal'>[], now: Date) {
+export function weeklyActivity(log: PracticeLog, lessonDays: readonly string[] | undefined, history: readonly Pick<Position, 'journal'>[], now: Date) {
   const utcDay = (time: number) => Math.floor(time / 86_400_000);
   const today = utcDay(now.getTime());
-  const activity = Array.from({ length: 14 }, () => ({ active: false, answered: 0, correct: 0, reviews: 0 }));
+  const activity = Array.from({ length: 14 }, () => ({ active: false, lesson: false, answered: 0, correct: 0, reviews: 0 }));
   function findDay(when: string) {
     const date = Date.parse(when);
     if (!Number.isFinite(date)) return;
@@ -15,7 +15,7 @@ export function weeklyInsights(log: PracticeLog, lessonDays: readonly string[] |
   }
   for (const date of lessonDays ?? []) {
     const day = findDay(date);
-    if (day) day.active = true;
+    if (day) { day.active = true; day.lesson = true; }
   }
   for (const { journal } of history) {
     if (!journal || journal.answer === 'skip') continue;
@@ -37,6 +37,11 @@ export function weeklyInsights(log: PracticeLog, lessonDays: readonly string[] |
       if (!lastMiss || lastMiss.when < when) lastMiss = { key, when };
     }
   }
+  return { activity, reviewKey: lastMiss?.key };
+}
+
+export function weeklyInsights(...source: Parameters<typeof weeklyActivity>) {
+  const { activity, reviewKey } = weeklyActivity(...source);
   const summarize = (days: typeof activity) => ({
     active: days.filter(day => day.active).length,
     answered: days.reduce((sum, day) => sum + day.answered, 0),
@@ -46,6 +51,6 @@ export function weeklyInsights(log: PracticeLog, lessonDays: readonly string[] |
   return {
     previous: summarize(activity.slice(0, 7)),
     current: summarize(activity.slice(7)),
-    reviewKey: lastMiss?.key,
+    reviewKey,
   };
 }
