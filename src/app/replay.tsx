@@ -109,7 +109,7 @@ export default function Replay() {
       <Label bold size={21}>{asset.symbol} · {data.timeframe} · {last.close}</Label>
       <Label muted size={12}>Closed {utc(frame.clock)} · {candles.length} revealed</Label>
       <TradingChart key={data.id + (events.length ? '-started' : '')} referenceUI asset={asset} plotHeight={Math.min(260, height * 0.29)}
-        external={{ candles, timeframe: data.timeframe, loading: false, error: '', onRetry: () => {}, sample: data.simulated, forming: false, initialMode: 'Candles' }} />
+        external={{ candles, timeframe: data.timeframe, loading: false, error: '', onRetry: () => {}, sample: data.simulated, forming: false, initialMode: 'Candles', replay: true }} />
       <Label size={12}>Open {last.open} · High {last.high} · Low {last.low} · Close {last.close}</Label>
       <Label size={13}>{frame.observation}</Label>
       {indicators ? <Label muted size={12}>RSI 14 · {indicators.rsi14.toFixed(1)}    EMA 20 · {indicators.ema20.toFixed(asset.precision)}    ATR 14 · {indicators.atr14.toFixed(asset.precision)}</Label>

@@ -16,7 +16,7 @@ function load(file, imports = {}) {
 }
 const tokens = load('src/lib/tradeTheme.ts');
 const { tradeColors } = tokens;
-const colors = { bg: '#F6F8FC', darkBg: '#091427', text: '#F4F3EF', sheetText: '#0D1011', primary: '#C8F169', border: '#2A3032', sub: '#A3AAA7', raised: '#1D2224', onPrimary: '#0D1011', up: '#C8F169', down: '#F08A82' };
+const colors = { bg: '#F7F5EF', darkBg: '#0D1011', text: '#F4F3EF', sheetText: '#0D1011', primary: '#C8F169', border: '#2A3032', sub: '#A3AAA7', raised: '#1D2224', onPrimary: '#0D1011', up: '#C8F169', down: '#F08A82' };
 function walk(node, predicate, ancestors = [], result = []) {
   if (Array.isArray(node)) node.forEach(child => walk(child, predicate, ancestors, result));
   else if (node && typeof node === 'object' && node.props) {
@@ -140,8 +140,8 @@ test('Trade chart uses the selected palette over legacy terminal and asset accen
   assert.equal(ordinaryPlot.props.averageColor, undefined);
   assert.equal(ordinaryPlot.props.plotW, 248);
   assert.equal(ordinaryPlot.props.paint.line, '#FE80AB');
-  assert.equal(ordinaryPlot.props.paint.grid, '#304563');
-  assert.equal(ordinaryPlot.props.paint.up, '#5FDCAC');
+  assert.equal(ordinaryPlot.props.paint.grid, '#29332D');
+  assert.equal(ordinaryPlot.props.paint.up, '#6EE7BE');
   assert.equal(find(ordinary, 'ChartReadout').props.inspectionOnly, false);
   assert.equal(find(ordinary, 'ChartReadout').props.up, colors.up);
 });
@@ -255,7 +255,13 @@ test('Trade tokens keep readable text/actions and an eight-point spacing scale w
     const dark = Math.min(luminance(first), luminance(second));
     return (light + 0.05) / (dark + 0.05);
   }
-  assert.equal(tradeColors.bg, '#F6F8FC');
+  const { headerColors } = load('src/components/headerColors.ts');
+  assert.equal(headerColors.background, '#042E25');
+  for (const text of [headerColors.ink, headerColors.caption]) {
+    for (const surface of [headerColors.background, headerColors.solid]) assert.ok(contrast(text, surface) >= 4.5);
+  }
+  assert.ok(!Object.values(tradeColors).includes(headerColors.background));
+  assert.equal(tradeColors.bg, '#F7F5EF');
   for (const foreground of ['text', 'sub', 'up', 'down', 'average']) {
     for (const background of ['bg', 'surface']) assert.ok(contrast(tradeColors[foreground], tradeColors[background]) >= 4.5, `${foreground}/${background}`);
   }
