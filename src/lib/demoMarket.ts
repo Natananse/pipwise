@@ -78,6 +78,14 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
   let snapshot: DemoSnapshot = { revision: 0, asOf: started, originAt: started, quotes: {} };
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of listeners) listener(); };
+  // A pending wallet write owns its exact simulated quote. In particular,
+  // never let a later autosave overwrite a triggering gap before settlement.
+  const holds = new Set<symbol>();
+  function hold() {
+    const token = Symbol();
+    holds.add(token);
+    return () => { holds.delete(token); };
+  }
   for (const asset of assets) {
     const series = {} as Record<MarketTimeframe, MarketCandleSeries>;
     const history = syntheticHistory(asset, { asOf: started, limit: historyLimit, seed });
@@ -96,6 +104,7 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
   // No wall-clock catch-up on resume, restart, timer delays or clock changes.
   // Explicit event times support deterministic sub-minute boundary fixtures.
   function tick(at = previousEvent + 1000) {
+    if (holds.size) return;
     const event = Math.floor(at);
     if (!Number.isSafeInteger(event) || event <= previousEvent) return;
     const elapsed = event - previousEvent;
@@ -153,6 +162,7 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
   function restoreText(raw: string) {
     const restored = decodeSavedMarket(raw);
     if (!restored) return false;
+    holds.clear();
     previousEvent = restored.asOf;
     states = restored.states;
     // A challenge can tell a restarted price stream from its original one.
@@ -164,7 +174,7 @@ export function createDemoMarket({ now = Date.now, seed = 401927 }: { now?: () =
     return JSON.stringify({ version: 1, asOf: snapshot.asOf, originAt: snapshot.originAt, quotes: snapshot.quotes, states });
   }
   return {
-    getQuote, getSeries, getLevels, tick, restore, restoreText, stringify,
+    getQuote, getSeries, getLevels, tick, hold, restore, restoreText, stringify,
     getAsset: (symbol: string): Asset => ({ ...assets.find(asset => asset.symbol === symbol)!, price: getQuote(symbol).price, change: getQuote(symbol).changePercent }),
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
