@@ -73,7 +73,7 @@ test('the welcome message follows all ten languages and account and disclaimer p
   }
   for (const key of ['Full name', 'I have a recovery code', 'Enter the six-digit code from your email.',
     'Choose a new password', 'Choose your country', 'I understand · Continue', 'Before you practice',
-    'Stop loss and take profit levels are practice targets. Close simulated positions manually in Portfolio.']) {
+    'Stops and targets are reminders unless you enable automatic exits for a new trade. You can close positions in Portfolio. A margin level of 50% or less can also close leveraged practice trades.']) {
     assert.match(translate('am', key), /[\u1200-\u139f]/);
     assert.equal(translate('en', key), key);
   }

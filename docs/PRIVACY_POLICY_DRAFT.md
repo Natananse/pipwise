@@ -1,6 +1,6 @@
 # PipWise Privacy Policy
 
-Effective 29 December 2026
+Effective 31 December 2026
 
 ## Who operates PipWise
 
@@ -12,7 +12,7 @@ PipWise provides educational lessons, chart studies and a practice simulator usi
 
 You can practice locally without creating an account. When you create an email account, Neon Auth processes your full name, email address, account identifier, password and verification or recovery information. Google sign-in, when selected, is processed by Google and Neon Auth. We use this information to create, verify and secure your account and restore access.
 
-Google sign-in can supply your Google profile-photo URL, which is stored with account metadata even though PipWise uses a separately selected illustrated avatar in the app. Authentication sessions also retain session identifiers, IP address and browser or device user-agent information for account access and security. We do not use these fields to track your device GPS location.
+Google sign-in can supply your Google profile-photo URL, which is stored with account metadata even though PipWise uses the avatar or photo you select separately in the app. Authentication sessions also retain session identifiers, IP address and browser or device user-agent information for account access and security. We do not use these fields to track your device GPS location.
 
 Email registration asks for your country or region and an optional contact phone number. These details are stored privately with your account and displayed in your profile. Your phone number is not verified by SMS and is not used to sign in. You can correct your profile details in the app.
 
@@ -20,7 +20,7 @@ Our authentication and email services process the technical information needed t
 
 ## Practice information on your device
 
-Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice stays on this device by default. Optional backup controls are described below. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.
+Your language, learning preferences, avatar or selected profile photo, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice stays on this device by default. Optional backup controls are described below. This local practice storage is not encrypted by PipWise. Profile photos stay in the local record for the current learner and are excluded from practice backups and ad requests. You can replace or remove your saved photo in Edit profile. Your original image remains under your control. Native sign-in credentials use secure device storage.
 
 The Android app requests that Android exclude local app data from cloud backup and automatic device transfer. Switching devices, uninstalling the app or clearing app storage may permanently remove your practice records.
 
@@ -32,7 +32,7 @@ You can remove a journal entry and its plan from Portfolio. The financial record
 
 ## Optional backup and recovery
 
-Backup is optional. Lessons, answers, reflections, season credits, puzzle activity, saved markets, bookmarks, replay completion, simulated trades, prices for open positions and journal notes may be included. Backup files exclude sign-in credentials, profile details, imported chart files and AI conversations.
+Backup is optional. Lessons, answers, reflections, legacy season credits, puzzle activity, saved markets, bookmarks, replay completion, simulated trades, prices for open positions and journal notes may be included. Backup files exclude sign-in credentials, profile details, imported chart files and AI conversations.
 
 In Android demo mode you can save an encrypted file to a folder you choose. Store its separate key privately. Anyone with both can read the backup. PipWise cannot recover a lost key. A folder provider you select may store the file online. Deleting a PipWise account or the app does not remove your exported files.
 
@@ -72,11 +72,13 @@ Expo hosts the application and API routes. Neon provides account authentication 
 
 PipWise calculates your portfolio statistics from your local practice wallet.
 
-## Optional rewarded ads on Android
+## Ads and optional practice on Android
 
-In Android versions with Google AdMob, you can choose to watch two ads to unlock the next group of lessons. You choose each ad separately. You can decline or close an ad and keep using your unlocked lessons and practice tools. The reward is access to lessons for that learner only. It has no cash value and cannot be transferred.
+All course lessons and virtual trading are free. Web, iOS and Android builds with ads off do not use Google Mobile Ads. Android test builds use Google sample ads and generate no advertising income. The following information applies to Android builds with Google AdMob enabled, including test builds.
 
-PipWise saves completed ad credits and unlocked lessons separately for each learner on this device. Unlocks do not expire while those records remain on the device. A backup you choose to make can include these credits and unlocks. Clearing app storage or uninstalling PipWise can erase them. PipWise does not send your practice trades, lesson answers or journal to Google for advertising.
+After your first Learn session, a labeled ad may appear between completed chapter summaries. After finishing a lesson you may choose to watch an ad for one extra practice problem. You can decline or close it and continue the course. This bonus is personal, has no cash value and cannot be transferred.
+
+The first Learn session and any earned bonus are recorded locally for each learner. Clearing app storage or uninstalling can erase this record. Older backups can contain season credits that are no longer needed. PipWise does not send your account ID, trades, images, notes, answers or learning results to Google for ad targeting.
 
 Google’s consent service checks which privacy choices apply when you start the app and records your choices. Where available, you can review or change them in Settings → Ad privacy options. Choosing to watch an ad is separate from your privacy choices.
 
