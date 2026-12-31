@@ -16,8 +16,8 @@ export function LessonReading({ lesson, language }: { lesson: Lesson; language: 
   return <View style={{ gap: 10 }}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={label}
       onPress={() => setExpanded(previous => !previous)}
-      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#E2EFE4', borderRadius: 16 }}>
-      <Label bold color="#285338" size={15}>{label}</Label>
+      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#EAF1FF', borderRadius: 16 }}>
+      <Label bold color="#415C81" size={15}>{label}</Label>
     </Pressable>
     {expanded && paragraphs.map((text, index) => <Label key={index} size={15}>{text}</Label>)}
   </View>;
