@@ -73,13 +73,13 @@ function usePortraitPresentation(required: boolean) {
 }
 
 function PortraitWait({ dark, failed, retry }: { dark: boolean; failed: boolean; retry: () => void }) {
-  const foreground = dark ? '#F4F3EF' : '#202622';
+  const foreground = dark ? '#F6F8FC' : '#102039';
   return <ScrollView accessibilityRole={failed ? 'alert' : undefined} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 20 }}>
-    {!failed && <ActivityIndicator accessibilityLabel="Preparing portrait display" color={dark ? '#C8F169' : '#202622'} />}
+    {!failed && <ActivityIndicator accessibilityLabel="Preparing portrait display" color={dark ? '#A9C9FF' : '#102039'} />}
     <Text style={{ color: foreground, fontSize: 18, lineHeight: 27, textAlign: 'center', maxWidth: 420 }}>{failed ? 'Turn your device upright to continue.' : 'Preparing portrait display…'}</Text>
     {failed && <>
       <Text style={{ color: foreground, fontSize: 14, lineHeight: 22, textAlign: 'center', maxWidth: 420 }}>If you are using a resizable window, make it taller than it is wide. Your saved setup has not changed.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Retry portrait display" onPress={retry} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 14, backgroundColor: '#C8F169', opacity: pressed ? 0.65 : 1 })}><Text style={{ color: '#202622', fontSize: 16 }}>Retry portrait display</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Retry portrait display" onPress={retry} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 24, paddingVertical: 14, borderRadius: 14, backgroundColor: '#A9C9FF', opacity: pressed ? 0.65 : 1 })}><Text style={{ color: '#102039', fontSize: 16 }}>Retry portrait display</Text></Pressable>
     </>}
   </ScrollView>;
 }
@@ -87,16 +87,16 @@ function PortraitWait({ dark, failed, retry }: { dark: boolean; failed: boolean;
 /** Keep the welcome visible for its full duration on small, rotating screens. */
 export function PortraitStartupGate({ children }: { children: React.ReactNode }) {
   const presentation = usePortraitPresentation(true);
-  return <View style={{ flex: 1, backgroundColor: '#0D1011' }}>{presentation.waiting
+  return <View style={{ flex: 1, backgroundColor: '#091427' }}>{presentation.waiting
     ? <PortraitWait dark failed={presentation.failed} retry={presentation.retry} /> : children}</View>;
 }
 
 /** Keep the mounted wizard and its draft alive while a delayed portrait request settles. */
 export function PortraitRouteGuard({ required, children }: { required: boolean; children: React.ReactNode }) {
   const presentation = usePortraitPresentation(required);
-  return <View style={{ flex: 1, backgroundColor: required ? '#F4F3EF' : undefined }}>
+  return <View style={{ flex: 1, backgroundColor: required ? '#F6F8FC' : undefined }}>
     <View pointerEvents={presentation.waiting ? 'none' : 'auto'} accessibilityElementsHidden={presentation.waiting} importantForAccessibility={presentation.waiting ? 'no-hide-descendants' : 'auto'} aria-hidden={presentation.waiting} style={{ flex: 1, display: presentation.waiting ? 'none' : 'flex' }}>{children}</View>
-    {presentation.waiting && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#F4F3EF' }}><PortraitWait dark={false} failed={presentation.failed} retry={presentation.retry} /></View>}
+    {presentation.waiting && <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#F6F8FC' }}><PortraitWait dark={false} failed={presentation.failed} retry={presentation.retry} /></View>}
   </View>;
 }
 

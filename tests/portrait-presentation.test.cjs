@@ -105,7 +105,7 @@ function fixture({ startup = false, platform = 'android', width = 844, height = 
 test('a delayed portrait window cannot start the welcome hidden or consume its visible animation time', () => {
   const h = fixture({ startup: true });
   assert.equal(h.starts, 0); assert.equal(h.node('Probe'), undefined);
-  assert.equal(h.node('View').props.style.backgroundColor, '#0D1011');
+  assert.equal(h.node('View').props.style.backgroundColor, '#091427');
   h.advance(9999); assert.equal(h.starts, 0);
   h.advance(1); assert.match(h.text(), /Turn your device upright/);
   assert.ok(h.node('ScrollView'), 'Failure guidance remains scrollable with large text');
