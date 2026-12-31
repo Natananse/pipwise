@@ -24,6 +24,7 @@ function hooks() {
   let effects = [];
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useMemo: f => f(),
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
@@ -142,8 +143,10 @@ test('Profile keeps the selected statistics page when its measured width changes
     '../../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     '../../components/design': Object.fromEntries(['AppButton', 'AppInput', 'Icon', 'Label', 'Sheet'].map(name => [name, name])),
-    '../../components/reference': { referenceColors: { charcoal: '#111111', mint: '#00ffaa' } },
+    '../../components/reference': { useReferenceColors: () => ({ charcoal: '#102039', mint: '#92B9FF' }) },
     '../../lib/lessons': { lessons: [] },
+    '../../lib/chartUploads': {}, '../../lib/tradeLabels': {}, '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => true },
+    '../../lib/learnerStorage': { learnerScope: () => 'demo', readLearnerData: async () => null },
     '../../lib/accountProfile': {}, '../../lib/accountDetails': {}, '../../lib/registrationDetails': {},
     '../../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {}, ready: true }) },
     '../../lib/languages': { languageInfo: () => ({ nativeName: 'English' }) },

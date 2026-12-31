@@ -11,8 +11,8 @@ function load(file, imports = {}) {
 }
 const layout = load('src/lib/tradingLayout.ts');
 const market = load('src/lib/market.ts');
-const simulator = load('src/lib/simulator.ts', { './market': market });
-const { estimateOrderRisk } = load('src/lib/orderRisk.ts', { './market': market, './simulator': simulator });
+const simulator = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
+const { estimateOrderRisk } = load('src/lib/orderRisk.ts', { './market': market, './contracts': load('src/lib/contracts.ts'), './simulator': simulator });
 
 test('small landscape splits respect cutouts and leave the chart independent of panel content', () => {
   for (const [width, height] of [[568, 320], [640, 360], [844, 390], [1280, 800]]) {
