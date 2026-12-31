@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import { usePracticeDay } from '../lib/usePracticeDay';
-import { Pressable, View } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { beginDaily, dailyStatus, nextDay, startPuzzle, type PracticeLog } from '../lib/practiceLog';
 import { puzzleByCode, puzzles } from '../lib/puzzles';
 import { AppButton, AppInput, Label, Row, Sheet } from './design';
+import { useReferenceColors } from './reference';
 
 export function PracticeChooser({ log, update, onCharts }: {
   log: PracticeLog; update: (change: (old: PracticeLog) => PracticeLog) => void; onCharts: () => void;
 }) {
   const now = usePracticeDay();
+  const colors = useReferenceColors();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width < 375 || fontScale > 1.08;
   const [show, setShow] = useState(false);
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
@@ -22,15 +26,20 @@ export function PracticeChooser({ log, update, onCharts }: {
     update(old => startPuzzle(old, p));
   };
   return <>
-    <Row style={{ flexWrap: 'wrap', gap: 4 }}>
+    <Row style={{ flexWrap: 'wrap', gap: 2, padding: 3, borderRadius: 28, backgroundColor: colors.white,
+      borderWidth: 1, borderColor: colors.line }}>
       {[
-        { label: unfinished ? 'Resume daily' : today?.first ? 'Daily ✓' : 'Daily challenge', press: daily, primary: true },
+        { label: unfinished ? 'Resume daily' : today?.first ? 'Daily ✓' : 'Daily challenge',
+          short: unfinished ? 'Resume' : today?.first ? 'Daily ✓' : 'Daily', press: daily, primary: true },
+        { label: 'Charts', press: onCharts },
         { label: 'Replay', press: () => router.push('/replay') },
-        { label: 'More & codes', press: () => setShow(true) },
-      ].map(({ label, press, primary }) => <Pressable key={label} accessibilityRole="button" onPress={press}
-        style={({ pressed }) => ({ paddingHorizontal: 10, minHeight: 48, justifyContent: 'center', borderRadius: 24,
-          backgroundColor: primary ? '#2459D3' : 'transparent', opacity: pressed ? 0.7 : 1 })}>
-        <Label bold size={13} color={primary ? '#FFFFFF' : undefined}>{label}</Label>
+        { label: 'More & codes', short: 'More', press: () => setShow(true) },
+      ].map(({ label, short, press, primary }) => <Pressable key={label} accessibilityRole="button"
+        accessibilityLabel={label} onPress={press}
+        style={({ pressed }) => ({ flexGrow: 1, paddingHorizontal: 5, minWidth: 48, minHeight: 48,
+          alignItems: 'center', justifyContent: 'center', borderRadius: 24,
+          backgroundColor: primary ? (pressed ? '#075440' : '#006B50') : pressed ? colors.selection : 'transparent' })}>
+        <Label bold size={13} color={primary ? 'white' : colors.ink}>{compact ? short ?? label : label}</Label>
       </Pressable>)}
     </Row>
     <Sheet visible={show} title="Choose an exercise" onClose={() => setShow(false)}>
