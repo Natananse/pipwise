@@ -29,7 +29,7 @@ export function PrivacySections() {
 export function LegalPage({ title, subtitle, children, showOpenApp = true, t = text => text }: { t?: (text: string) => string; title: string; subtitle: string; children: React.ReactNode; showOpenApp?: boolean }) {
   const compact = responsiveLayout({ ...useWindowDimensions(), insets: useSafeAreaInsets() }).compactHeight;
   return <ThemeSurface tone="light"><SafeAreaView style={styles.screen}>
-    <ScreenSystemBars style="dark" backgroundColor="#F6F8FC" />
+    <ScreenSystemBars style="dark" backgroundColor="#F4F6F1" />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={[styles.content, compact && { padding: 16, paddingBottom: 32, gap: 14 }]}>
       <Text style={styles.brand}>PIPWISE</Text>
@@ -47,14 +47,14 @@ export function LegalPage({ title, subtitle, children, showOpenApp = true, t = t
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F6F8FC' },
+  screen: { flex: 1, backgroundColor: '#F4F6F1' },
   content: { width: '100%', maxWidth: 860, alignSelf: 'center', padding: 24, paddingBottom: 64, gap: 20 },
-  brand: { color: '#415C81', fontFamily: fonts.extraBold, fontSize: 14, letterSpacing: 2, paddingTop: 12 },
-  title: { color: '#102039', fontFamily: fonts.extraBold, fontSize: 32, lineHeight: 40 },
-  subtitle: { color: '#415C81', fontFamily: fonts.medium, fontSize: 14, lineHeight: 22 },
-  section: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 22, gap: 14, borderWidth: 1, borderColor: '#D4DDEC' },
-  sectionTitle: { color: '#102039', fontFamily: fonts.bold, fontSize: 19, lineHeight: 27 },
-  body: { color: '#233F69', fontFamily: fonts.medium, fontSize: 14, lineHeight: 23 },
-  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderTopWidth: 1, borderColor: '#D4DDEC', paddingTop: 24 },
-  link: { color: '#1B427B', fontFamily: fonts.semibold, fontSize: 14, lineHeight: 48, textDecorationLine: 'underline' },
+  brand: { color: '#206342', fontFamily: fonts.extraBold, fontSize: 14, letterSpacing: 2, paddingTop: 12 },
+  title: { color: '#202622', fontFamily: fonts.extraBold, fontSize: 32, lineHeight: 40 },
+  subtitle: { color: '#56665A', fontFamily: fonts.medium, fontSize: 14, lineHeight: 22 },
+  section: { backgroundColor: '#FFFFFF', borderRadius: 20, padding: 22, gap: 14, borderWidth: 1, borderColor: '#E1E6DE' },
+  sectionTitle: { color: '#202622', fontFamily: fonts.bold, fontSize: 19, lineHeight: 27 },
+  body: { color: '#35443A', fontFamily: fonts.medium, fontSize: 14, lineHeight: 23 },
+  footer: { flexDirection: 'row', flexWrap: 'wrap', gap: 20, borderTopWidth: 1, borderColor: '#D7DFD5', paddingTop: 24 },
+  link: { color: '#175C3E', fontFamily: fonts.semibold, fontSize: 14, lineHeight: 48, textDecorationLine: 'underline' },
 });
