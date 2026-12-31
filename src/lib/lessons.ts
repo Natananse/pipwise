@@ -209,7 +209,7 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Explain which price change would hurt your chosen practice direction.",
     "content": [
-      "A long gains when the exit price exceeds the entry price. A short gains when the exit price is lower. Either trade can lose money after costs. PipWise reserves the full entry value in dollars for both directions.",
+      "Before costs, a long gains on a price rise and a short gains on a fall. Either trade can lose money after costs. PipWise applies the same margin and fee rules in both directions.",
       "Explain which price change would hurt your chosen practice direction."
     ],
     "question": "A short opens at $80. Which exit gives a profit before fees?",
@@ -229,10 +229,10 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Estimate the reserved amount before confirming a virtual order.",
     "content": [
-      "Multiply the price by the quantity in units to find the trade’s value in the quote currency. For USD/JPY, base units are already dollars. PipWise reserves that dollar amount and converts yen gains or losses to dollars separately.",
+      "Multiply price by quantity in units to get the trade’s value in the quote currency. For USD/JPY, base units already represent dollars. At 1:1 those dollars equal the margin. Convert yen gains or losses at the current or exit rate.",
       "Estimate the reserved amount before confirming a virtual order."
     ],
-    "question": "You trade 1,000 USD/JPY units at 150 yen per dollar. How much does PipWise reserve before fees?",
+    "question": "At 1:1, you trade 1,000 USD/JPY units at 150 yen per dollar. How much does PipWise reserve before fees?",
     "answers": [
       "$150,000",
       "$150",
@@ -249,10 +249,10 @@ export const lessons: Lesson[] = [
     "icon": "globe-outline",
     "description": "Read a platform’s instrument specification before comparing quantities.",
     "content": [
-      "In PipWise, the quantity field takes units. For currency pairs, each unit represents one unit of the base currency. Other platforms may use lots or contracts, each representing a specified number of units. Check the instrument details before comparing order sizes.",
+      "PipWise takes an order size in lots and records its quantity in units. One forex lot represents 100,000 units of the base currency. The minimum 0.01 lot of EUR/USD equals €1,000. Gold, oil, bitcoin and the index each have their own simulated contract. Check the definition for your market.",
       "Read a platform’s instrument specification before comparing quantities."
     ],
-    "question": "What does a quantity of 500 in a PipWise EUR/USD order represent?",
+    "question": "What does a saved quantity of 500 units in an older PipWise EUR/USD order represent?",
     "answers": [
       "500 euros",
       "500 US dollars",
@@ -729,7 +729,7 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Calculate a sample budget before considering a position size.",
     "content": [
-      "A risk budget sets a planned loss in dollars. PipWise estimates risk by dividing the loss at a hypothetical manual stop exit, including both fees, by equity before the order. Multiply by 100 for a percentage. A 1% example is for practice. An actual exit can cost more.",
+      "A risk budget sets a planned loss in dollars. PipWise estimates risk by dividing the loss at the stop price, including both fees, by equity before the order. Multiply by 100 for a percentage. A 1% example is for practice. An actual exit can cost more.",
       "Calculate a sample budget before considering a position size."
     ],
     "question": "You have $10,000 in equity and $4,000 available. What is 1% of your equity?",
@@ -789,7 +789,7 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "State your intended exit rule in plain language.",
     "content": [
-      "A buy order needs a stop below the entry and a profit target above it if you choose those fields. A sell order uses the opposite sides. PipWise records these optional levels for review. You must close your position manually, and the exit price can differ from either level.",
+      "A buy stop goes below the entry and a profit target above it. Reverse these levels for a sell. They start as reminders. If you turn on automatic simulated exits, the first practice quote to reach or cross either level closes the trade at that quote. A gap can increase the loss.",
       "State your intended exit rule in plain language."
     ],
     "question": "A PipWise buy order enters at $80. Which pair gives a valid stop loss and take profit?",
@@ -849,10 +849,10 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Explain why leverage changes capital sensitivity rather than prediction accuracy.",
     "content": [
-      "Leverage lets a trader take a position worth more than the capital committed. It magnifies gains and losses relative to that capital. PipWise reserves the full dollar entry value for both buys and sells. Even without borrowing, the amount reserved does not cap potential losses on a short.",
+      "Divide the full dollar value of a trade by the leverage factor to find the margin. For $2,000 of exposure, 1:1 reserves $2,000 and 1:10 reserves $200. For equal quantities and the same entry and exit prices, the fees and dollar result stay the same. A loss can exceed the margin.",
       "Explain why leverage changes capital sensitivity rather than prediction accuracy."
     ],
-    "question": "A virtual order has a $2,000 entry value. How much does PipWise reserve before fees?",
+    "question": "A virtual order at 1:1 has a $2,000 entry value. How much does PipWise reserve before fees?",
     "answers": [
       "$2,000",
       "$200",
@@ -869,7 +869,7 @@ export const lessons: Lesson[] = [
     "icon": "shield-checkmark-outline",
     "description": "Keep collateral, costs, and potential loss as separate concepts.",
     "content": [
-      "Initial margin is the collateral needed to open a leveraged position. A broker may require more collateral or liquidate positions as prices change. A commission is a separate charge. PipWise reserves the full entry value and does not simulate a broker’s margin calls.",
+      "Initial margin is the amount set aside for a trade. A fee is a separate cost. With leveraged positions, PipWise warns when equity falls to 100% of used margin. At 50% or below, the simulator closes the oldest leveraged trade first and checks the level again.",
       "Keep collateral, costs, and potential loss as separate concepts."
     ],
     "question": "What does initial margin represent in a leveraged account?",
@@ -989,7 +989,7 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Write both favorable and unfavorable exit scenarios.",
     "content": [
-      "An exit rule may specify a price, a time or a change in the reason for entering. Choose a condition you can observe as events unfold. In PipWise, record protective levels as reminders and close virtual positions manually.",
+      "An exit rule can specify a price, a time or a change in the reason for entering. You can close a practice position in Portfolio. If you want a price level to close it automatically, enable automatic simulated exits when opening the trade. A note about time remains a reminder.",
       "Write both favorable and unfavorable exit scenarios."
     ],
     "question": "Which exit rule can you check without first knowing the total profit?",
@@ -1009,10 +1009,10 @@ export const lessons: Lesson[] = [
     "icon": "clipboard-outline",
     "description": "Compare the order preview with your own quantity calculation.",
     "content": [
-      "A plan becomes concrete when its scenario distances, quantity, and available capital are consistent. Check that the full reserved US-dollar value and entry fee fit the simulator’s available dollar cash. An idea that cannot be sized within the account’s rules needs revision before an order is placed.",
+      "Free margin equals equity minus the margin already in use. A new order needs free margin for both the initial margin and the entry fee. In the calculator, try a stop distance and a loss budget. Check how rounding down to the next valid lot size affects the estimate.",
       "Compare the order preview with your own quantity calculation."
     ],
-    "question": "A practice order reserves $2,000 and has an entry fee of $0.40. How much cash must be available to open it?",
+    "question": "A practice order reserves $2,000 and has an entry fee of $0.40. How much free margin must be available to open it?",
     "answers": [
       "$2,000.00",
       "$2,000.40",
@@ -1329,7 +1329,7 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Use the order preview to explain the asset, direction, and quantity.",
     "content": [
-      "A practice order records the asset, direction, quantity and entry price. The demo quote can move while you review the order. PipWise uses the current simulated quote at confirmation and virtual funds. No order goes to a broker or exchange. Legacy fixed positions keep their existing marks.",
+      "A practice order records the asset, direction, lot size, units, leverage, margin and entry price. The demo quote can move while you review the order. PipWise uses the current simulated quote at confirmation and virtual funds. No order goes to a broker or exchange. Legacy fixed positions keep their existing marks.",
       "Use the order preview to explain the asset, direction, and quantity."
     ],
     "question": "Which price sets the entry for a new practice order?",
@@ -1369,7 +1369,7 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Reconcile available cash and reserved capital after a sample order.",
     "content": [
-      "Opening a practice position reduces available cash by the reserved dollar entry value and the entry fee. The reserve still counts toward equity. When you close, PipWise releases the reserve, adds the signed price result and deducts the exit fee.",
+      "PipWise subtracts the initial margin and entry fee from cash. The margin still counts toward equity. At the close, PipWise releases that original margin, adds the signed price result and deducts the exit fee. Free margin can differ from cash because open gains and losses affect equity.",
       "Reconcile available cash and reserved capital after a sample order."
     ],
     "question": "You start with $10,000, reserve $1,000 and pay $0.20 to open. What cash remains available?",
@@ -1469,10 +1469,10 @@ export const lessons: Lesson[] = [
     "icon": "flask-outline",
     "description": "Compare the intended target with the actual recorded close.",
     "content": [
-      "Stop-loss and take-profit fields record your intended levels. They do not trigger an order. Use Close position in Portfolio and confirm the manual exit. The simulated price may have moved beyond your intended level by then.",
+      "Stop-loss and take-profit levels start as reminders. To make a manual exit, choose Close position in Portfolio and confirm. The simulated price can move past your intended level. If you enabled automatic simulated exits, check history for the actual fill and reason.",
       "Compare the intended target with the actual recorded close."
     ],
-    "question": "The simulated quote passes your take-profit level. What happens until you close the position?",
+    "question": "Your 1:1 practice trade has a take-profit reminder only. The quote passes it. What happens until you close?",
     "answers": [
       "The simulator closes at the recorded target",
       "The target locks in the gain without closing",
