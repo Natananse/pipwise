@@ -155,7 +155,7 @@ export default function Settings() {
         <Label bold>{t(label)}</Label>
         <Label size={13} color={c.muted}>{t(detail)}</Label>
       </View>
-      <View style={{ width: 48, height: 28, padding: 4, borderRadius: 14, backgroundColor: checked ? c.action : '#8999AE', alignItems: checked ? 'flex-end' : 'flex-start' }}>
+      <View style={{ width: 48, height: 28, padding: 4, borderRadius: 14, backgroundColor: checked ? c.action : '#788376', alignItems: checked ? 'flex-end' : 'flex-start' }}>
         <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' }}>
           {checked && <Icon name="checkmark" color={c.ink} size={16} />}
         </View>
@@ -185,10 +185,6 @@ export default function Settings() {
           <Label bold={mode === value} color={c.ink}>{amharic ? ({ system: 'እንደ ስልኩ', light: 'ብርሃን', dark: 'ጨለማ' })[value] : ({ system: 'System', light: 'Light', dark: 'Dark' })[value]}</Label>
         </Pressable>)}
       </View>
-      {toggle(amharic ? 'ማውጫውን ሁልጊዜ አሳይ' : 'Always show navigation',
-        amharic ? 'ሲጠፋ ከታች ያለውን መስመር ይንኩ ወይም ወደ ላይ ያንሸራትቱ።' : 'When hidden, tap the handle or swipe up to see your tabs.',
-        !!display.alwaysShowNavigation, displayDisabled,
-        () => { void display.save({ alwaysShowNavigation: !display.alwaysShowNavigation }).catch(() => undefined); })}
       <Label bold>{t('Screen rotation')}</Label>
       <View accessibilityRole="radiogroup" accessibilityLabel={t('Screen rotation')} style={{ flexDirection: direction, gap: 8, flexWrap: 'wrap' }}>
         {(['auto', 'portrait'] as const).map(value => {
@@ -203,14 +199,14 @@ export default function Settings() {
               borderColor: checked ? c.blue : c.line, backgroundColor: checked ? c.selection : c.white,
               opacity: displayDisabled ? 0.5 : pressed ? 0.65 : 1,
             })}>
-            {checked && <Icon name="checkmark" color="#A9C9FF" size={17} />}
+            {checked && <Icon name="checkmark" color="#C8F169" size={17} />}
             <Label bold size={13} color={checked ? c.onSelection : c.ink} style={{ flexShrink: 1 }}>{label}</Label>
           </Pressable>;
         })}
       </View>
       <Label size={13} color={c.muted}>{t('Launch and setup stay in portrait. Auto-rotate follows your device settings where supported.')}</Label>
       <View style={{ height: 1, backgroundColor: c.line }} />
-      {toggle('Immersive mode', amharic ? 'በልምምድ ጊዜ የስልኩን አሞሌዎች ደብቅ።' : 'Hide the system bars when Trade is idle.', display.immersive, displayDisabled,
+      {Platform.OS === 'ios' && toggle('Immersive mode', amharic ? 'በልምምድ ጊዜ የስልኩን አሞሌዎች ደብቅ።' : 'Hide the system bars when Trade is idle.', display.immersive, displayDisabled,
         () => { void display.setImmersive(!display.immersive).catch(() => undefined); })}
       {!display.loaded && !display.error && <Label muted size={13}>{t('Loading display preferences…')}</Label>}
       {display.saving && <Label muted size={13}>{t('Saving display preferences…')}</Label>}
