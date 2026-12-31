@@ -51,6 +51,7 @@ function renderScreen(name, state, params = {}, ads = { supportsLearningAds: fal
   const progress = { useLessonProgress: () => store };
   const engine = { ...attempts, openAttempt: (data, mode, id) => attempts.openAttempt(data, mode, id, () => 0) };
   const lessonChart = load('src/components/LessonChart.tsx', {
+    './ExerciseCandle': load('src/components/ExerciseCandle.tsx', { react, 'react-native-svg': {} }),
     react, 'react-native': native, 'react-native-svg': {}, './design': design, '../lib/theme': { fonts: {} }, '../lib/lessonExercises': course,
   });
   const reading = load('src/components/LessonReading.tsx', {
@@ -59,15 +60,19 @@ function renderScreen(name, state, params = {}, ads = { supportsLearningAds: fal
   });
   const activity = load('src/components/LessonActivity.tsx', {
     './LessonReading': reading,
-    react, 'react-native': native, './design': design, '../lib/theme': { fonts: {}, useTheme: () => ({ colors: { text: '#102039', card: '#FFFFFF', primary:'#1B4BB7', selection:'#EAF1FF', border:'#D4DDEC', danger:'#B53042' } }) }, './LessonChart': lessonChart,
+    react, 'react-native': native, './design': design, '../lib/theme': { fonts: {} }, './LessonChart': lessonChart,
     '../lib/lessonExercises': course, '../lib/lessonAttempts': engine, '../lib/lessonProgress': progress,
   });
-  const reference = { referenceColors: {}, useReferenceColors: () => ({}), ReferenceCard: 'ReferenceCard' };
+  const reference = { referenceColors: {}, useReferenceColors: () => ({ green: '#006B50', muted: '#62695F' }), ReferenceCard: 'ReferenceCard' };
   const bonus = { eligible: ads.supportsLearningAds, earned: false, grant: () => { bonus.earned = true; } };
   const { LessonBonus } = load('src/ads/LessonBonus.tsx', {
     react, 'react-native': native, '../components/design': design, '../components/reference': reference, './learningAds': ads,
   });
   const imports = {
+    '../../components/LessonPath': load('src/components/LessonPath.tsx', {
+      react, 'react-native': native, './design': design, './reference': reference,
+      'react-native-svg': { __esModule: true, default: 'Svg', Circle: 'Circle', Path: 'Path' },
+    }),
     '../../ads/LessonBonus': { LessonBonus, useLearningBonus: () => bonus },
     '../../ads/CompletedChapters': { CompletedChapters: 'CompletedChapters' },
     '../../components/CourseCertificate': { CourseCertificate: 'CourseCertificate' },
@@ -80,7 +85,7 @@ function renderScreen(name, state, params = {}, ads = { supportsLearningAds: fal
     '../../components/reference': reference,
     '../../lib/chartPractice': practice,
     '../../lib/lessons': bank, '../../lib/lessonExercises': course, '../../lib/lessonAttempts': engine, '../../lib/lessonProgress': progress,
-    '../../lib/responsiveLayout': { responsiveLayout: () => ({}) },
+    '../../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
     '../../lib/theme': { fonts: {} },
     '../../lib/workspace': { useWorkspace: () => workspace },
   };
@@ -103,6 +108,46 @@ test('Learn offers the free fee challenge before the first chapter without chang
   links[0].onPress();
   assert.deepEqual(routes, ['/puzzle?code=PW21']);
   assert.deepEqual(workspace.completed, []);
+});
+
+test('Learn restores the alternating chapter path and points to the centre of each next tile', () => {
+  const { render, workspace } = renderScreen('learn');
+  const nodes = render();
+  const rows = nodes.filter(node => /^Lesson \d+ · /.test(node.accessibilityLabel));
+  assert.equal(rows.length, bank.lessonChapters[0].lessonIds.length);
+  assert.deepEqual(rows.slice(0, 3).map(row => row.style({ pressed: false }).flexDirection), ['row', 'row-reverse', 'row']);
+  assert.deepEqual(rows.slice(0, 3).map(row => row.disabled), [false, true, true]);
+  const arrows = nodes.filter(node => node.type === 'Svg' && node.pointerEvents === 'none');
+  assert.equal(arrows.length, rows.length - 1);
+  for (const [index, arrow] of arrows.entries()) {
+    const [shaft, head] = arrow.children;
+    const width = Number(arrow.viewBox.split(' ')[2]);
+    const from = index % 2 ? width - 33 : 33;
+    const to = width - from;
+    assert.ok(shaft.d.startsWith('M' + from + ' 0 Q'));
+    assert.ok(shaft.d.endsWith(to + ' ' + (arrow.height - 6)));
+    assert.ok(head.d.startsWith('M' + (to - 6) + ' '));
+    assert.equal(shaft.stroke, index === 0 ? '#006B50' : '#62695F');
+    assert.equal(head.stroke, shaft.stroke);
+    assert.equal(arrow.accessible, false);
+  }
+  workspace.completed = [bank.lessons[0].id];
+  const progressed = render();
+  assert.ok(progressed.find(row => row.accessibilityLabel?.startsWith('Lesson 2 · ')).accessibilityState.selected);
+  assert.equal(progressed.find(node => node.type === 'Svg' && node.pointerEvents === 'none').children[0].strokeDasharray, undefined);
+  assert.equal(progressed.filter(node => node.type === 'Svg' && node.pointerEvents === 'none')[1].children[0].stroke, '#006B50');
+});
+
+test('Learn mirrors arrows with the tile order and starts in the chapter of the current lesson', () => {
+  const completed = bank.lessonChapters[0].lessonIds;
+  const { render } = renderScreen('learn', { completed, language: 'ar' });
+  const nodes = render();
+  const rows = nodes.filter(node => /^Lesson \d+ · /.test(node.accessibilityLabel));
+  assert.match(rows[0].accessibilityLabel, /^Lesson 6 · /);
+  assert.equal(rows[0].style({ pressed: false }).flexDirection, 'row-reverse');
+  const arrow = nodes.find(node => node.type === 'Svg' && node.pointerEvents === 'none');
+  assert.equal(arrow.height, 42, 'compact screens keep both arrows close to their lessons');
+  assert.ok(arrow.children[0].d.endsWith('33 ' + (arrow.height - 6)));
 });
 
 test('Progress resumes the next course lesson once after restoration, retaining the saved answer', () => {

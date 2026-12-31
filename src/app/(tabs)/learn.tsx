@@ -7,6 +7,7 @@ import { CourseCertificate } from '../../components/CourseCertificate';
 import { Icon, Label, Row, Sheet } from '../../components/design';
 import { CourseSwitch, LessonActivity, LessonButton, LessonStatus } from '../../components/LessonActivity';
 import { LessonGlossary } from '../../components/LessonGlossary';
+import { ChapterBackdrop, LessonArrow, LessonTile } from '../../components/LessonPath';
 import { ReferenceScreen, useReferenceColors } from '../../components/reference';
 import { canFinish, completeLesson, coursePath, lessonSeasons, openAttempt, suggestedReview } from '../../lib/lessonAttempts';
 import { courseLanguage, exercises, type CourseLanguage } from '../../lib/lessonExercises';
@@ -48,8 +49,10 @@ export default function Learn() {
   const direction = language === 'ar' ? 'row-reverse' : 'row';
   const title = (item: Lesson) => am ? exercises[item.id].titleAm : item.title;
   const chapterTitle = (item: typeof lessonChapters[number]) => am ? amChapters[item.id] : item.title;
-  const { width, height } = useWindowDimensions();
-  const compact = responsiveLayout({ width, height }).compactHeight;
+  const { width, height, fontScale } = useWindowDimensions();
+  const compact = responsiveLayout({ width, height }).usableHeight < 760;
+  const tileSize = compact || width < 360 || fontScale > 1.3 ? 66 : 80;
+  const [pathWidth, setPathWidth] = useState(Math.min(width, 680) - (compact ? 24 : 36));
   const { next, count, unlocked } = useMemo(() => coursePath(completed), [completed]);
   const nextLesson = next ?? lessons[0];
   const review = suggestedReview(store.value);
@@ -64,7 +67,8 @@ export default function Learn() {
   const [limit, setLimit] = useState(libraryBatch);
   const currentSeason = lessonInfo.get(nextLesson)!.group;
   const season = selection && 'season' in selection ? lessonSeasons[selection.season - 1] : currentSeason;
-  const chapter = selection && 'chapter' in selection ? lessonChapters.find(item => item.id === selection.chapter) : undefined;
+  const chapterId = !selection ? nextLesson.chapterId : 'chapter' in selection ? selection.chapter : undefined;
+  const chapter = lessonChapters.find(item => item.id === chapterId);
   const entries = chapter ? lessons.filter(item => item.chapterId === chapter.id) : season.lessons;
   const completedIn = (items: Lesson[]) => items.filter(item => completed.includes(item.id)).length;
   const doneCount = completedIn(entries);
@@ -154,111 +158,126 @@ export default function Learn() {
     : canOffer ? am ? 'ትምህርቱን ይጨርሱ' : 'Finish lesson'
     : am ? 'አጠናቀው ይቀጥሉ' : 'Complete & continue';
   const langSwitch = <CourseSwitch language={lang} setLanguage={setOverride} />;
+  const resume = ready && <Pressable accessibilityRole="button" accessibilityLabel={continueLabel} onPress={() => openLesson(nextLesson)}
+    style={({ pressed }) => ({ minHeight: 50, paddingHorizontal: 16, paddingVertical: 10, flexDirection: direction, gap: 10,
+      alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#006B50', opacity: pressed ? .78 : 1 })}>
+    <Label bold size={16} color="white" style={{ flexShrink: 1 }}>{continueLabel}</Label>
+    <Icon name={language === 'ar' ? 'arrow-back' : 'arrow-forward'} color="white" />
+  </Pressable>;
 
-  return <ReferenceScreen reserveDock contentStyle={{ maxWidth: 680, gap: compact ? 12 : 16 }}>
-    <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
-      <Label bold size={compact ? 23 : 28} color={c.ink} style={{ fontFamily: fonts.extraBold }}>{am ? 'ትምህርቶች' : 'Learn'}</Label>
-      {langSwitch}
-    </Row>
-    <View style={{ padding: compact ? 16 : 20, gap: compact ? 8 : 12, borderRadius: 20, backgroundColor: c.charcoal }}>
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Label size={13} color={c.lemon}>{am ? 'ከ' + lessons.length + ' ውስጥ ' + count + ' ተጠናቋል' : count + ' of ' + lessons.length + ' complete'}</Label>
+  return <ReferenceScreen reserveDock contentStyle={{ maxWidth: 680, paddingTop: compact ? 8 : 12, gap: compact ? 4 : 8 }}>
+    <View style={{ gap: 4 }}>
+      <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
+        <Label bold size={compact ? 23 : 28} color={c.ink} style={{ fontFamily: fonts.extraBold }}>{am ? 'ትምህርቶች' : 'Learn'}</Label>
+        {langSwitch}
+      </Row>
+      <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
+        <Label size={13} color={c.muted}>{am ? 'ከ' + lessons.length + ' ውስጥ ' + count + ' ተጠናቋል' : count + ' of ' + lessons.length + ' complete'}</Label>
         <View accessibilityRole="progressbar" accessibilityLabel={am ? 'የትምህርት ሂደት' : 'Course completion'} accessibilityValue={{ min: 0, max: lessons.length, now: count }}
-          style={{ flexGrow: 1, minWidth: 60, height: 6, borderRadius: 4, backgroundColor: '#304563', overflow: 'hidden' }}>
-          <View style={{ height: 6, width: `${count / lessons.length * 100}%`, backgroundColor: c.mint }} />
+          style={{ flexGrow: 1, minWidth: 60, height: 6, borderRadius: 4, backgroundColor: c.line, overflow: 'hidden', flexDirection: direction }}>
+          <View style={{ height: 6, width: `${count / lessons.length * 100}%`, backgroundColor: c.green }} />
         </View>
       </Row>
-      <View style={{ gap: 4 }}>
-        <Label bold size={13} color={c.lemon}>{next
-          ? seasonLabel + ' ' + currentSeason.season + ' · ' + lessonLabel + ' ' + numberOf(next) + ' · ' + duration(next)
-          : am ? 'ሁሉንም ዙሮች አጠናቀዋል!' : 'All seasons complete!'}</Label>
-        <Label size={compact ? 18 : 22} bold color="white">{next ? title(nextLesson)
-          : am ? 'ሁሉንም ' + lessons.length + ' ትምህርቶች ጨርሰዋል።' : 'You finished all ' + lessons.length + ' lessons.'}</Label>
-        {starting && <Label size={14} color={c.lemon}>{am ? 'እያንዳንዱ ሰው ለክፍያ የሚፈልገውን ምንዛሬ ይምረጡ።' : 'Match each person’s payment to the currency they need.'}</Label>}
-      </View>
-      {ready && <LessonButton label={continueLabel} onPress={() => openLesson(nextLesson)} />}
-      {!next && ready && !storageError && !store.error && !store.saving && <CourseCertificate completed={completed} am={am} />}
     </View>
     <LessonStatus language={lang} store={store} />
+    {!next && <Label bold size={18}>{am ? 'ሁሉንም ' + lessons.length + ' ትምህርቶች ጨርሰዋል።' : 'You finished all ' + lessons.length + ' lessons.'}</Label>}
+    {!next && ready && !storageError && !store.error && !store.saving && <CourseCertificate completed={completed} am={am} />}
+    {(!starting || selection) && resume}
     {idle && offer === 'open' && <LessonBonus am={am} bonus={bonus} dismiss={() => setOffer('dismissed')} />}
     {idle && bonus.earned && offer !== 'open' && <LessonButton label={am ? 'ተጨማሪ ልምምድ · የግብይት ክፍያ' : 'Bonus practice · Trading fees'} onPress={() => setOffer('open')} />}
-    {ready && review && <Pressable accessibilityRole="link" onPress={() => openPractice(review)} style={{ padding: 16, borderRadius: 18, backgroundColor: c.selection, gap: 6 }}>
-      <Label bold color={c.onSelection}>{(am ? 'አጭር ክለሳ · ' : 'Quick review · ') + title(review)}</Label>
-      <Label color={c.ink}>{am ? 'በመጀመሪያ ሙከራ ያመለጠዎትን እንደገና ይለማመዱ። ውጤትዎ አይቀየርም።' : 'This took more than one try. Practice it again without changing your score.'}</Label>
+    {ready && review && <Pressable accessibilityRole="link" onPress={() => openPractice(review)} style={{ padding: 16, borderRadius: 18, backgroundColor: c.white, gap: 6 }}>
+      <Label bold color={c.ink}>{(am ? 'አጭር ክለሳ · ' : 'Quick review · ') + title(review)}</Label>
+      <Label color={c.muted}>{am ? 'በመጀመሪያ ሙከራ ያመለጠዎትን እንደገና ይለማመዱ። ውጤትዎ አይቀየርም።' : 'This took more than one try. Practice it again without changing your score.'}</Label>
     </Pressable>}
     <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
       <Pressable accessibilityRole="button" accessibilityLabel={libraryLabel}
         onPress={() => { setSearch(''); setFilter('all'); setLimit(libraryBatch); setLibraryVisible(true); }}
-        style={{ minHeight: 48, justifyContent: 'center' }}>
-        <Label bold color={c.onSelection} style={{ textDecorationLine: 'underline' }}>{libraryLabel}</Label>
+        style={({ pressed }) => ({ minHeight: 48, flexDirection: direction, gap: 6, alignItems: 'center',
+          paddingHorizontal: width < 360 ? 6 : 14, borderRadius: 24, backgroundColor: c.selection, opacity: pressed ? .7 : 1 })}>
+        <Icon name="library-outline" size={18} color={c.green} />
+        <Label bold size={width < 360 ? 13 : 14} color={c.green}>{libraryLabel}</Label>
       </Pressable>
       <LessonGlossary language={lang} />
     </Row>
-    <Pressable accessibilityRole="link" accessibilityLabel={invitation + ' ' + challenge} onPress={() => router.push('/puzzle?code=PW21')}
-      style={({ pressed }) => ({ minHeight: 48, alignItems: 'center', flexDirection: direction, gap: 10, paddingVertical: 8, opacity: pressed ? .65 : 1 })}>
-      <Icon name="stats-chart-outline" color={c.blue} />
-      <View style={{ flex: 1 }}><Label size={15} bold color={c.ink}>{invitation}</Label><Label size={13} color={c.muted}>{challenge}</Label></View>
-      <Icon name={language === 'ar' ? 'arrow-back' : 'arrow-forward'} color={c.ink} />
-    </Pressable>
-    <View style={{ gap: 8 }}>
+    <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
+      <Pressable accessibilityRole="link" accessibilityLabel={invitation + ' ' + challenge} onPress={() => router.push('/puzzle?code=PW21')}
+        style={({ pressed }) => ({ minHeight: 48, alignItems: 'center', flexDirection: direction, gap: 6, opacity: pressed ? .65 : 1 })}>
+        <Icon name="stats-chart-outline" size={18} color={c.green} />
+        <Label size={13} bold color={c.ink} style={{ flexShrink: 1 }}>{am ? 'የክፍያ ልምምድ' : 'Fee challenge'}</Label>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={chapter ? chooseSeason : chooseChapter}
+        onPress={() => setPicker(chapter ? 'seasons' : 'chapters')}
+        style={{ minHeight: 48, flexDirection: direction, gap: 4, alignItems: 'center' }}>
+        <Label size={13} bold color={c.ink} style={{ flexShrink: 1 }}>{chapter ? am ? 'በዙር ይመልከቱ' : 'Browse by season' : am ? 'በምዕራፍ ይመልከቱ' : 'Browse by chapter'}</Label>
+        <Icon name="chevron-down" size={16} color={c.green} />
+      </Pressable>
+    </Row>
+    <View onLayout={event => setPathWidth(event.nativeEvent.layout.width)}>
       <Pressable accessibilityRole="button" accessibilityLabel={chapter ? chooseChapter : chooseSeason}
-        accessibilityHint={(chapter ? chapterTitle(chapter) : seasonLabel + ' ' + season.season) + ' · ' + doneCount + '/' + entries.length}
+        accessibilityHint={(chapter ? chapterTitle(chapter) : lessonRange(season)) + ' · ' + doneCount + '/' + entries.length}
         onPress={() => setPicker(chapter ? 'chapters' : 'seasons')}
-        style={{ borderRadius: 18, padding: 16, gap: 8, backgroundColor: c.selection }}>
+        style={({ pressed }) => ({ borderRadius: 22, paddingHorizontal: compact ? 14 : 18, paddingVertical: compact ? 11 : 15, gap: 8,
+          backgroundColor: '#075440', overflow: 'hidden', opacity: pressed ? .78 : 1 })}>
+        <ChapterBackdrop />
         <Row style={{ flexDirection: direction }}>
-          <View style={{ flex: 1, gap: 4 }}>
-            <Label bold size={19} color={c.ink}>{chapter ? chapterTitle(chapter) : seasonLabel + ' ' + season.season}</Label>
-            <Label color={c.muted}>{chapter ? chapterLabel + ' ' + (lessonChapters.indexOf(chapter) + 1) : lessonRange(season)}</Label>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label size={13} bold color="#CCF7E2">{chapter ? chapterLabel + ' ' + (lessonChapters.indexOf(chapter) + 1) : seasonLabel + ' ' + season.season}</Label>
+            <Label bold size={compact ? 19 : 22} color="white" style={{ fontFamily: fonts.extraBold }}>{chapter ? chapterTitle(chapter) : lessonRange(season)}</Label>
           </View>
-          <Label bold color={c.ink}>{doneCount}/{entries.length}</Label>
-          <Icon name="chevron-down" color={c.ink} />
+          <Row style={{ flexDirection: direction, gap: 6, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 20,
+            backgroundColor: '#022F2880', borderColor: '#CBFDE862', borderTopColor: '#CBFDE89A', borderWidth: 1 }}>
+            <Label bold size={14} color="white">{doneCount}/{entries.length}</Label>
+            <Icon name="chevron-down" size={16} color="#DEFFEB" />
+          </Row>
         </Row>
         <View style={{ flexDirection: direction, gap: 4 }}>
-          {entries.map(item => <View key={item.id} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: completed.includes(item.id) ? c.blue : c.line }} />)}
+          {entries.map(item => <View key={item.id} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: completed.includes(item.id) ? '#87F8C5' : '#E3FFF344' }} />)}
         </View>
       </Pressable>
-      <Row style={{ flexDirection: direction, flexWrap: 'wrap' }}>
-        <Label bold color={c.ink}>{am ? 'የትምህርት መንገድ' : 'Learning path'}</Label>
-        <Pressable accessibilityRole="button" accessibilityLabel={chapter ? chooseSeason : chooseChapter}
-          onPress={() => setPicker(chapter ? 'seasons' : 'chapters')}
-          style={{ minHeight: 48, justifyContent: 'center' }}>
-          <Label bold color={c.onSelection} style={{ textDecorationLine: 'underline' }}>{chapter ? am ? 'በዙር ይመልከቱ' : 'Browse by season' : am ? 'በምዕራፍ ይመልከቱ' : 'Browse by chapter'}</Label>
-        </Pressable>
-      </Row>
-      <View>
+      <View style={{ flexDirection: direction }}>
+        <View style={{ width: tileSize, alignItems: 'center' }}>
+          <View style={{ width: 2.5, height: compact ? 14 : 20, backgroundColor: c.green }} />
+        </View>
+      </View>
       {entries.map((item, index) => {
         const current = item.id === next?.id;
         const done = completed.includes(item.id);
         const active = unlocked(item.id);
         const disabled = !active || !ready;
         const number = numberOf(item);
-        return <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={lessonLabel + ' ' + number + ' · ' + title(item) + '. ' + status(item) + '. ' + duration(item)}
-          accessibilityState={{ disabled, selected: current }} disabled={disabled} onPress={() => openLesson(item)}
-          style={({ pressed }) => ({ flexDirection: direction, minHeight: 86, alignItems: 'center', paddingHorizontal: 8, gap: 12, borderRadius: 16, backgroundColor: current ? c.selection : 'transparent', opacity: pressed ? .7 : 1 })}>
-          <View style={{ width: 48, alignSelf: 'stretch', alignItems: 'center' }}>
-            <View style={{ width: 3, flex: 1, backgroundColor: !index ? 'transparent' : active ? c.blue : c.line }} />
-            <View style={{ width: 46, height: 46, justifyContent: 'center', alignItems: 'center', borderRadius: 23, backgroundColor: done ? c.selection : active ? c.action : c.line }}>
-              {done ? <Icon name="checkmark" color={c.onSelection} /> : active ? <Label bold size={17} color="white">{number}</Label> : <Icon name="lock-closed-outline" color={active ? 'white' : c.muted} />}
+        const reverse = (index % 2 === 1) !== (language === 'ar');
+        const align = reverse ? 'right' : 'left';
+        return <View key={item.id}>
+          <Pressable accessibilityRole="button" accessibilityLabel={lessonLabel + ' ' + number + ' · ' + title(item) + '. ' + status(item) + '. ' + duration(item)}
+            accessibilityState={{ disabled, selected: current }} disabled={disabled} onPress={() => openLesson(item)}
+            style={({ pressed }) => ({ flexDirection: reverse ? 'row-reverse' : 'row', alignItems: 'center', gap: width < 360 ? 12 : 18,
+              opacity: pressed && !disabled ? .68 : 1 })}>
+            <LessonTile size={tileSize} item={item} done={done} active={active} last={index === entries.length - 1} />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Row style={{ flexDirection: reverse ? 'row-reverse' : 'row', justifyContent: 'flex-start', gap: 6 }}>
+                <Label size={13} color={c.muted} style={{ flexShrink: 1, textAlign: align }}>{lessonLabel + ' ' + number + ' · ' + duration(item)}</Label>
+                {bookmarks.includes(item.id) && <Icon name="bookmark" size={16} color={c.ink} />}
+              </Row>
+              <Label bold size={width < 360 ? 16 : 18} color={active ? c.ink : c.muted} style={{ textAlign: align, fontFamily: fonts.extraBold }}>{title(item)}</Label>
+              {active && <Row style={{ flexDirection: reverse ? 'row-reverse' : 'row', justifyContent: 'flex-start', gap: 4 }}>
+                <Icon name={done ? 'checkmark-circle' : 'play-circle'} color={c.green} size={16} />
+                <Label bold size={13} color={c.green} style={{ flexShrink: 1, textAlign: align }}>{status(item)}</Label>
+              </Row>}
             </View>
-            <View style={{ width: 3, flex: 1, backgroundColor: index === entries.length - 1 ? 'transparent' : done ? c.blue : c.line }} />
-          </View>
-          <View style={{ flex: 1, gap: 4, paddingVertical: 14 }}>
-            <Label size={13} color={c.muted}>{lessonLabel + ' ' + number + ' · ' + duration(item)}</Label>
-            <Label bold size={17} color={active ? c.ink : c.muted}>{title(item)}</Label>
-            {active && <Label size={13} color={c.onSelection}>{status(item)}</Label>}
-          </View>
-          {bookmarks.includes(item.id) && <Icon name="bookmark" color={c.onSelection} />}
-        </Pressable>;
+          </Pressable>
+          {index < entries.length - 1 && <LessonArrow width={pathWidth} tile={tileSize} reverse={reverse}
+            done={done} current={current} compact={compact} />}
+        </View>;
       })}
-      </View>
     </View>
+    {starting && !selection && resume}
     <Label size={13} color={c.muted}>{am ? 'ሁሉም ምሳሌዎች የልምምድ ገንዘብ ይጠቀማሉ። የአማርኛ ትርጉሙ ረቂቅ ነው፣ የቋንቋ ባለሙያ ግምገማ ይጠብቃል።' : 'All examples use virtual funds. The Amharic translation is a draft awaiting fluent review.'}</Label>
 
     <CompletedChapters active={idle && bonus.eligible && offer !== 'open' && width >= 340} am={am} titles={completedTitles} />
 
     <Sheet visible={!!picker} title={picker === 'chapters' ? chooseChapter : chooseSeason} closeLabel={closeLabel} onClose={() => setPicker(undefined)}>
       {picker === 'seasons' && lessonSeasons.map(group => {
-        const selected = !chapter && group === season;
+        const selected = group === season && (!selection || !chapter);
         const done = completedIn(group.lessons);
         const current = next && group === currentSeason;
         const state = done === group.lessons.length ? am ? 'ተጠናቋል' : 'Completed'
@@ -269,9 +288,9 @@ export default function Learn() {
         return <Pressable key={group.season} accessibilityRole="button" accessibilityState={{ selected }}
           accessibilityLabel={seasonLabel + ' ' + group.season + ' · ' + lessonRange(group) + ' · ' + done + '/' + group.lessons.length + ' · ' + state}
           onPress={() => { setSelection({ season: group.season }); setPicker(undefined); }}
-          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: selected ? c.ink : c.line, backgroundColor: selected ? c.selection : c.white }}>
+          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: selected ? c.green : c.line, backgroundColor: selected ? c.selection : c.white }}>
           <Row style={{ flexDirection: direction }}>
-            <Icon name={done === group.lessons.length ? 'checkmark-circle' : current ? 'play-circle-outline' : 'list-outline'} color={c.onSelection} />
+            <Icon name={done === group.lessons.length ? 'checkmark-circle' : current ? 'play-circle-outline' : 'list-outline'} color={c.ink} />
             <View style={{ flex: 1, gap: 4 }}>
               <Label bold size={17}>{seasonLabel + ' ' + group.season}</Label>
               <Label size={13} color={c.muted}>{lessonRange(group) + ' · ' + state}</Label>
@@ -284,8 +303,8 @@ export default function Learn() {
         const done = item.lessonIds.filter(id => completed.includes(id)).length;
         return <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: item === chapter }}
           onPress={() => { setSelection({ chapter: item.id }); setPicker(undefined); }}
-          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: item === chapter ? c.ink : c.line, backgroundColor: item === chapter ? c.selection : c.white, gap: 4 }}>
-          <Label size={13}>{chapterLabel + ' ' + (index + 1) + ' · ' + done + '/' + item.lessonIds.length}</Label><Label size={17} bold>{chapterTitle(item)}</Label>
+          style={{ padding: 16, borderRadius: 16, borderWidth: 1, borderColor: item === chapter ? c.green : c.line, backgroundColor: item === chapter ? c.selection : c.white, gap: 4 }}>
+          <Label size={13} color={item === chapter ? c.green : c.muted}>{chapterLabel + ' ' + (index + 1) + ' · ' + done + '/' + item.lessonIds.length}</Label><Label color={c.ink} size={17} bold>{chapterTitle(item)}</Label>
         </Pressable>;
       })}
     </Sheet>
@@ -294,11 +313,11 @@ export default function Learn() {
       <TextInput accessibilityLabel={am ? 'ትምህርቶች ይፈልጉ' : 'Search lessons'} value={search}
         onChangeText={text => { setSearch(text); setLimit(libraryBatch); }}
         placeholder={am ? 'ርዕስ ወይም ቁጥር ይፈልጉ' : 'Search by topic or number'} placeholderTextColor={c.muted}
-        style={{ minHeight: 50, padding: 12, fontSize: 16, borderWidth: 1, borderColor: c.line, borderRadius: 14, color: c.ink, fontFamily: am ? fonts.ethiopic : fonts.medium }} />
+        style={{ minHeight: 50, padding: 12, fontSize: 16, borderWidth: 1, borderColor: '#92A199', borderRadius: 14, color: c.ink, fontFamily: am ? fonts.ethiopic : fonts.medium }} />
       <Row style={{ flexWrap: 'wrap', flexDirection: direction }}>
         {filters.map(([key, label]) => <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: filter === key }}
           onPress={() => { setFilter(key); setLimit(libraryBatch); }} style={{ minHeight: 48, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', flexGrow: 1,
-            backgroundColor: filter === key ? c.action : c.bg, borderRadius: 16 }}>
+            backgroundColor: filter === key ? '#006B50' : c.line, borderRadius: 16 }}>
           <Label bold color={filter === key ? 'white' : c.ink}>{label}</Label>
         </Pressable>)}
       </Row>
@@ -316,7 +335,7 @@ export default function Learn() {
           <Pressable accessibilityRole="link" disabled={!ready} accessibilityState={{ disabled: !ready }}
             accessibilityLabel={(am ? 'ያለ ውጤት ይለማመዱ · ' : 'Practice without credit · ') + title(item)}
             onPress={() => openPractice(item)} style={{ minHeight: 48, justifyContent: 'center', opacity: ready ? 1 : 0.5 }}>
-            <Label bold color={c.onSelection}>{am ? 'ያለ ውጤት ይለማመዱ' : 'Practice without credit'}</Label>
+            <Label bold color={c.ink}>{am ? 'ያለ ውጤት ይለማመዱ' : 'Practice without credit'}</Label>
           </Pressable>
         </View>;
       })}
@@ -335,7 +354,7 @@ export default function Learn() {
           </Pressable>
         </Row>
         <LessonActivity lesson={lesson} mode="course" review={reviewing} language={lang} finishLabel={finishLabel} onFinish={finishLesson} />
-        {numberOf(lesson) <= 3 && canFinish(lesson.id, store.value.course[lesson.id]) && <View style={{ backgroundColor: c.selection, padding: 16, borderRadius: 16, gap: 8 }}>
+        {numberOf(lesson) <= 3 && canFinish(lesson.id, store.value.course[lesson.id]) && <View style={{ backgroundColor: c.white, padding: 16, borderRadius: 16, gap: 8 }}>
           <Label bold>{am ? 'የተማሩትን ይሞክሩ' : 'Put it into practice'}</Label>
           <Label size={14}>{am
             ? 'በተለየ የልምምድ ሂሳብ ግብይት ከፍተው ይዝጉ። መልስዎ ተጠብቆ ይቆያል።'
@@ -343,8 +362,8 @@ export default function Learn() {
           <Pressable accessibilityRole="button" accessibilityLabel={am ? 'በመመሪያ ግብይት ይለማመዱ' : 'Try the guided trade'}
             onPress={() => { closeLesson(); router.push('/walkthrough'); }}
             style={{ minHeight: 48, flexDirection: direction, gap: 8, alignItems: 'center' }}>
-            <Icon name="school-outline" color={c.onSelection} />
-            <Label bold color={c.onSelection} style={{ flex: 1 }}>{am ? 'በመመሪያ ግብይት ይለማመዱ' : 'Try the guided trade'}</Label>
+            <Icon name="school-outline" color={c.ink} />
+            <Label bold color={c.ink} style={{ flex: 1 }}>{am ? 'በመመሪያ ግብይት ይለማመዱ' : 'Try the guided trade'}</Label>
           </Pressable>
         </View>}
       </>}
