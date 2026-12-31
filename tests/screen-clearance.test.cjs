@@ -22,6 +22,7 @@ test('bottom spacing reserves the floating dock only on narrow tab screens', () 
     const narrowTab = { bottomInset, wide: false, tabRoute: true };
     assert.equal(navigation.contentBottomPadding(narrowTab), bottomInset + 70 + 12 + 20);
     assert.equal(navigation.floatingFooterBottom(narrowTab), bottomInset + 70 + 12 + 10);
+    assert.equal(navigation.floatingFooterBottom({ ...narrowTab, landscape: true }), bottomInset + 52 + 12 + 10);
     for (const context of [
       { bottomInset, wide: false, tabRoute: false },
       { bottomInset, wide: true, tabRoute: true },
@@ -57,7 +58,7 @@ test('profile changes top icon contrast only after the full-width dark hero leav
   assert.equal(navigation.scrolledSurfaceAtTop({ scrollOffset: surfaceTop + 1, surfaceTop }), true);
 });
 
-function referenceHarness({ width = 390, segments = ['(tabs)', 'analyse'], footer } = {}) {
+function referenceHarness({ width = 390, segments = ['(tabs)', 'analyse'], footer, platform = 'android' } = {}) {
   const insets = { top: 24, right: 18, bottom: 34, left: 12 };
   const slots = [];
   let cursor = 0;
@@ -87,8 +88,8 @@ function referenceHarness({ width = 390, segments = ['(tabs)', 'analyse'], foote
     '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {} }) },
     '../lib/navigation': navigation,
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
-    '../lib/theme': { useTheme: () => ({ colors: { bg: '#F6F8FC', darkBg: '#091427' } }) },
-    '../lib/useNavigationVisibility': { useCollapsedNavigation: () => false },
+    '../lib/theme': { useTheme: () => ({ colors: { bg: '#F4F6F1', darkBg: '#0D1011' } }) },
+    './BalanceHeader': require('./support/balance-header.cjs')(load, react, width, platform),
     '../lib/workspace': { useWorkspace: () => ({ loaded: true, storageError: '', wallet: {} }) },
     './design': { ErrorState: 'ErrorState', Icon: 'Icon', Label: 'Label', LoadingState: 'LoadingState', Row: 'Row' },
     './ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
@@ -152,14 +153,39 @@ test('ReferenceScreen recalculates clearance from actual footer height for large
   footer.props.onLayout({ nativeEvent: { layout: { height: 146 } } });
   const updated = h.render();
   const scroll = h.find(updated, element => element.type === 'ScrollView');
-  assert.equal(scroll.props.contentContainerStyle.paddingBottom, 292);
-  assert.equal(scroll.props.contentContainerStyle.paddingBottom - footer.props.style.bottom - 146, 20);
+  assert.equal(scroll.props.style.marginBottom, footer.props.style.bottom + 146);
+  assert.equal(scroll.props.contentContainerStyle.paddingBottom, 20);
+  assert.equal(scroll.props.style.marginBottom + scroll.props.contentContainerStyle.paddingBottom, 292);
 });
 
-test('a collapsed phone reserves only its handle and the OS inset', () => {
+test('full dock clearance survives obsolete preferences and balance controls share the Android blur target', () => {
   const cfg = { bottomInset: 24, wide: false, tabRoute: true, collapsed: true };
-  assert.equal(navigation.tabBarClearance(24, false, true), 24 + navigation.navigationLayout.handleHeight);
-  assert.equal(navigation.floatingFooterBottom(cfg),24 + 44 + 10);
-  assert.equal(navigation.contentBottomPadding(cfg),24 + 44 + 20);
-  assert.equal(navigation.floatingFooterBottom({...cfg,wide:true}),24 + 10);
+  assert.equal(navigation.floatingFooterBottom(cfg), 24 + 82 + 10);
+  assert.equal(navigation.contentBottomPadding(cfg), 24 + 82 + 20);
+  assert.equal(navigation.floatingFooterBottom({ ...cfg, wide: true }), 24 + 10);
+  const h = referenceHarness(), tree = h.render();
+  const target = h.find(tree, node => node.type === 'BlurTargetView');
+  assert.equal(target.props.pointerEvents, 'none');
+  assert.ok(h.find(target, node => node.type === 'LinearGradient'));
+  for (const label of ['View virtual portfolio', 'Portfolio and trade history', 'Open free Chart coach']) {
+    const action = h.find(tree, node => node.props.accessibilityLabel === label);
+    const lens = h.find(action, node => node.type === 'BlurView');
+    assert.equal(lens.props.blurTarget, target.props.ref);
+    assert.equal(lens.props.blurMethod, 'dimezisBlurViewSdk31Plus');
+  }
+});
+
+test('on compact iPhones the balance stays readable while Reduce Transparency is unknown', () => {
+  const h = referenceHarness({ width: 320, platform: 'ios' }), tree = h.render();
+  assert.equal(h.find(tree, node => node.type === 'BlurView'), null);
+  assert.equal(h.find(tree, node => node.props.name === 'wallet-outline'), null);
+  assert.equal(h.find(tree, node => node.props.accessibilityLabel === 'View virtual portfolio').props.accessibilityValue.text, 'Virtual equity $10,000');
+});
+
+test('web keeps the initial balance content identical until the viewport is known', () => {
+  for (const width of [0, 390]) {
+    const h = referenceHarness({ width, platform: 'web' }), tree = h.render();
+    assert.equal(h.find(tree, node => node.props.name === 'wallet-outline'), null);
+    assert.equal(h.find(tree, node => node.props.accessibilityLabel === 'View virtual portfolio').props.accessibilityValue.text, 'Virtual equity $10,000');
+  }
 });
