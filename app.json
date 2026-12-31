@@ -6,7 +6,7 @@
     "orientation": "default",
     "icon": "./assets/android-icon-backgrounds.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#091427",
+    "backgroundColor": "#0D1011",
     "ios": {
       "supportsTablet": true,
       "requireFullScreen": true,
@@ -59,12 +59,12 @@
       ],
       [
         "expo-navigation-bar",
-        { "style": "light", "hidden": false, "enforceContrast": false }
+        { "style": "light", "hidden": true, "enforceContrast": false }
       ],
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#091427",
+          "backgroundColor": "#0D1011",
           "image": "./assets/android-icon-backgrounds.png",
           "imageWidth": 96,
           "resizeMode": "contain"
