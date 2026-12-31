@@ -5,7 +5,7 @@ const ts = require('typescript');
 const vm = require('node:vm');
 function load(file, imports = {}) { const module = { exports: {} }; vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { module, exports: module.exports, require: name => imports[name], Date, Math, Number, Error }); return module.exports; }
 const market = load('src/lib/market.ts');
-const sim = load('src/lib/simulator.ts', { './market': market });
+const sim = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
 const eur = market.assets[0];
 test('opening and closing a long returns collateral and deducts both fees', () => { const opened = sim.openOrder(sim.initialWallet, eur, 'buy', 100); assert.equal(opened.positions.length, 1); assert.ok(Math.abs(sim.summary(opened).equity - (10000 - eur.price * 100 * sim.feeRate)) < 1e-8); const closed = sim.closePosition(opened, opened.positions[0].id); assert.equal(closed.positions.length, 0); assert.equal(closed.history.length, 1); assert.ok(Math.abs(closed.cash - (10000 - eur.price * 100 * sim.feeRate * 2)) < 1e-8); });
 test('short and long profit calculations move in opposite directions', () => { const long = sim.openOrder(sim.initialWallet, eur, 'buy', 100).positions[0]; const short = { ...long, direction: 'sell' }; assert.ok(sim.pnl(long, eur.price + 0.1) > 0); assert.ok(sim.pnl(short, eur.price + 0.1) < 0); });
