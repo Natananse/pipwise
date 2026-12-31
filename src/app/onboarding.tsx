@@ -15,9 +15,9 @@ import { fonts, ThemeSurface } from '../lib/theme';
 import { useReducedMotion } from '../lib/useReducedMotion';
 import { CURRENT_ONBOARDING_VERSION, OnboardingStep, Preferences, useWorkspace } from '../lib/workspace';
 
-const ink = '#0D1011';
-const muted = '#555F53';
-const lime = '#C8F169';
+const ink = '#091427';
+const muted = '#415C81';
+const lime = '#A9C9FF';
 
 function saveError(cause: unknown) {
   return cause instanceof StartupTimeoutError ? 'Saving took too long. Please try again.' : 'Could not save your setup. Please try again.';
@@ -144,16 +144,16 @@ function OnboardingWizard({ initialStep, reviewing }: { initialStep: OnboardingS
   };
 
   return <SafeAreaView style={styles.screen}>
-    <ScreenSystemBars style="dark" backgroundColor="#F4F3EF" />
+    <ScreenSystemBars style="dark" backgroundColor="#F6F8FC" />
     <View style={styles.frame}>
       <Row style={{ ...styles.header, flexDirection: rtl ? 'row-reverse' : 'row' }}>
         <Row style={{ justifyContent: 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', gap: 10 }}>
           {step > 0 || reviewing ? <Pressable disabled={busy} accessibilityRole="button" accessibilityLabel={tx('Back')} accessibilityState={{ disabled: busy }} onPress={() => { void moveBack(); }} style={({ pressed }) => [styles.back, { opacity: busy ? 0.4 : pressed ? 0.6 : 1 }]}><Icon name={rtl ? 'arrow-forward' : 'arrow-back'} size={20} color={ink} /></Pressable> : <AppLogo size={40} decorative />}
-          {fontScale < 1.7 && <Label bold size={22} color={ink} style={{ fontFamily: fonts.extraBold, letterSpacing: -0.8 }}>pipwise<Label size={22} color="#82A637">.</Label></Label>}
+          {fontScale < 1.7 && <Label bold size={22} color={ink} style={{ fontFamily: fonts.extraBold, letterSpacing: -0.8 }}>pipwise<Label size={22} color="#AFC3E3">.</Label></Label>}
         </Row>
         <View style={styles.stepBadge}><Label size={13} bold color={ink}>{step + 1} / 4</Label></View>
       </Row>
-      <View accessibilityRole="progressbar" accessibilityLabel={step === 0 ? tx('Choose your language') : `${tx('Question')} ${step} ${tx('of')} 3`} accessibilityValue={{ min: 1, max: 4, now: step + 1 }} aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} style={[styles.progress, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>{[0, 1, 2, 3].map(value => <View key={value} style={{ flex: 1, height: 4, borderRadius: 3, backgroundColor: value < step ? '#9EC647' : value === step ? ink : '#DCE0D5' }} />)}</View>
+      <View accessibilityRole="progressbar" accessibilityLabel={step === 0 ? tx('Choose your language') : `${tx('Question')} ${step} ${tx('of')} 3`} accessibilityValue={{ min: 1, max: 4, now: step + 1 }} aria-valuemin={1} aria-valuemax={4} aria-valuenow={step + 1} style={[styles.progress, { flexDirection: rtl ? 'row-reverse' : 'row' }]}>{[0, 1, 2, 3].map(value => <View key={value} style={{ flex: 1, height: 4, borderRadius: 3, backgroundColor: value < step ? '#AFC3E3' : value === step ? ink : '#D4DDEC' }} />)}</View>
       <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: small ? 16 : 24, paddingTop: small ? 16 : 24, paddingBottom: 16, flexGrow: 1 }}>
         <StepEntrance key={step} reducedMotion={reducedMotion !== false}>
           {step === 0 ? <View style={{ gap: 16 }}>
@@ -184,7 +184,7 @@ function OnboardingWizard({ initialStep, reviewing }: { initialStep: OnboardingS
       <View style={styles.footer}>
         {!valid && !error && <Row style={{ justifyContent: 'flex-start', flexDirection: rtl ? 'row-reverse' : 'row', gap: 7 }}><Icon name="radio-button-off-outline" color={muted} size={14} /><Label size={12} color={muted} style={{ ...textStyle, flex: 1 }}>{tx(step === 2 ? 'Choose at least one market to continue.' : 'Choose an answer to continue.')}</Label></Row>}
         {!!error && <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.error, { flexDirection: rtl ? 'row-reverse' : 'row' }]}><Icon name="alert-circle-outline" color="#A52D35" size={17} /><Label size={12} color="#A52D35" style={{ ...textStyle, flex: 1 }}>{tx(error)}</Label></View>}
-        <Pressable accessibilityRole="button" accessibilityLabel={tx(step === 0 ? 'Continue to questions' : step === 3 ? 'Save & continue' : 'Continue')} accessibilityState={{ disabled: !valid || busy, busy }} aria-disabled={!valid || busy} disabled={!valid || busy} onPress={() => { void next(); }} style={({ pressed }) => [styles.next, { flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: valid ? lime : '#E0E4D9', opacity: pressed ? 0.7 : 1 }]}><Label bold size={14} color={valid ? ink : '#7B8477'} style={{ ...textStyle, flex: 1 }}>{tx(busy ? 'Saving your preferences…' : step === 0 ? 'Continue to questions' : step === 3 ? 'Save & continue' : 'Continue')}</Label><View style={[styles.nextIcon, { backgroundColor: valid ? ink : '#CDD3C4' }]}>{busy ? <ActivityIndicator size="small" color={lime} /> : <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color={valid ? lime : '#7B8477'} />}</View></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={tx(step === 0 ? 'Continue to questions' : step === 3 ? 'Save & continue' : 'Continue')} accessibilityState={{ disabled: !valid || busy, busy }} aria-disabled={!valid || busy} disabled={!valid || busy} onPress={() => { void next(); }} style={({ pressed }) => [styles.next, { flexDirection: rtl ? 'row-reverse' : 'row', backgroundColor: valid ? lime : '#D4DDEC', opacity: pressed ? 0.7 : 1 }]}><Label bold size={14} color={valid ? ink : '#5477AC'} style={{ ...textStyle, flex: 1 }}>{tx(busy ? 'Saving your preferences…' : step === 0 ? 'Continue to questions' : step === 3 ? 'Save & continue' : 'Continue')}</Label><View style={[styles.nextIcon, { backgroundColor: valid ? ink : '#D4DDEC' }]}>{busy ? <ActivityIndicator size="small" color={lime} /> : <Icon name={rtl ? 'arrow-back' : 'arrow-forward'} size={18} color={valid ? lime : '#5477AC'} />}</View></Pressable>
         <Label size={11} color={muted} style={{ textAlign: 'center', writingDirection: rtl ? 'rtl' : 'ltr' }}>{tx(step === 3 ? 'Preferences stay on this device. Change them anytime in your profile.' : 'Educational app · No real-money trading.')}</Label>
       </View>
     </View>
@@ -217,23 +217,23 @@ function ChoiceCard({ title, detail, icon, selected, multiple, disabled, rtl, on
   title: string; detail: string; icon: React.ComponentProps<typeof Icon>['name']; selected: boolean; multiple: boolean; disabled: boolean; rtl: boolean; onPress: () => void;
 }) {
   const textStyle = { textAlign: rtl ? 'right' as const : 'left' as const, writingDirection: rtl ? 'rtl' as const : 'ltr' as const };
-  return <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={`${title}. ${detail}`} accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.choice, { flexDirection: rtl ? 'row-reverse' : 'row', borderColor: selected ? '#A5CE4E' : '#E0E3DC', backgroundColor: selected ? lime : '#FFFFFF', opacity: disabled ? 0.55 : pressed ? 0.7 : 1 }]}>
-    <View style={[styles.choiceIcon, { backgroundColor: selected ? ink : '#F0F1EB' }]}><Icon name={icon} color={selected ? lime : '#5E6B5B'} size={22} /></View>
-    <View style={{ flex: 1, gap: 3 }}><Label bold size={15} color={ink} style={textStyle}>{title}</Label><Label size={12} color={selected ? '#465822' : muted} style={textStyle}>{detail}</Label></View>
-    <View style={{ width: 21, height: 21, borderRadius: multiple ? 6 : 11, borderWidth: selected ? 0 : 1.5, borderColor: '#C9D0C2', backgroundColor: selected ? ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{selected && <Icon name="checkmark" size={13} color={lime} />}</View>
+  return <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityLabel={`${title}. ${detail}`} accessibilityState={{ checked: selected, disabled }} aria-checked={selected} disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.choice, { flexDirection: rtl ? 'row-reverse' : 'row', borderColor: selected ? '#7CA6F1' : '#D4DDEC', backgroundColor: selected ? lime : '#FFFFFF', opacity: disabled ? 0.55 : pressed ? 0.7 : 1 }]}>
+    <View style={[styles.choiceIcon, { backgroundColor: selected ? ink : '#EAF1FF' }]}><Icon name={icon} color={selected ? lime : '#415C81'} size={22} /></View>
+    <View style={{ flex: 1, gap: 3 }}><Label bold size={15} color={ink} style={textStyle}>{title}</Label><Label size={12} color={selected ? '#163E98' : muted} style={textStyle}>{detail}</Label></View>
+    <View style={{ width: 21, height: 21, borderRadius: multiple ? 6 : 11, borderWidth: selected ? 0 : 1.5, borderColor: '#D4DDEC', backgroundColor: selected ? ink : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{selected && <Icon name="checkmark" size={13} color={lime} />}</View>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F3EF' },
+  screen: { flex: 1, backgroundColor: '#F6F8FC' },
   frame: { flex: 1, maxWidth: 540, width: '100%', alignSelf: 'center' },
   header: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12 },
-  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#DDE1D6', backgroundColor: '#FFFFFF', borderRadius: 16 },
-  stepBadge: { minWidth: 56, minHeight: 32, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#E5E9DE', alignItems: 'center', justifyContent: 'center' },
+  back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D4DDEC', backgroundColor: '#FFFFFF', borderRadius: 16 },
+  stepBadge: { minWidth: 56, minHeight: 32, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#EAF1FF', alignItems: 'center', justifyContent: 'center' },
   progress: { gap: 6, paddingHorizontal: 24 },
   welcome: { backgroundColor: ink, padding: 16, borderRadius: 20, alignItems: 'center', gap: 16 },
   candles: { height: 64, flexDirection: 'row', alignItems: 'flex-end', gap: 12, paddingHorizontal: 5 },
-  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 12, gap: 8, backgroundColor: '#F4F3EF', borderTopWidth: 1, borderColor: '#E0E3D9' },
+  footer: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 12, gap: 8, backgroundColor: '#F6F8FC', borderTopWidth: 1, borderColor: '#D4DDEC' },
   next: { minHeight: 58, paddingLeft: 21, paddingRight: 11, paddingVertical: 9, gap: 10, alignItems: 'center', justifyContent: 'space-between', borderRadius: 20 },
   nextIcon: { width: 36, height: 36, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 11, backgroundColor: '#FBE8E6', borderRadius: 12 },
