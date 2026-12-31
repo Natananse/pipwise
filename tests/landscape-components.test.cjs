@@ -145,7 +145,7 @@ test('Profile keeps the selected statistics page when its measured width changes
     '../../components/design': Object.fromEntries(['AppButton', 'AppInput', 'Icon', 'Label', 'Sheet'].map(name => [name, name])),
     '../../components/reference': { useReferenceColors: () => ({ charcoal: '#102039', mint: '#92B9FF' }) },
     '../../lib/lessons': { lessons: [] },
-    '../../lib/chartUploads': {}, '../../lib/tradeLabels': {}, '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => true },
+    '../../lib/chartUploads': {}, '../../lib/tradeLabels': {},
     '../../lib/learnerStorage': { learnerScope: () => 'demo', readLearnerData: async () => null },
     '../../lib/accountProfile': {}, '../../lib/accountDetails': {}, '../../lib/registrationDetails': {},
     '../../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {}, ready: true }) },

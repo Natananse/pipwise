@@ -23,7 +23,6 @@ import { navigationLayout, tabBarClearance } from '../../lib/navigation';
 import { Direction, summary } from '../../lib/simulator';
 import { contractFor } from '../../lib/contracts';
 import { automaticRule, contractLabel, marginRule } from '../../lib/tradeLabels';
-import { useCollapsedNavigation } from '../../lib/useNavigationVisibility';
 import { ThemeSurface, useTradeColors } from '../../lib/theme';
 import { useReducedMotion } from '../../lib/useReducedMotion';
 import { useWorkspace } from '../../lib/workspace';
@@ -52,7 +51,6 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const { loaded, wallet, storageError, automaticExitPending, retrySave, favorites, toggle, preferences, lastSymbol, dismissedGuide, update, language } = useWorkspace();
   const { market, quotes, paused, setPaused, ready, storageError: demoStorageError } = useDemoMarket({ active: true });
   const c = useTradeColors();
-  const collapsed = useCollapsedNavigation();
   const [calculator, setCalculator] = useState(false);
   const requested = markets.find(item => item.symbol === initialSymbol)?.symbol;
   // Once mounted, the chart and its order draft own their selection. A preference
@@ -79,7 +77,8 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const [search, setSearch] = useState('');
   const { width, height, fontScale, landscape, keyboardVisible } = useTradingWindow();
   const focused = useIsFocused();
-  const { immersive } = useUiPreferences();
+  const display = useUiPreferences();
+  const immersive = Platform.OS === 'ios' && display.immersive;
   const [fullScreen, setFullScreen] = useState(false);
   const [bodySize, setBodySize] = useState({ width, height: Math.max(120, height - 100) });
   // Keep the chart and the page in one gesture tree so a second finger can
@@ -99,7 +98,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
   const { equity, freeMargin, marginWarning } = summary(wallet, quotes);
   const equityText = equity === null ? (language === 'am' ? 'ዋጋ አልተገኘም' : 'Price unavailable') : money(equity);
   const wide = width > navigationLayout.wideBreakpoint;
-  const bottomSpace = fullScreen ? insets.bottom + 8 : keyboardVisible ? 8 : wide ? insets.bottom + 12 : tabBarClearance(insets.bottom, landscape, collapsed) + 8;
+  const bottomSpace = fullScreen ? insets.bottom + 8 : keyboardVisible ? 8 : wide ? insets.bottom + 12 : tabBarClearance(insets.bottom, landscape) + 8;
   const paneHeight = Math.max(80, bodySize.height - bottomSpace);
   const layout = tradingLayout({ width: fullScreen ? bodySize.width : Math.min(1600, bodySize.width), height: paneHeight, insets: { top: 0, bottom: 0, left: 0, right: 0 }, landscape, fontScale, fullScreen });
   const blocked = detailsOpen || marketInfo || keyboardVisible || !!direction || calculator;
@@ -168,13 +167,14 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           return <TradeAssetTile key={item.symbol} selected={selected}>
             <Pressable accessibilityRole="tab" disabled={savingOrder} accessibilityLabel={`${item.symbol}, ${marketName(item)}`} accessibilityState={{ selected }} aria-selected={selected} onPress={() => selectMarket(item)} style={({ pressed }) => ({ paddingHorizontal: 14, paddingVertical: 10, minHeight: 66, justifyContent: 'center', gap: 4, opacity: pressed ? 0.65 : 1 })}>
               <Label bold={selected} size={14}>{selected ? '✓ ' : ''}{item.symbol}</Label>
-              <Row style={{ gap: 4 }}><Label size={11} style={{ flex: 1 }}>{selected ? (current.change >= 0 ? '↗ +' : '↘ ') + current.change.toFixed(2) + '%' : formatQuote(current)}</Label><TradeSparkline candles={market.getSeries(item.symbol, '1m').candles} positive={current.change >= 0} /></Row>
+              <Row style={{ gap: 4 }}><Label size={11} style={{ flex: 1 }}>{formatQuote(current)}</Label><TradeSparkline candles={market.getSeries(item.symbol, '1m').candles} positive={current.change >= 0} /></Row>
             </Pressable>
           </TradeAssetTile>;
         })}
       </ScrollView> : <View style={{ paddingHorizontal: 16, gap: 8 }}><Label bold>{am ? 'ምንም ገበያ አልተቀመጠም' : 'Your watchlist is empty'}</Label><Label muted size={12}>{am ? 'ገበያ ለማስቀመጥ ኮከቡን ይንኩ።' : 'Tap the star beside a market to save it.'}</Label><AppButton label={am ? 'ሁሉንም ገበያዎች ይመልከቱ' : 'Browse all markets'} variant="secondary" onPress={() => changeMarketList('all')} /></View>;
   const marketHeader = <>
     {landscape && <TradeTopBar am={am} onPortfolio={openPortfolio} topInset={0} equity={equityText} onInfo={() => setDetailsOpen(true)} />}
+    {guidance}
     <Row style={{ paddingHorizontal: 16, paddingVertical: 4, flexWrap: 'wrap', rowGap: 4 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={am ? `ገበያ ይምረጡ፣ ${asset.symbol}` : `Choose market, ${asset.symbol}`}
         disabled={savingOrder} onPress={openSelector} style={({ pressed }) => ({ flexShrink: 1, minHeight: 48, justifyContent: 'center', gap: 2, opacity: pressed ? 0.65 : 1 })}>
@@ -182,7 +182,7 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
           <Label bold size={18}>{asset.symbol}</Label>
           <Icon name="chevron-down" size={16} />
         </Row>
-        <Label muted size={11}>{am ? 'የልምምድ ዋጋ' : 'Simulated prices'}</Label>
+        <Label muted size={11}>{am ? 'የልምምድ ገንዘብና ዋጋ' : width < 390 || fontScale > 1.1 || landscape ? 'Simulated prices' : 'Practice money · Simulated prices'}</Label>
       </Pressable>
       <TradeHeroQuote am={am} asset={asset} quote={formatQuote(asset)} paused={paused} compact />
     </Row>
@@ -196,28 +196,27 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
     lightHaptic();
     setDirection(side);
   };
-  const actions = !fullScreen && !keyboardVisible && <View style={{ gap: 4, paddingHorizontal: landscape ? 8 : 16, paddingTop: 8, width: '100%', maxWidth: 760, alignSelf: 'center' }}>
+  const actions = !fullScreen && !keyboardVisible && <View style={{ gap: 8, paddingHorizontal: landscape ? 12 : 16, width: '100%' }}>
     {marginWarning && <View accessibilityRole="alert"><Label bold color={c.down} size={12}>
       {am ? 'የማርጂን ማስጠንቀቂያ · በ50% ግብይት ይዘጋል' : 'Margin warning · stop-out at 50%'}
     </Label></View>}
-    <Row style={{ gap: 10 }}>
+    <Row style={{ gap: 8 }}>
       <TradeActionButton am={am} disabled={orderBlocked} direction="sell" selected={direction === 'sell'} onPress={() => openOrder('sell')} />
       <TradeActionButton am={am} disabled={orderBlocked} direction="buy" selected={direction === 'buy'} onPress={() => openOrder('buy')} />
     </Row>
   </View>;
-  const shortcuts = <View style={{ gap: 12, paddingVertical: 12 }}>
+  const shortcuts = <View style={{ gap: 16, paddingVertical: 12 }}>
     {marketTiles}
+    {actions}
     <View style={{ paddingHorizontal: 16, gap: 8 }}>
       <AppButton variant="secondary" compact icon="calculator-outline" label={am ? 'የሎት ማስያ' : 'Position size calculator'} onPress={() => setCalculator(true)} />
       <AppButton variant="ghost" compact icon="school-outline" label={am ? 'ዋጋው ጨመረ። አተረፍኩ?' : 'Price went up. Did I profit?'}
         onPress={() => router.push({ pathname: '/puzzle', params: { code: 'PW21' } })} />
     </View>
-    {guidance}
   </View>;
   // Keep the ticket outside both panes so a rotation never remounts a draft.
-  // Leave the asset strip above the fixed actions at normal font sizes.
-  const plotHeight = Math.max(192, Math.min(540, height - insets.top - bottomSpace - 404 - Math.max(0, fontScale - 1) * 80));
-  return <TradeSurface style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingTop: fullScreen || landscape ? insets.top : 0 }}>
+  const plotHeight = wide ? 380 : Math.max(192, Math.min(336, height - 576));
+  return <TradeSurface headerVisible={!landscape && !fullScreen} onTouchStart={immersive ? tradeChrome.reveal : undefined} style={{ paddingLeft: insets.left, paddingRight: insets.right, paddingTop: fullScreen || landscape ? insets.top : 0 }}>
     <View style={{ display: fullScreen || landscape ? 'none' : 'flex' }}>{!fullScreen && !landscape && <TradeTopBar am={am} onPortfolio={openPortfolio} topInset={insets.top} equity={loaded && ready ? equityText : '—'} onInfo={() => setDetailsOpen(true)} />}</View>
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ flex: 1, paddingBottom: bottomSpace }} onLayout={event => { const next = event.nativeEvent.layout; setBodySize(previous => previous.width === next.width && previous.height === next.height ? previous : { width: next.width, height: next.height }); }}>
@@ -240,11 +239,9 @@ function TradeWorkspace({ initialSymbol }: { initialSymbol?: string }) {
                   {marketHeader}
                   {shortcuts}
                 </ScrollView>
-                {actions}
               </View>}
             </ScrollView>
           </GestureDetector>
-          {!landscape && actions}
           <OrderBottomSheet key={asset.symbol} active={focused} onSaving={setSavingOrder} onPortfolio={openPortfolio}
             asset={asset} direction={direction} onClose={() => setDirection(null)} />
           {calculator && <PositionCalculator asset={asset} am={am} freeMargin={freeMargin} onClose={() => setCalculator(false)} />}

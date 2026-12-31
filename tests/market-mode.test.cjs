@@ -137,7 +137,6 @@ function fixture(initialParams = {}, { appState = 'active', focused = true, prov
     '../../components/PositionCalculator': { PositionCalculator: 'PositionCalculator' },
     '../../lib/contracts': load('src/lib/contracts.ts'),
     '../../lib/tradeLabels': require('./support/local.cjs').local()('src/lib/tradeLabels'),
-    '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => true },
     '../../components/OrderBottomSheet': { OrderBottomSheet: 'OrderBottomSheet' }, '../../components/TradingChart': { TradingChart: 'TradingChart' },
     '../../lib/walkthrough': { suggestedMarket: (_,last) => last ?? 'EUR/USD', startingTask: () => 'guide' },
     '../../lib/uiPreferences': { useUiPreferences: () => ({ immersive: false }) },

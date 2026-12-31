@@ -30,7 +30,7 @@ function style(value) {
 // Exercises the actual route and presentation components. Closed sheets omit
 // their children, so hidden disclaimers cannot pass the clean-screen checks.
 // Native painting, font layout, scrolling and animation timing remain device checks.
-function fixture({ params = {}, dark = false, collapsed = true, preferences, lastSymbol, loaded = true, ready = true, favorites = ['EUR/USD', 'BTC/USD'], reducedMotion = true,
+function fixture({ params = {}, dark = false, preferences, lastSymbol, loaded = true, ready = true, favorites = ['EUR/USD', 'BTC/USD'], reducedMotion = true,
   width = 390, height = 844, insets = { top: 30, bottom: 24, left: 7, right: 9 }, storageError = '' } = {}) {
   const market = load('src/lib/market.ts');
   const marketTypes = load('src/lib/marketTypes.ts', { './market': market });
@@ -92,6 +92,7 @@ function fixture({ params = {}, dark = false, collapsed = true, preferences, las
   const theme = { useTradeColors: () => palette, useTheme: () => ({ colors: { bg: palette.bg, darkBg: tokens.darkTradeColors.bg } }), fonts: { medium: 'Medium', bold: 'Bold', extraBold: 'ExtraBold', semibold: 'SemiBold' }, ThemeSurface: 'ThemeSurface' };
   const motion = { useReducedMotion: () => reducedMotion };
   const presentations = load('src/components/TradePresentation.tsx', {
+    './BalanceHeader': require('./support/balance-header.cjs')(load, react, width),
     react, 'react-native': native, '@expo/vector-icons': { Ionicons: 'Ionicons' },
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path' },
     '../lib/theme': theme, '../lib/tradeTheme': tokens, '../lib/useReducedMotion': motion,
@@ -119,7 +120,6 @@ function fixture({ params = {}, dark = false, collapsed = true, preferences, las
     '../../components/PositionCalculator': { PositionCalculator: 'PositionCalculator' },
     '../../lib/contracts': load('src/lib/contracts.ts'),
     '../../lib/tradeLabels': require('./support/local.cjs').local()('src/lib/tradeLabels'),
-    '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => collapsed },
     '../../components/OrderBottomSheet': { OrderBottomSheet: orderProbe },
     '../../components/TradingChart': { TradingChart: chartProbe },
     '../../components/design': design, '../../lib/haptics': { lightHaptic() { haptics++; } },
@@ -165,7 +165,6 @@ function fixture({ params = {}, dark = false, collapsed = true, preferences, las
   render();
   return {
     calls, animations, workspace, tokens, navigation, feed, render, chromeCalls,
-    setCollapsed(value) { collapsed = value; render(); },
     get haptics() { return haptics; }, get demoSubscriptions() { return demoSubscriptions; },
     all: () => all(tree), text: () => text(tree), nodes: type => all(tree).filter(node => node.type === type),
     node: type => all(tree).find(node => node.type === type),
@@ -193,17 +192,22 @@ test('default Trade renders the actual bright surface with one practice label an
   const h = fixture();
   assert.equal(h.node('ThemeSurface'), undefined);
   const rootStyle = style(h.node('View').props.style);
-  assert.equal(rootStyle.backgroundColor, '#F6F8FC');
+  assert.equal(rootStyle.backgroundColor, '#F7F5EF');
   assert.equal(rootStyle.paddingLeft, 7);
   assert.equal(rootStyle.paddingRight, 9);
-  assert.equal(h.node('ScreenSystemBars').props.style, 'dark');
+  assert.equal(h.node('ScreenSystemBars').props.style, 'light');
+  assert.equal(h.node('ScreenSystemBars').props.navigationStyle, 'dark');
+  assert.ok(h.nodes('View').some(n => style(n.props.style)?.backgroundColor === '#042E25'));
+  assert.equal(h.nodes('BlurTargetView').length, 1);
+  assert.equal(h.nodes('BlurView').length, 2);
+  assert.equal(h.nodes('Pressable').find(n => n.props.accessibilityLabel === 'Open portfolio').props.accessibilityValue.text, 'Virtual equity $10,000.00');
   assert.equal(h.node('TradingChart').props.presentation, 'trade');
-  assert.equal(h.nodes('Label').filter(node => text(node).trim() === 'Simulated prices').length, 1);
+  assert.equal(h.nodes('Label').filter(node => text(node).trim() === 'Practice money · Simulated prices').length, 1);
   assert.deepEqual(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'button').map(node => node.props.accessibilityLabel).sort(), ['About this practice', 'Buy', 'Choose market, EUR/USD', 'Open portfolio', 'Position size calculator', 'Price went up. Did I profit?', 'Sell']);
   assert.equal(h.nodes('Sheet').length, 0);
   assert.doesNotMatch(h.text(), /THE TRADING ROOM|Explore Pro|Moving simulated prices|No live market feed|Build your edge|One market\./);
   assert.equal(h.nodes('Pressable').filter(node => node.props.accessibilityRole === 'tab').length, 7);
-  assert.equal(h.nodes('Svg').length, 7, 'Every market pill uses its actual recent-candle sparkline');
+  assert.equal(h.nodes('Svg').filter(n => n.props.viewBox === '0 0 48 22').length, 7, 'Every market pill uses its actual recent-candle sparkline');
   assert.equal(h.nodes('ScrollView').find(node => node.props.horizontal).props.snapToInterval, 160);
 });
 
@@ -301,21 +305,20 @@ test('selection from a filtered watchlist scrolls to its visible pill', () => {
   assert.ok(scrolls.at(-1).x < 160, 'The selected pill is second in this watchlist, rather than sixth in all markets');
 });
 
-test('safe insets and dock clearance remain reserved with sticky actions outside the chart scroll and a separate ticket', () => {
+test('safe insets and dock clearance remain reserved with scrollable actions below the market selector and a separate ticket', () => {
   const h = fixture();
-  const header = h.nodes('View').find(node => style(node.props.style).paddingTop === 34);
+  const header = h.nodes('View').find(node => style(node.props.style).paddingTop === 38);
   assert.ok(header, 'Header retains the top safe inset plus spacing');
   const content = h.nodes('ScrollView').find(node => !node.props.horizontal);
   const body = h.nodes('View').find(node => typeof node.props.onLayout === 'function');
-  assert.equal(style(body.props.style).paddingBottom, h.navigation.tabBarClearance(24, false, true) + 8,
+  assert.equal(style(body.props.style).paddingBottom, h.navigation.tabBarClearance(24) + 8,
     'Reserve navigation outside the scroll viewport so it cannot cover the chart or order actions');
   assert.equal(content.props.contentContainerStyle.paddingBottom, 16);
   assert.equal(style(content.props.style).flex, 1);
   assert.equal(content.props.automaticallyAdjustKeyboardInsets, false);
   assert.equal(h.nodes('KeyboardAvoidingView').length, 1);
   assert.equal(h.node('OrderBottomSheet').props.direction, null);
-  assert.ok(!all(content).some(node => ['Buy', 'Sell'].includes(node.props.accessibilityLabel)));
-  h.setCollapsed(false);
+  assert.deepEqual(all(content).filter(node => ['Buy', 'Sell'].includes(node.props.accessibilityLabel)).map(node => node.props.accessibilityLabel), ['Sell', 'Buy']);
   assert.equal(style(h.nodes('View').find(n => n.props.onLayout).props.style).paddingBottom, h.navigation.tabBarClearance(24) + 8);
   assert.equal(h.nodes('OrderBottomSheet').length, 1);
 });
@@ -324,7 +327,7 @@ test('Trade viewport reserves the compact dock, side rail and fullscreen system 
   const h = fixture();
   const reservedBottom = () => style(h.nodes('View').find(node => typeof node.props.onLayout === 'function').props.style).paddingBottom;
   h.resize(760, 390);
-  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24, true, true) + 8);
+  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24, true) + 8);
   h.resize(1200, 800);
   assert.equal(reservedBottom(), 24 + 12, 'The side rail does not reserve a bottom dock');
   h.fullscreen(true);
@@ -332,11 +335,11 @@ test('Trade viewport reserves the compact dock, side rail and fullscreen system 
   h.resize(390, 844);
   assert.equal(reservedBottom(), 24 + 8);
   h.fullscreen(false);
-  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24, false, true) + 8);
+  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24) + 8);
   h.keyboard(true);
   assert.equal(reservedBottom(), 8, 'The hidden dock is not reserved again above the keyboard');
   h.keyboard(false);
-  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24, false, true) + 8);
+  assert.equal(reservedBottom(), h.navigation.tabBarClearance(24) + 8);
 });
 
 test('repeated rotation and fullscreen preserve one chart/order instance, selected asset and timeframe', () => {
@@ -495,7 +498,7 @@ test('the portrait chart comes before the market list, and the selected pair ope
   assert.equal(h.node('TradingChart').props.asset.symbol, 'BTC/USD');
 });
 
-test('the suggested action follows the chart and reflects onboarding goals without changing the wallet', () => {
+test('the suggested action precedes the chart and reflects onboarding goals without changing the wallet', () => {
   for (const [goal, action, route] of [
     ['Learn financial markets', 'Open my lessons', '/(tabs)/learn'],
     ['Understand market analysis', 'Practice reading a chart', { pathname: '/(tabs)/analyse', params: { open: 'charts' } }],
@@ -506,7 +509,7 @@ test('the suggested action follows the chart and reflects onboarding goals witho
     const h = fixture({ preferences });
     const nodes = h.all();
     const firstStep = nodes.findIndex(n => n.props.accessibilityLabel === action);
-    assert.ok(firstStep > nodes.indexOf(h.node('TradingChart')));
+    assert.ok(firstStep >= 0 && firstStep < nodes.indexOf(h.node('TradingChart')));
     h.press(action);
     assert.deepEqual(JSON.parse(JSON.stringify(h.calls.at(-1).route)), route);
     assert.equal(h.workspace.wallet.cash, 10000);
@@ -594,7 +597,7 @@ test('Amharic market names, selection, pause and order directions share one prac
   assert.equal(h.node('TradingChart').props.external.clock.paused, true);
 });
 
-test('portrait charts gain usable space above the sticky actions on common Android sizes and stay usable at 320dp', () => {
+test('portrait charts keep original plot height above the market rail on common Android sizes and stay usable at 320dp', () => {
   const h = fixture();
   for (const [width, height] of [[320, 640], [360, 800], [390, 844], [412, 915]]) {
     h.resize(width, height);
@@ -602,7 +605,7 @@ test('portrait charts gain usable space above the sticky actions on common Andro
     assert.equal(plot.fill, false);
     if (width < 390) assert.ok(h.nodes('Label').some(node => text(node).trim() === 'Simulated prices'));
     assert.ok(plot.plotHeight >= 192, 'Compact plots retain a touchable price area');
-    if (height >= 800) assert.ok(plot.plotHeight > height - 572 && plot.plotHeight < height - 300, 'The chart has more space without covering the actions');
+    assert.equal(plot.plotHeight, Math.max(192, Math.min(336, height - 576)));
   }
 });
 
