@@ -46,8 +46,8 @@ export function BackupBoundary({ owner, children }: { owner?: string; children: 
     return () => { attached = false; };
   }, [owner, request]);
   if (request) return <View style={{ flex: 1, padding: 32, gap: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F6F6F2' }}>
-    <ActivityIndicator color="#266645" size="large" />
-    <Label bold color="#16231A">{request.am ? 'እባክዎ ይጠብቁ…' : 'Updating your backup…'}</Label>
+    <ActivityIndicator color="#415C81" size="large" />
+    <Label bold color="#0E1E36">{request.am ? 'እባክዎ ይጠብቁ…' : 'Updating your backup…'}</Label>
   </View>;
   // Cloud deletion leaves the learner mounted, including any unsaved edits.
   const deleteCopy = async (remote: Backup) => {
