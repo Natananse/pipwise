@@ -97,7 +97,6 @@ function renderProgress() {
   react.default = react;
   const { PracticeProgress } = local({
     react, 'react-native': { View: 'view' }, 'expo-router': { router: { push: value => routes.push(value) } },
-    '../ads/seasonAd': { supportsSeasonAds: true },
     '../lib/learnerRecords': { useLearnerRecord: () => practice },
     '../lib/usePracticeDay': { usePracticeDay: () => new Date('2027-01-01') },
     '../lib/workspace': { useWorkspace: () => state },
@@ -145,7 +144,7 @@ test('reviewing a missed daily with a locked lesson preserves the daily and stan
   assert.equal(attempts[puzzle.id].choice, puzzle.correct);
 });
 
-test('Progress opens the suggested activity, routes to weekly journal only with history and offers a bilingual alternative to a locked course', () => {
+test('Progress opens the suggested activity, routes to weekly journal only with history and offers bilingual practice beyond season one', () => {
   const { state, course, routes, find, button } = renderProgress();
   assert.equal(button('Compare trading weeks'), undefined);
   button('Try a puzzle · Available funds').onPress();
@@ -160,7 +159,7 @@ test('Progress opens the suggested activity, routes to weekly journal only with 
   find(node => node.icon === 'school-outline').onPress();
   assert.equal(routes[2].pathname, '/mini-lesson');
   assert.equal(routes[2].params.lang, 'am');
-  assert.ok(Number(routes[2].params.number) <= 10);
+  assert.ok(Number(routes[2].params.number) > 10 && Number(routes[2].params.number) <= lessons.length);
   state.completed = lessons.map(item => item.id);
   course.value = { ...course.value, days: ['2026-12-27', '2026-12-28', '2026-12-31'] };
   assert.equal(find(node => node.type === 'certificate').am, true);

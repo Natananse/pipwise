@@ -14,7 +14,7 @@ export type LessonProgress = {
   version: 1;
   first: Record<string, boolean>;
   days?: string[];
-  // Missing on earlier installs. One credit is resumable, two unlock the season.
+  // Read old account backups without granting or requiring ad credits.
   seasonRewards?: Partial<Record<number, 1 | 2>>;
   course: Record<string, Attempt>;
   practice: Record<string, Attempt>;
@@ -187,39 +187,6 @@ export function coursePath(completed: string[]) {
 export function completeLesson(progress: LessonProgress, completed: string[], id: string) {
   return coursePath(completed).next?.id === id && canFinish(id, progress.course[id])
     ? [...completed, id] : completed;
-}
-
-export type SeasonGate = {
-  season: number;
-  first: number;
-  last: number;
-  earned: 0 | 1;
-  eligible: boolean;
-};
-
-/** Season numbers follow the course order. Chapters have different lengths.
- * A previous release may have saved a course attempt or just a completion.
- * Keep that season available, but don't count uncredited practice as access.
- */
-export function getSeasonGate(progress: LessonProgress, lessonNumber: number, completed: readonly string[]): SeasonGate | null {
-  if (!Number.isInteger(lessonNumber) || lessonNumber <= seasonSize || lessonNumber > lessons.length) return null;
-  const { season, first, last, lessons: entries } = lessonSeasons[Math.floor((lessonNumber - 1) / seasonSize)];
-  const earned = progress.seasonRewards?.[season] ?? 0;
-  if (earned === 2) return null;
-  const saved = new Set(completed);
-  if (entries.some(({ id }) => progress.course[id] || saved.has(id))) return null;
-  const eligible = lessons.slice(0, first - 1).every(({ id }) => saved.has(id));
-  return { season, first, last, earned, eligible };
-}
-
-/** Apply a reward to the specific offer the learner accepted. Run inside
- * store.update so duplicate callbacks always see the most recent credit.
- */
-export function grantSeasonReward(progress: LessonProgress, season: number, expectedEarned: number, completed: readonly string[]): LessonProgress {
-  if (!rewardedSeason(season)) return progress;
-  const gate = getSeasonGate(progress, (season - 1) * seasonSize + 1, completed);
-  if (!gate?.eligible || gate.earned !== expectedEarned) return progress;
-  return { ...progress, seasonRewards: { ...progress.seasonRewards, [season]: gate.earned === 0 ? 1 : 2 } };
 }
 
 export function suggestedReview(progress: LessonProgress) {

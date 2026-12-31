@@ -1,4 +1,4 @@
-import { coursePath, getSeasonGate, lessonSeasons, suggestedReview, type LessonProgress } from './lessonAttempts';
+import { coursePath, lessonSeasons, suggestedReview, type LessonProgress } from './lessonAttempts';
 import { exercises } from './lessonExercises';
 import { lessons } from './lessons';
 import { bestLearningStreak, dailyStatus, dayOf, type PracticeLog } from './practiceLog';
@@ -44,7 +44,6 @@ type PlanSource = {
   history: Position[];
   preferences?: Preferences;
   am: boolean;
-  seasonAds: boolean;
   now: Date;
 };
 export type LearningAction =
@@ -56,15 +55,14 @@ export type LearningAction =
  * must land in its existing learner record. Skipped dates never reset progress.
  */
 export function learningAction(plan: ReturnType<typeof learningGoals>, source: PlanSource): LearningAction {
-  const { completed, course, practice, history, preferences, seasonAds, now } = source;
+  const { completed, course, practice, history, preferences, now } = source;
   const { unfinished } = dailyStatus(practice, now);
   if (unfinished || plan.today || plan.done === targetDays) return { kind: 'daily' };
 
-  const available = (number: number) => !seasonAds || !getSeasonGate(course, number, completed);
   const review = suggestedReview(course);
   if (review) {
     const number = lessons.indexOf(review) + 1;
-    if (available(number)) return { kind: 'review', number };
+    return { kind: 'review', number };
   }
 
   const next = coursePath(completed).next;
@@ -73,7 +71,7 @@ export function learningAction(plan: ReturnType<typeof learningGoals>, source: P
   const step = plan.done;
   if (next && (course.course[next.id] || beginner || goal === 'Learn financial markets' || step % 3 === 2)) {
     const number = lessons.indexOf(next) + 1;
-    if (available(number)) return { kind: 'lesson', number };
+    return { kind: 'lesson', number };
   }
   if ((goal === 'Improve strategies' || step % 5 === 4) && history.some(trade => !trade.journal)) {
     return { kind: 'journal' };
@@ -88,7 +86,7 @@ export function learningAction(plan: ReturnType<typeof learningGoals>, source: P
     // The standalone puzzle player is English-only. The corresponding
     // practice lessons offer the same concepts and feedback in Amharic.
     if (source.am) {
-      const number = available(puzzle.lesson) && exercises[lessons[puzzle.lesson - 1].id].kind !== 'reflect'
+      const number = exercises[lessons[puzzle.lesson - 1].id].kind !== 'reflect'
         ? puzzle.lesson : 1 + step % lessonSeasons[0].lessons.length;
       return { kind: 'review', number };
     } else if (!practice.attempts[code]?.first) return { kind: 'puzzle', code, topic: puzzle.topic };
