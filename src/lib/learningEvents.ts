@@ -26,7 +26,8 @@ export function earnedProgress(log: PracticeLog, history: Position[], courseDays
   const earned: string[] = [];
   if (stats.spottedFees) earned.push('Spotted both fees');
   if (stats.waited) earned.push('Waited for confirmation');
-  if (events.has('first_trade_closed')) earned.push('First manual close');
+  // Before automatic exits every practice close was manual.
+  if (history.some(p => !p.exitReason || p.exitReason === 'manual')) earned.push('First manual close');
   if (history.some(p => events.has('reflection/' + p.id))) earned.push('First review');
   if (history.some(p => p.journal?.answer === 'yes')) earned.push('Kept my plan · self-reported');
   return { ...stats, earned };

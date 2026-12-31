@@ -25,8 +25,8 @@ function learningFocus({ current: w, focus }: ReturnType<typeof compareWeeks>, a
       ? `ገደብ ከነበራቸው ${w.limits} ግብይቶች ${w.exceeded} ላይ ኪሳራው ከገደቡ በልጧል። ሁለቱንም ክፍያዎች በዕቅድዎ ውስጥ አካተዋል?`
       : `The net loss exceeded your recorded limit on ${w.exceeded} of ${w.limits} trades with a limit. Did your calculation include both fees?`;
     case 'Beyond stop': return am
-      ? `የመውጫ ዋጋ ከነበራቸው ${w.stops} ግብይቶች ${w.beyondStops} ከገደቡ አልፈው ተዘግተዋል። ግብይቱን እርስዎ ነዎት የሚዘጉት።`
-      : `${w.beyondStops} of ${w.stops} recorded exits with a stop ended beyond it. Compare the exit price with your reminder. Closing is manual.`;
+      ? `የመውጫ ዋጋ ከነበራቸው ${w.stops} ግብይቶች ${w.beyondStops} ከገደቡ አልፈው ተዘግተዋል። የተዘጋበትን ዋጋ ከታቀደው ገደብ ጋር ያነጻጽሩ።`
+      : `${w.beyondStops} of ${w.stops} recorded exits with a stop ended beyond it. Compare each exit price with its recorded stop and exit reason.`;
     case 'Fees reversed gain': return am
       ? `ሙሉ መረጃ ካላቸው ${w.reconciled} ግብይቶች ${w.feeReversals} ላይ ክፍያዎች ትርፉን ወደ ኪሳራ ቀይረዋል። ከክፍያ በፊትና በኋላ ያለውን ያነጻጽሩ።`
       : `Fees turned a gain into a loss on ${w.feeReversals} of ${w.reconciled} complete records. Compare the price move with the two fees.`;
@@ -62,9 +62,9 @@ export function WeeklyTradeReview({ history, am, now, onFocus }: {
       </Row>
       {!!week.unknownFees && <Label muted>{am ? `${week.unknownFees} ግብይቶች ሙሉ የክፍያ መረጃ የላቸውም።` : `Fee total unavailable for ${week.unknownFees} incomplete records.`}</Label>}
       <Label>{am ? 'ትርፍ' : 'Wins'} {week.wins} ({percent(week.winRate)}) · {am ? 'ኪሳራ' : 'Losses'} {week.losses} ({percent(week.lossRate)}) · {am ? 'እኩል' : 'Flat'} {week.flat}</Label>
-      <View style={{ backgroundColor: '#EDF5E7', borderRadius: 16, padding: 16, gap: 8 }}>
-        <Label bold color="#225138">{am ? 'በዚህ ሳምንት የሚለማመዱት' : 'What to review'}</Label>
-        <Label color="#202622">{learningFocus(report, am)}</Label>
+      <View style={{ backgroundColor: '#EAF1FF', borderRadius: 16, padding: 16, gap: 8 }}>
+        <Label bold color="#1B427B">{am ? 'በዚህ ሳምንት የሚለማመዱት' : 'What to review'}</Label>
+        <Label color="#102039">{learningFocus(report, am)}</Label>
         <AppButton compact variant="secondary" label={am ? 'ተዛማጅ ግብይቶችን አሳይ' : 'Review matching trades'} onPress={() => onFocus(focus)} />
       </View>
       <AppButton label={expanded ? (am ? 'ዝርዝሩን ደብቅ' : 'Hide weekly details') : (am ? 'ሳምንቶችንና ገበያዎችን አነጻጽር' : 'Compare weeks and markets')}
@@ -78,10 +78,10 @@ export function WeeklyTradeReview({ history, am, now, onFocus }: {
         </> : <Label muted>{am ? 'በቀደሙት 7 ቀናት የተዘጋ ግብይት ስለሌለ ንጽጽር አይቻልም።' : 'No closed trades in the previous 7 days to compare.'}</Label>}
         <Label bold>{am ? 'በዚህ ሳምንት የተዘጉ ግብይቶች በገበያ' : 'Markets by closed trades this week'}</Label>
         <Label>{week.markets.map(m => m.symbol + ' × ' + m.count).join('  ·  ')}</Label>
-        <Label bold>{am ? 'ክፍያና የኪሳራ ገደብ' : 'Fees and manual limits'}</Label>
+        <Label bold>{am ? 'ክፍያና የኪሳራ ገደብ' : 'Fees and limits'}</Label>
         <Label>{am ? 'ክፍያ ትርፍን ወደ ኪሳራ የቀየረባቸው' : 'Fees reversed a gain'} · {week.reconciled ? week.feeReversals + '/' + week.reconciled : '—'}</Label>
         <Label>{am ? 'ከኪሳራ ገደብ በላይ' : 'Net loss above limit'} · {week.limits ? week.exceeded + '/' + week.limits : '—'}</Label>
-        <Label>{am ? 'ከታቀደው ዋጋ አልፎ የተዘጋ' : 'Exit beyond manual stop'} · {week.stops ? week.beyondStops + '/' + week.stops : '—'}</Label>
+        <Label>{am ? 'ከታቀደው ዋጋ አልፎ የተዘጋ' : 'Exit beyond stop'} · {week.stops ? week.beyondStops + '/' + week.stops : '—'}</Label>
         <Label muted size={12}>{am ? 'ለእያንዳንዱ ስሌት በቂ መረጃ ያላቸው ግብይቶች ብቻ ይቆጠራሉ።' : 'Each count uses only trades with the relevant records. One trade can appear in several counts.'}</Label>
         <Label bold>{am ? 'የእርስዎ ማስታወሻዎች' : 'What you reported'}</Label>
         <Label>{am ? 'ዕቅዱን የተከተሉበት' : 'Plan followed'} · {week.answered ? week.kept + '/' + week.answered + ' (' + percent(week.adherence) + ')' : '—'}</Label>

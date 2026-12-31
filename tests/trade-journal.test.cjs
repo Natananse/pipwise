@@ -153,6 +153,19 @@ test('expanded arithmetic keeps sub-cent losses and both fees without floating-p
   assert.equal(tradeNumbers(trade).net, pnl);
 });
 
+test('offline review distinguishes a reflection, an automatic exit and missing legacy details', () => {
+  const automatic = mount({ ...position, leverage: 10, lots: 0.01, contractVersion: 1,
+    automaticExits: true, takeProfit: position.exit, exitReason: 'take-profit', journal: journal('changed') });
+  assert.match(automatic.text(), /0.01 lots · 1000 units · 1:10 · Automatic take profit/);
+  assert.match(automatic.text(), /Plan adherence Your reflection · I changed it/);
+  assert.match(automatic.text(), /Gross \$0.20 · Entry fee \$0.22 · Exit fee \$0.22/);
+  assert.ok(automatic.action('Try the two-pip fee challenge'));
+  const legacy = mount({ ...position, quantity: 100, entryPlan: undefined, exit: undefined, exitFee: undefined });
+  assert.match(legacy.text(), /0.001 lots · 100 units · 1:1 · Exit reason not recorded/);
+  assert.match(legacy.text(), /No entry plan recorded/);
+  assert.match(legacy.text(), /Exit fee —/);
+});
+
 test('a real journal entry shows offline receipt, arithmetic, learning route and safe editable reflection without automatic trades', async () => {
   const h = mount();
   assert.match(h.text(), /Actual exit 1.08520/);

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { assets, money } from '../lib/market';
+import { exitLabel, positionSize } from '../lib/tradeLabels';
 import type { Position, Reflection } from '../lib/simulator';
 import { studyQuestions, type StudyTopic } from '../lib/tradeCoach';
 import { emotionAm, emotions, filterJournal, journalFilters, journalFiltersAm, localStudyAnswers, nextJournalChange, reflectionLabels, tradeExplanation, type JournalFilter, type JournalScope } from '../lib/tradeJournal';
@@ -107,14 +108,16 @@ function TradeStudy({ position: p, am }: { position: Position; am: boolean }) {
   const [topic, setTopic] = useState<StudyTopic | null>(null);
   const answers = localStudyAnswers(p, am);
   const questions = studyQuestions(p.direction, am);
-  const { facts, overLimit, beyondStop, feeReversal, next, movement, impact } = tradeExplanation(p, am);
+  const { facts, overLimit, beyondStop, feeReversal, movement, impact } = tradeExplanation(p, am);
   return <GlassCard style={{ padding: 16 }}>
     <Label bold size={20}>{am ? 'የግብይት አሰልጣኝ' : 'Trade coach'}</Label>
     <Label muted size={12}>{am ? 'በዚህ መሣሪያ ላይ የተሰላ · ለልምምድ ብቻ' : 'Calculated on this device · Practice only'}</Label>
     <Label>{movement} {impact}</Label>
     {feeReversal && <Label bold>{am ? 'የዋጋው ለውጥ ብቻውን ክፍያዎቹን አልሸፈነም።' : 'The favorable move was smaller than the cost of opening and closing.'}</Label>}
     {overLimit && <Label bold>{am ? 'ኪሳራው ገደብዎን አልፏል። ሁለቱንም ክፍያዎች ከዕቅድዎ ጋር ያነጻጽሩ።' : 'Your net loss exceeded the recorded limit. Compare your original plan with the cost of both fees.'}</Label>}
-    {beyondStop && <Label bold>{am ? 'ግብይቱ ከታቀደው ዋጋ አልፎ ተዘግቷል። የዋጋ ገደብ ማስታወሻ ብቻ ነው።' : 'The exit was beyond your recorded stop. A manual stop is a reminder. It cannot close an order for you.'}</Label>}
+    {beyondStop && <Label bold>{p.automaticExits ?
+      (am ? 'ግብይቱ ከገደቡ አልፎ ተዘግቷል። ዋጋው በአንድ ጊዜ ገደቡን ሊያልፍ ይችላል።' : 'The exit was beyond your stop. Simulated quotes can jump across a price level.')
+      : am ? 'ግብይቱ ከታቀደው ዋጋ አልፎ ተዘግቷል። የዋጋ ገደብ ማስታወሻ ብቻ ነው።' : 'The exit was beyond your recorded stop. A manual stop is a reminder. It cannot close an order for you.'}</Label>}
     <Arithmetic position={p} am={am} />
     {answers && <>
       <Label bold>{am ? 'ያለ በይነመረብ ይሞክሩ' : 'Explore offline'}</Label>
@@ -125,7 +128,6 @@ function TradeStudy({ position: p, am }: { position: Position; am: boolean }) {
       </Row>
       {topic && <View accessibilityLiveRegion="polite" style={{ gap: 8 }}><Label bold>{questions[topic]}</Label><Label>{answers[topic]}</Label></View>}
     </>}
-    <JournalExercise am={am} next={next} />
     {facts && answers && <TradeCoach am={am} facts={facts} answerFor={key => answers[key]} />}
   </GlassCard>;
 }
@@ -141,15 +143,23 @@ function JournalEditor({ position: p, am, onBack }: { position: Position; am: bo
       <Label bold size={20}>{am ? 'ተዘግቷል' : 'Closed'} · {p.symbol} {sideLabel(p, am)}</Label>
       <Label muted size={13}>{new Date(p.closed!).toLocaleString()}{seconds !== null ? ` · ${Math.floor(seconds / 3600)}h ${Math.floor(seconds / 60) % 60}m ${seconds % 60}s` : ''}</Label>
       <Label bold size={26}>{money(explanation.net)} {am ? 'የተጣራ' : 'net'}</Label>
-      <Label>{p.quantity} {am ? 'አሃድ · መክፈቻ' : 'units · Entry'} {p.entry.toFixed(precision)} · {am ? 'የተዘጋበት' : 'Actual exit'} {p.exit?.toFixed(precision) ?? '—'}</Label>
-      <Label>{am ? 'የታቀደ ማቆሚያ' : 'Planned manual stop'} {p.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {p.takeProfit ?? '—'}</Label>
+      <Label>{positionSize(p, am)} · {exitLabel(p, am)}</Label>
+      <Label>{am ? 'መክፈቻ' : 'Entry'} {p.entry.toFixed(precision)} · {am ? 'የተዘጋበት' : 'Actual exit'} {p.exit?.toFixed(precision) ?? '—'}</Label>
+      <Label>{am ? 'የታቀደ ማቆሚያ' : p.automaticExits ? 'Automatic stop' : 'Planned manual stop'} {p.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {p.takeProfit ?? '—'}</Label>
       <Label>{am ? 'ከክፍያ በፊት' : 'Gross'} {money(explanation.gross)} · {am ? 'የመክፈቻ ክፍያ' : 'Entry fee'} {money(p.fee)} · {am ? 'የመዝጊያ ክፍያ' : 'Exit fee'} {money(p.exitFee ?? null)}</Label>
+      <Label bold>{am ? 'ዕቅዱን መከተል' : 'Plan adherence'}</Label>
+      <Label>{p.journal && p.journal.answer !== 'skip'
+        ? (am ? 'የእርስዎ ግምገማ · ' : 'Your reflection · ') + (am ? labelsAm : reflectionLabels)[p.journal.answer]
+        : plan || p.stopLoss !== undefined || p.takeProfit !== undefined
+          ? (am ? 'ግምገማ አልተመዘገበም። የታቀደውን ከተፈጸመው መውጫ ጋር ያነጻጽሩ።' : 'No reflection recorded. Compare your planned and actual exits.')
+          : (am ? 'በመግቢያ ጊዜ የተቀመጠ ዕቅድ የለም።' : 'No entry plan recorded.')}</Label>
       {plan && <>
         <Label bold>{am ? 'የመነሻ ዕቅድ' : 'Original plan at entry'}</Label>
         {!!plan.reason && <Label>{am ? 'ምክንያት' : 'Reason'} · {plan.reason}</Label>}
         {!!plan.plannedExit && <Label>{am ? 'የታቀደ መውጫ' : 'Planned exit'} · {plan.plannedExit}</Label>}
         {plan.lossLimit !== undefined && <Label>{am ? 'የኪሳራ ገደብ' : 'Loss limit'} {money(plan.lossLimit)} · {explanation.overLimit ? (am ? 'አልፏል' : 'Exceeded') : (am ? 'በገደቡ ውስጥ' : 'Within limit')}</Label>}
       </>}
+      <JournalExercise am={am} next={explanation.next} />
     </GlassCard>
     <TradeStudy am={am} position={p} />
     <ReflectionForm am={am} position={p} />
