@@ -234,6 +234,17 @@ test('all functions reachable from worklets retain the worklet directive', () =>
   }
 });
 
+test('each plot mode skips the unused paths while preserving the same geometry and SMA', () => {
+  const prepared = prepareChartData(candles(120, index => 100 + Math.sin(index)), true);
+  for (const view of [{ start: 21.25, count: 31.5 }, { start: 0, count: 120 }]) {
+    const all = buildChartGeometry(prepared, view, layout, true, 72, 0.12);
+    const line = buildChartGeometry(prepared, view, layout, true, 72, 0.12, 'Line');
+    const bars = buildChartGeometry(prepared, view, layout, true, 72, 0.12, 'Candles');
+    assert.deepEqual(plain(line), { ...plain(all), upBodyPath: '', upWickPath: '', downBodyPath: '', downWickPath: '' });
+    assert.deepEqual(plain(bars), { ...plain(all), linePath: '', areaPath: '' });
+  }
+});
+
 test('SMA7 uses completed closes only while the forming candle stays visible', () => {
   const closes = [9, 5, 13, 4, 11, 6, 22, 2, 800];
   const fixture = candles(closes.length, index => closes[index]);

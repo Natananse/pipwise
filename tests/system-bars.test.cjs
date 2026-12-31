@@ -108,9 +108,9 @@ test('native configuration keeps visible bars, transparent three-button mode, re
   const plugins = new Map(config.plugins.filter(Array.isArray));
   assert.equal(config.android.softwareKeyboardLayoutMode, 'resize');
   assert.equal(config.orientation, 'default');
-  assert.equal(config.backgroundColor, '#0D1011');
+  assert.equal(config.backgroundColor, '#091427');
   assert.deepEqual(plugins.get('expo-navigation-bar'), { style: 'light', hidden: false, enforceContrast: false });
   assert.deepEqual(plugins.get('expo-status-bar'), { style: 'light', hidden: false });
-  assert.deepEqual(plugins.get('expo-splash-screen'), { backgroundColor: '#0D1011', image: './assets/android-icon-backgrounds.png', imageWidth: 96, resizeMode: 'contain' });
+  assert.deepEqual(plugins.get('expo-splash-screen'), { backgroundColor: '#091427', image: './assets/android-icon-backgrounds.png', imageWidth: 96, resizeMode: 'contain' });
   assert.ok(!('edgeToEdgeEnabled' in config.android), 'SDK58 must not reintroduce the obsolete flag');
 });

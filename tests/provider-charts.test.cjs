@@ -61,7 +61,7 @@ class Element {
   emit(type) { this.listeners.get(type)?.(); }
   remove() { this.removed = true; }
 }
-function harness(symbol = 'EUR/USD') {
+function harness(symbol = 'EUR/USD', provider = charts) {
   const values = [];
   const refs = [];
   const effects = [];
@@ -77,7 +77,7 @@ function harness(symbol = 'EUR/USD') {
     useEffect(effect) { effects.push(effect); },
   };
   react.default = react;
-  const { default: Widget } = load('src/components/TradingViewWidget.tsx', { react, '../lib/providerCharts': charts }, {
+  const { default: Widget } = load('src/components/TradingViewWidget.tsx', { react, '../lib/providerCharts': provider }, {
     document: { createElement: tag => { const element = new Element(tag); created.push(element); return element; } },
     MutationObserver: class { constructor(callback) { this.callback = callback; observers.push(this); } observe() {} disconnect() { this.disconnected = true; } },
     setTimeout: callback => { const id = {}; timers.set(id, callback); return id; },
@@ -162,4 +162,17 @@ test('unmapped markets never load a third-party script', () => {
   assert.equal(h.mount(), undefined);
   assert.equal(h.created.length, 0);
   assert.ok(text(h.tree).includes('no configured provider chart'));
+});
+
+test('ad-enabled mobile builds block widget initialization for every valid deep-linked symbol', () => {
+  for (const mode of ['test','production']) {
+    const provider = load('src/lib/providerCharts.ts', {}, { process: { env: { EXPO_PUBLIC_ADMOB_MODE: mode } } });
+    for (const symbol of ['EUR/USD','GBP/USD','USD/JPY','BTC/USD','XAU/USD','WTI/USD','SPX/USD']) {
+      const h = harness(symbol, provider);
+      h.mount();
+      assert.equal(h.created.length, 0);
+      assert.equal(h.timers.size, 0);
+      assert.equal(nodes(h.tree).filter(node => node.type === 'a').length, 0);
+    }
+  }
 });

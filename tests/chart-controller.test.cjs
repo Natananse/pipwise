@@ -136,6 +136,24 @@ test('tools use the live UI viewport and keep zoom anchored in historical data',
   assert.equal(h.read().viewport.start, 84);
 });
 
+test('Trade can zoom out from 28 bars, reach all 120 bars, and return to the latest without resetting zoom', () => {
+  const h = fixture({ initialCount: 28 });
+  assert.equal(h.value.controls.canZoomOut, true);
+  h.invoke('zoomOut');
+  const zoomed = h.read().viewport;
+  assert.ok(zoomed.count > 28);
+  assert.equal(zoomed.start + zoomed.count, 120);
+  h.invoke('panEarlier');
+  assert.equal(h.value.controls.canLater, true);
+  h.invoke('latest');
+  assert.deepEqual(h.read().viewport, zoomed);
+  for (let i = 0; i < 5; i++) h.invoke('zoomOut');
+  assert.deepEqual(h.read().viewport, { start: 0, count: 120 });
+  assert.equal(h.value.controls.canZoomOut, false);
+  h.invoke('reset');
+  assert.deepEqual(h.read().viewport, { start: 92, count: 28 });
+});
+
 test('new bars follow the latest edge only while the user is not interacting', () => {
   const h = fixture();
   h.update({ candles: series(0, 121) });
@@ -156,6 +174,20 @@ test('a rolling history preserves the fractional timestamp anchor and clamps rem
   h.update({ candles: series(100, 20) });
   assert.equal(h.read().viewport.start, 0);
   assert.equal(h.read().viewport.count, 20);
+});
+
+test('price-only ticks preserve the exact fractional viewport at current epoch timestamps', () => {
+  const source = series(30_000_000);
+  const h = fixture({ candles: source });
+  const anchor = { start: 31.123456789, count: 27.3412 };
+  h.write(v => { v.viewport.value = anchor; });
+  for (let i = 0; i < 8; i++) {
+    const candles = source.slice();
+    candles[119] = { ...candles[119], close: 101 + i / 10 };
+    h.update({ candles });
+    h.write(v => assert.equal(v.viewport.value, anchor));
+    assert.equal(h.read().candles[119].close, 101 + i / 10);
+  }
 });
 
 test('identity change resets viewport and inspection, and empty data stays safe', () => {

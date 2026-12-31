@@ -5,6 +5,7 @@ import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
+import { refreshAdConsent } from '../ads/learningAds';
 import { pendingCode, rememberCode } from '../lib/pendingPuzzle';
 import { Slot, useRouter, useSegments, useGlobalSearchParams } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -21,6 +22,8 @@ import { ThemeProvider, ThemeSurface } from '../lib/theme';
 import { CURRENT_ONBOARDING_VERSION, restoreWorkspace, WorkspaceProvider, useWorkspace } from '../lib/workspace';
 import { learnerScope, type RestoredLearner } from '../lib/learnerStorage';
 import { withStartupTimeout } from '../lib/startupTasks';
+import { BackupBoundary } from '../lib/backupBoundary';
+import { resumeProgressSync } from '../lib/backupStorage';
 import { LearnerProvider } from '../lib/learnerRecords';
 import { VirtualChallengeProvider } from '../lib/virtualChallengeProvider';
 import { DemoMarketProvider, useDemoMarketStatus } from '../lib/demoMarketProvider';
@@ -38,13 +41,13 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   const finishSplash = useCallback(() => setSplashFinished(true), []);
   const top = useSegments()[0] as string | undefined;
   const router = useRouter();
-  const { code } = useGlobalSearchParams();
+  const { code, start } = useGlobalSearchParams();
   const finishingAuth = top === 'auth-callback' || top === 'reset-password';
   const error = restoreError || workspaceError || demoPricesError || (finishingAuth && canContinueOffline ? '' : initializationError);
   const offerDemo = canContinueOffline && loaded && demoPricesReady && !restoreError && !workspaceError && !demoPricesError;
   const hasCurrentSetup = onboardingVersion >= CURRENT_ONBOARDING_VERSION;
   const resourcesReady = fontsReady && ready && loaded && demoPricesReady && !error;
-  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), disclaimerAccepted, authenticated: !!session || demo, top, passwordRecovery }) : null;
+  const redirect = resourcesReady ? startupRedirect({ onboarded: onboarded && !onboardingPreviewActive, answersComplete: hasCurrentSetup && hasCompleteOnboardingAnswers(preferences), disclaimerAccepted, authenticated: !!session || demo, top, passwordRecovery, start }) : null;
 
   useEffect(() => {
     if (top === 'puzzle' && (redirect || !resourcesReady)) rememberCode(code);
@@ -62,11 +65,11 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   }, [laidOut]);
 
   const covered = !resourcesReady || !splashFinished || !!redirect;
-  return <View style={{ flex: 1, backgroundColor: '#0C100F' }} onLayout={() => setLaidOut(true)}>
+  return <View style={{ flex: 1, backgroundColor: '#091427' }} onLayout={() => setLaidOut(true)}>
     <OrientationScope startupCovered={covered} setupComplete={onboarded && hasCurrentSetup && hasCompleteOnboardingAnswers(preferences)} onboardingPreviewActive={onboardingPreviewActive} />
     <View style={{ flex: 1 }} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}><PortraitRouteGuard required={top === 'onboarding'}><Slot /></PortraitRouteGuard></View>
     {covered && <View style={StyleSheet.absoluteFill}><ThemeSurface tone="dark" systemBars><PortraitStartupGate>
-      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#0C100F' }}>
+      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#091427' }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'center', gap: 20 }}>
           <WelcomeArtwork compact reducedMotion />
           <Label bold size={24} style={{ textAlign: 'center' }}>Let’s get you back in.</Label>
@@ -77,7 +80,7 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
             <Label muted size={12} style={{ textAlign: 'center' }}>Use this device’s demo trades and lessons. We’ll retry sign-in the next time you open the app.</Label>
           </>}
         </ScrollView>
-      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#0C100F' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
+      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#091427' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
     </PortraitStartupGate></ThemeSurface></View>}
   </View>;
 }
@@ -87,6 +90,7 @@ export default function Root() {
   const publicPage = top === 'privacy-policy' || top === 'delete-account';
   const [fontsLoaded, fontError] = useFonts({ ...Ionicons.font, NotoSansEthiopic_500Medium, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   const [fontFallback, setFontFallback] = useState(false);
+  useEffect(() => { void refreshAdConsent(); }, []);
   useEffect(() => {
     if (fontsLoaded || fontError) return;
     const fallback = setTimeout(() => setFontFallback(true), 5000);
@@ -107,7 +111,9 @@ function AccountWorkspace({ fontsReady, publicPage }: { fontsReady: boolean; pub
   if (publicPage) return <View style={{ flex: 1 }} onLayout={() => SplashScreen.hide()}><Slot /></View>;
   const storageScope = session ? learnerScope(session.user.id) : 'demo';
   // Unmount every screen carrying local state before loading another learner.
-  return <ScopedWorkspace key={storageScope + ':' + accountDataVersion} storageScope={storageScope} fontsReady={fontsReady} />;
+  return <BackupBoundary key={storageScope + ':' + accountDataVersion} owner={session?.user.id}>
+    <ScopedWorkspace storageScope={storageScope} fontsReady={fontsReady} />
+  </BackupBoundary>;
 }
 
 function ScopedWorkspace({ fontsReady, storageScope }: { fontsReady: boolean; storageScope: string }) {
@@ -121,7 +127,7 @@ function ScopedWorkspace({ fontsReady, storageScope }: { fontsReady: boolean; st
     if (!canLoad) return;
     let active = true;
     const message = 'Could not restore your saved workspace and prices. Please retry.';
-    void withStartupTimeout(restoreWorkspace(storageScope, restoredAccountId), message)
+    void withStartupTimeout(resumeProgressSync(storageScope).then(() => restoreWorkspace(storageScope, restoredAccountId)), message)
       .then(data => { if (active) setRestored(data); })
       .catch(() => { if (active) setRestoreError(message); });
     return () => { active = false; };

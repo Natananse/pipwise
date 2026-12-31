@@ -5,6 +5,7 @@ const { renderToStaticMarkup } = require('react-dom/server');
 const { local } = require('./support/local.cjs');
 
 function replayHarness(pickChartUpload) {
+  const workspace = { storageScope: 'demo', loaded: true, milestones: [], update(patch) { Object.assign(workspace,patch); workspace.milestones.push(patch); } };
   const slots = [], effects = [], timers = new Map(), saved = [];
   let index = 0, listener, tree, id = 0, focused = true;
   const changed = (slot, deps) => !slot || deps.some((d,i) => slot.deps[i] !== d);
@@ -31,10 +32,11 @@ function replayHarness(pickChartUpload) {
   const load=local({
     react, 'react-native':{AppState,useWindowDimensions:()=>({height:610}),View:'view'},
     'expo-router':{useFocusEffect:cb=>react.useEffect(()=>focused?cb():undefined,[cb,focused])},
+    './design': {Chip:'chip',Label:'label',Row:'row',IconButton:'button',AppInput:'input'},
     '../components/design': {AppButton:'button',Chip:'chip',Label:'label',Row:'row',Sheet:'sheet',ConfirmationDialog:'confirm'},
     '../components/PracticeScreen':{PracticeScreen:'page',PracticeAction:'button'},
     '../components/reference':{ReferenceCard:'card'}, '../components/TradingChart':{TradingChart:'chart'},
-    '../lib/chartUploads':{pickChartUpload}, '../lib/workspace':{useWorkspace:()=>({storageScope:'demo'})},
+    '../lib/chartUploads':{pickChartUpload}, '../lib/workspace':{useWorkspace:()=>workspace},
     './learnerStorage':{
       readLearnerData:async()=>null, saveLearnerData:async(_scope,_key,raw)=>{saved.push(JSON.parse(raw));},
     },
@@ -43,7 +45,7 @@ function replayHarness(pickChartUpload) {
   const render=()=>{
     index=0;
     tree=screen();
-    const sheet=find(n=>n.type==='sheet' && n.props.visible && n.props.title==='Local replay');
+    const sheet=find(n=>n.type==='sheet' && n.props.visible && ['Local replay','Before the next candle'].includes(n.props.title));
     if (sheet) {
       const form=sheet.children[0];
       sheet.children=[form.type(form.props)];
@@ -60,8 +62,9 @@ function replayHarness(pickChartUpload) {
     }
   };
   return {
-    saved,timers,
+    saved,timers,workspace,
     async settle(){for(let i=0;i<15;i++){await Promise.resolve();render();}},
+    lots(){return find(n=>n.type?.name==='LotControls')?.props;},
     chart(){return find(n=>n.type==='chart').props.external;},
     button(label){return find(n=>n.props?.label===label)?.props;},
     press(label){const button=find(n=>n.props?.label===label);assert.ok(button,label);assert.ok(!button.props.disabled);button.props.onPress();},
@@ -98,6 +101,40 @@ test('replay controls pass visible bars only, persist once per tap and stop play
   assert.equal(app.chart().candles.length,42);
 });
 
+test('replay enforces lot steps, cash and both automatic levels before revealing a candle',async()=>{
+  const app=replayHarness();
+  await app.settle();
+  app.press('Record a decision'); await app.settle();
+  app.press('Buy'); await app.settle();
+  app.button('Why this decision?').onChangeText('Practice');
+  app.lots().onChange('0.015'); await app.settle();
+  assert.equal(app.button('Save decision and reveal').disabled,true);
+  app.lots().onChange('1.00'); await app.settle();
+  assert.equal(app.button('Save decision and reveal').disabled,true);
+  app.lots().onChange('0,01'); await app.settle();
+  app.press('Automatic exits'); await app.settle();
+  assert.equal(app.button('Save decision and reveal').disabled,true);
+  assert.equal(app.chart().candles.length,40);
+  assert.equal(app.saved.length,0);
+  app.press('Manual'); await app.settle();
+  app.press('Save decision and reveal'); await app.settle();
+  assert.equal(app.saved[0].decisions[0].quantity,1000);
+  assert.equal(app.chart().candles.length,41);
+});
+
+test('replay milestone is recorded once, only after the last candle is saved', async () => {
+  const app = replayHarness();
+  await app.settle();
+  for (let i = 0; i < 120 && app.button('Next candle'); i++) {
+    assert.equal(app.workspace.milestones.length, 0);
+    app.press('Next candle');
+    await app.settle();
+  }
+  assert.equal(app.workspace.milestones.length, 1);
+  assert.equal(app.workspace.completedReplay, true);
+  assert.equal(app.button('Next candle'), undefined);
+});
+
 test('cancel keeps a selected local replay file, failed replacement cannot submit the older file', async () => {
   let picks=0;
   const app=replayHarness(async options=>{
@@ -131,6 +168,8 @@ test('challenge screens show the disclaimer, editable preset, controls, exact br
   const textButton=({label})=>React.createElement('button',null,label);
   const load=local({
     react:{...React,default:React}, 'react-native':{View:wrap}, 'expo-router':{useFocusEffect(){}},
+    '../lib/workspace':{useWorkspace:()=>({language:'en'})},
+    './design':{Chip:textButton,Label:wrap,Row:wrap,IconButton:textButton,AppInput:textButton},
     '../components/design':{AppButton:textButton,Chip:textButton,Label:wrap,Row:wrap,ErrorState:({message})=>message,AppInput:textButton,Sheet:()=>null,ConfirmationDialog:()=>null},
     '../components/PracticeScreen':{PracticeScreen:({title,children})=>React.createElement('div',null,title,children),PracticeAction:textButton},
     '../components/reference':{ReferenceCard:wrap,referenceColors:{}},
@@ -147,6 +186,8 @@ test('challenge screens show the disclaimer, editable preset, controls, exact br
   data.prices['EUR/USD']=1;
   current=rules.startChallenge(rules.exampleRules,data);
   assert.match(render(),/Review virtual order/);
+  assert.match(render(),/Leverage locked at 1:1/);
+  assert.match(render(),/Lot size/);
   current=rules.tradeChallenge(current,data,{account:current.id,sequence:0,kind:'open',symbol:'EUR/USD',direction:'buy',quantity:5000});
   assert.match(render(),/Review close/);
   current=rules.markChallenge(current,{...data,prices:{}});

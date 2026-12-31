@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { CourseSwitch, LessonActivity, LessonStatus } from '../components/LessonActivity';
 import { AppButton, Label, Row } from '../components/design';
-import { ReferenceCard, ReferenceScreen } from '../components/reference';
+import { ReferenceCard, ReferenceScreen, useReferenceColors } from '../components/reference';
 import { openAttempt } from '../lib/lessonAttempts';
 import { courseLanguage, type CourseLanguage } from '../lib/lessonExercises';
 import { useLessonProgress } from '../lib/lessonProgress';
@@ -14,6 +14,7 @@ import { useWorkspace } from '../lib/workspace';
  * first-attempt accuracy, portfolio balances or any course attempt here.
  */
 export default function MiniLesson() {
+  const c = useReferenceColors();
   const { number, lang: requested } = useLocalSearchParams<{ number?: string; lang?: string }>();
   const { language } = useWorkspace();
   const [override, setOverride] = useState<CourseLanguage>();
@@ -31,10 +32,10 @@ export default function MiniLesson() {
       <AppButton compact variant="secondary" label={am ? 'ተመለስ' : 'Back'} onPress={leave} />
       <CourseSwitch language={lang} setLanguage={setOverride} />
     </Row>
-    {lesson ? <ReferenceCard>
+    {!ready ? <LessonStatus language={lang} store={store} /> : lesson ? <ReferenceCard>
       <View style={{ gap: 5 }}>
-        <Label bold size={13} color="#155B46">{(am ? 'አጭር ልምምድ · ' : 'Quick practice · ') + number}</Label>
-        <Label size={13} color="#475A4F">{am ? 'ይህ ልምምድ የትምህርት ሂደትዎንና የልምምድ ሂሳብዎን አይቀይርም።' : 'This exercise leaves your course progress and virtual wallet unchanged.'}</Label>
+        <Label bold size={13} color={c.blue}>{(am ? 'አጭር ልምምድ · ' : 'Quick practice · ') + number}</Label>
+        <Label size={13} color={c.muted}>{am ? 'ይህ ልምምድ የትምህርት ሂደትዎንና የልምምድ ሂሳብዎን አይቀይርም።' : 'This exercise leaves your course progress and virtual wallet unchanged.'}</Label>
       </View>
       {store.value.practice[lesson.id] ? <LessonActivity lesson={lesson} mode="practice" review language={lang} finishLabel={am ? 'ጨርስ' : 'Done'} onFinish={leave} />
         : <LessonStatus language={lang} store={store} />}

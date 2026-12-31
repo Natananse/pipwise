@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const ts = require('typescript');
 const vm = require('node:vm');
+const { local } = require('./support/local.cjs');
+const { learnerScope } = local({
+  '@react-native-async-storage/async-storage': {},
+})('src/lib/learnerStorage');
 
 function load(file, imports = {}) {
   const module = { exports: {} };
@@ -56,11 +60,16 @@ test('workspace accepts legacy profiles and validates account ownership without 
     './persistence': {}, './languages': { isLanguage: () => true }, './translations': {}, './startupTasks': {},
     './demoMarket': {}, './demoMarketProvider': {}, './learnerStorage': {},
     './market': load('src/lib/market.ts'),
-    './walletPersistence': load('src/lib/walletPersistence.ts', { './market': load('src/lib/market.ts') }),
+    './walletPersistence': local()('src/lib/walletPersistence'),
   });
   const saved = { wallet, completed: ['saved-lesson'], profile: { displayName: 'Local trader', avatarId: 'owl' } };
   const legacy = parseWorkspaceData(JSON.stringify(saved));
   assert.equal(legacy.wallet.cash, 4321);
+  assert.equal(legacy.practiceReminder, undefined);
+  assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, notifications: true })).practiceReminder, undefined);
+  assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, practiceReminder: true })).practiceReminder, true);
+  assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, practiceReminder: 'yes' })), /reminder preference/);
+  assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, completedReplay: 1 })), /replay milestone/);
   assert.equal(parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'XAU/USD' })).lastSymbol, 'XAU/USD');
   assert.throws(() => parseWorkspaceData(JSON.stringify({ ...saved, lastSymbol: 'unknown' })), /Invalid saved market/);
   assert.equal(legacy.completed[0], 'saved-lesson');
@@ -71,13 +80,17 @@ test('workspace accepts legacy profiles and validates account ownership without 
   }
 });
 
-function profileHarness() {
+function profileHarness(language = 'en') {
   const slots = [];
   let cursor = 0;
   const writes = [];
   const requests = [];
   const deadlines = [];
   const detailWrites = [];
+  const photoWrites = [];
+  const photos = new Map();
+  const picks = [];
+  let pickPhoto = async () => null;
   const routes = [];
   let details = { countryCode: 'ET', phoneNumber: '+251912345678' };
   let loadDetails = async () => details;
@@ -92,6 +105,7 @@ function profileHarness() {
       return [slots[index], value => { slots[index] = typeof value === 'function' ? value(slots[index]) : value; }];
     },
     useRef(value) { const index = cursor++; if (!(index in slots)) slots[index] = { current: value }; return slots[index]; },
+    useMemo: fn => fn(),
     useEffect(callback, dependencies) {
       const index = cursor++;
       const previous = slots[index];
@@ -105,27 +119,40 @@ function profileHarness() {
   const workspace = {
     wallet: { cash: 10000, positions: [], history: [] }, completed: [],
     profile: { displayName: 'Previous account name', avatarId: 'owl', accountId: 'member-b' },
-    preferences: { experience: 'Beginner', markets: ['Forex', 'Gold'], goal: 'Build confidence' }, language: 'am',
+    preferences: { experience: 'Beginner', markets: ['Forex', 'Gold'], goal: 'Build confidence' }, language, t: value => value,
     update: patch => writes.push(patch), storageError: '',
   };
   const api = load('src/app/(tabs)/profile.tsx', {
     react,
     'expo-status-bar': { StatusBar: 'StatusBar' },
     'expo-router': { router: { push: route => routes.push(route) } },
-    'react-native': { Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width: 390, height: 844 }) },
+    'react-native': { Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width: 390, height: 844 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
     'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' },
+    '../../components/PracticeReminder': { PracticeReminder: 'PracticeReminder' },
+    '../../lib/useReducedMotion': { useReducedMotion: () => true },
     '../../components/AvatarPortrait': { AvatarPortrait: 'AvatarPortrait' },
     '../../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     '../../components/design': { AppButton: 'AppButton', AppInput: 'AppInput', Icon: 'Icon', Label: 'Label', Sheet: 'Sheet' },
-    '../../components/reference': { referenceColors: { bg: 'white', ink: 'black', charcoal: '#111111', mint: '#00ffaa', muted: '#555555', line: '#dddddd' } },
+    '../../components/reference': { useReferenceColors: () => ({ bg: '#F6F8FC', ink: '#102039', charcoal: '#102039', mint: '#92B9FF', muted: '#51637C', line: '#D4DDEC', blue: '#2459D3' }) },
+    '../../lib/chartUploads': { pickChartUpload: options => { picks.push({ ...options }); return pickPhoto(options); } },
+    '../../lib/learnerStorage': {
+      learnerScope,
+      readLearnerData: async (owner, key) => photos.get(owner + ':' + key) ?? null,
+      saveLearnerData: async (owner, key, uri) => {
+        photoWrites.push({ owner, key, uri });
+        photos.set(owner + ':' + key, uri);
+      },
+    },
+    '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => false },
+    '../../lib/tradeLabels': { positionSize: item => String(item.quantity) },
     '../../lib/lessons': { lessons: [] },
     '../../lib/accountProfile': names,
     '../../lib/accountDetails': { getAccountDetails: () => loadDetails(), syncPendingRegistrationDetails: async () => {}, saveAccountDetails: async value => { detailWrites.push(value); return saveDetails(value); } },
     '../../lib/registrationDetails': registration,
     '../../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {}, ready: true }) },
-    '../../lib/languages': { languageInfo: () => ({ nativeName: 'አማርኛ' }) },
+    '../../lib/languages': { languageInfo: value => ({ nativeName: value === 'am' ? 'አማርኛ' : 'English' }) },
     '../../lib/navigation': load('src/lib/navigation.ts'),
     '../../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
     '../../lib/market': { money: value => `$${value}` },
@@ -144,7 +171,7 @@ function profileHarness() {
     return { ...value, props: { ...value.props, children: expand(value.props.children) } };
   }
   const render = () => { cursor = 0; return expand(api.default()); };
-  return { render, workspace, routes, requests, writes, deadlines, detailWrites, setLoadDetails: next => { loadDetails = next; }, setSaveDetails: next => { saveDetails = next; }, setDetails: next => { details = next; }, setSave: next => { save = next; }, setSession: next => { session = next; } };
+  return { render, workspace, routes, requests, writes, deadlines, detailWrites, photoWrites, photos, picks, setPicker: next => { pickPhoto = next; }, setLoadDetails: next => { loadDetails = next; }, setSaveDetails: next => { saveDetails = next; }, setDetails: next => { details = next; }, setSave: next => { save = next; }, setSession: next => { session = next; } };
 }
 function find(tree, predicate) {
   if (Array.isArray(tree)) { for (const child of tree) { const result = find(child, predicate); if (result) return result; } return null; }
@@ -157,6 +184,70 @@ function texts(tree) {
   return tree && typeof tree === 'object' ? texts(tree.props?.children) : '';
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('Photos and Files preview locally, then save, replace and remove only the current learner’s photo', async () => {
+  const h = profileHarness();
+  const key = 'profile-photo.v1';
+  const owner = learnerScope(member.user.id);
+  const otherKey = learnerScope('member-b') + ':' + key;
+  const sample = 'data:image/jpeg;base64,';
+  h.photos.set(otherKey, sample + 'AAAA');
+  const control = name => find(h.render(), n => n.props.label === name || n.props.accessibilityLabel === name);
+  const press = name => {
+    const node = control(name);
+    assert.ok(node, name);
+    assert.ok(!node.props.disabled, name);
+    node.props.onPress();
+  };
+  h.render();
+  await flush();
+  assert.equal(control('Your profile photo'), null);
+  for (const [source, uri] of [['Photos', sample + 'AQID'], ['Files', sample + 'BAUG']]) {
+    press('Edit profile information');
+    press(source === 'Photos' ? 'Choose profile photo' : 'Replace profile photo');
+    h.setPicker(async () => ({ uri }));
+    press(source);
+    await flush();
+    assert.equal(control('Profile photo preview').props.source.uri, uri);
+    assert.notEqual(h.photos.get(owner + ':' + key), uri);
+    press('Save profile');
+    await flush();
+    assert.equal(control('Your profile photo').props.source.uri, uri);
+    assert.deepEqual(h.photoWrites.at(-1), { owner, key, uri });
+  }
+  press('Edit profile information');
+  press('Remove profile photo');
+  press('Save profile');
+  await flush();
+  assert.equal(control('Your profile photo'), null);
+  assert.equal(h.photoWrites.length, 3);
+  assert.deepEqual(h.photoWrites.at(-1), { owner, key, uri: '' });
+  assert.equal(h.photos.get(otherKey), sample + 'AAAA');
+  assert.deepEqual(h.picks, [{ source: 'photos', profile: true }, { source: 'files', profile: true }]);
+  assert.doesNotMatch(JSON.stringify([h.writes, h.requests, h.detailWrites]), /data:image/);
+});
+
+test('closing profile edit ignores a late picker response without changing the demo photo', async () => {
+  const h = profileHarness();
+  h.setSession(null);
+  const initial = 'data:image/jpeg;base64,AAAB';
+  h.photos.set(learnerScope() + ':profile-photo.v1', initial);
+  const pending = Promise.withResolvers();
+  h.setPicker(() => pending.promise);
+  h.render();
+  await flush();
+  const control = name => find(h.render(), n => n.props.label === name || n.props.accessibilityLabel === name);
+  assert.equal(control('Your profile photo').props.source.uri, initial);
+  control('Edit profile information').props.onPress();
+  control('Replace profile photo').props.onPress();
+  control('Files').props.onPress();
+  find(h.render(), n => n.props.title === 'Edit your profile').props.onClose();
+  pending.resolve({ uri: 'data:image/jpeg;base64,BAUG' });
+  await flush();
+  control('Edit profile information').props.onPress();
+  assert.equal(control('Profile photo preview').props.source.uri, initial);
+  assert.deepEqual(h.photoWrites, []);
+});
 
 test('profile editor keeps a failed remote update open and never reports local-only success', async () => {
   const h = profileHarness();
@@ -286,7 +377,7 @@ test('a partial profile save explains the saved name and leaves unsaved contact 
   find(tree, item => item.type === 'AppButton' && item.props.label === 'Save profile').props.onPress();
   await flush();
   tree = h.render();
-  assert.match(texts(tree), /Your name was saved, but your contact details were not/);
+  assert.match(texts(tree), /Your name was saved, but some details could not be saved/);
   assert.equal(find(tree, item => item.type === 'Sheet' && item.props.title === 'Edit your profile').props.visible, true);
   assert.equal(find(tree, item => item.type === 'RegistrationFields').props.countryCode, 'US');
   assert.equal(h.writes.length, 0, 'avatar changes remain uncommitted until both remote saves succeed');
@@ -326,4 +417,29 @@ test('profile has no offers, membership controls or purchase links', () => {
   assert.equal(find(tree, n => /membership|purchase|subscribe/i.test(n.props.accessibilityLabel)), null);
   assert.doesNotMatch(texts(tree), /membership|purchase|subscribe/i);
   assert.ok(find(tree, n => n.props.accessibilityLabel === 'Profile settings'));
+});
+
+test('the bilingual Pro preview opens without changing the learner or starting a purchase', () => {
+  for (const language of ['en', 'am']) {
+    const h = profileHarness(language);
+    const label = language === 'am' ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro';
+    find(h.render(), item => item.props.accessibilityLabel === label).props.onPress();
+    assert.deepEqual(h.routes, ['/pro']);
+    assert.deepEqual(h.writes, []);
+  }
+});
+
+test('Amharic profile keeps identity, a reachable edit form and opt-in only reminder', () => {
+  const h = profileHarness('am');
+  let tree = h.render();
+  assert.match(texts(tree), /አማርኛ/);
+  assert.match(texts(tree), /member@example.test/);
+  assert.equal(find(tree, n => n.type === 'PracticeReminder'), null);
+  assert.equal(find(tree, n => n.props.accessibilityLabel === 'ወደ መገለጫው መጀመሪያ ይመለሱ'), null);
+  find(tree, n => n.props.accessibilityLabel === 'የመገለጫ መረጃን ያስተካክሉ').props.onPress();
+  h.workspace.practiceReminder = true;
+  tree = h.render();
+  assert.ok(find(tree, n => n.type === 'PracticeReminder'));
+  assert.equal(find(tree, n => n.props.title === 'መገለጫዎን ያስተካክሉ').props.visible, true);
+  assert.ok(find(tree, n => n.props.label === 'መገለጫዬን አስቀምጥ'));
 });

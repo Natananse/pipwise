@@ -11,6 +11,7 @@ const storageKey = 'pipwise-moving-demo-v1';
 const missingPricesMessage = 'Saved demo prices are missing for your open positions. Try again. Your saved wallet has not been changed.';
 const enqueueSave = createPersistenceQueue(true);
 let currentScope: string | undefined;
+let pendingSave: { key: string; revision: number; write: Promise<void> } | undefined;
 const priceKey = (scope?: string) => scope === undefined ? storageKey : scopedKey(scope, 'prices.v1');
 const inForeground = () => AppState.currentState === 'active';
 function subscribeToVisibility(notify: () => void) {
@@ -24,10 +25,17 @@ export function persistDemoMarket(scope?: string) {
   const key = priceKey(scope);
   // Capture the executable marks at the caller's save boundary, before waiting
   // behind another native write. Wallet saves can then use the same boundary.
-  const saved = JSON.stringify(demoMarket.serialize());
-  return enqueueSave(() => AsyncStorage.setItem(key, saved));
+  const revision = demoMarket.getSnapshot().revision;
+  // Effect cleanup and the new inactive state can request the same save in one turn.
+  if (pendingSave?.key === key && pendingSave.revision === revision) return pendingSave.write;
+  const saved = demoMarket.stringify();
+  const write = enqueueSave(() => AsyncStorage.setItem(key, saved)).finally(() => {
+    if (pendingSave?.write === write) pendingSave = undefined;
+  });
+  pendingSave = { key, revision, write };
+  return write;
 }
-type DemoContextValue = { paused: boolean; setPaused: (paused: boolean) => void; ready: boolean; storageError: string; initializationError: string; retryInitialization: () => void; activate: () => () => void };
+type DemoContextValue = { paused: boolean; setPaused: (paused: boolean) => void; ready: boolean; storageError: string; retrySave: () => Promise<void>; initializationError: string; retryInitialization: () => void; activate: () => () => void };
 const DemoContext = createContext<DemoContextValue | null>(null);
 
 type DemoMarketProps = {
@@ -83,21 +91,26 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
     withStartupTimeout(restore(), 'Loading saved demo prices took too long. Try again. Saved prices have not been changed.').then(value => {
       if (!mounted) return;
       // A new learner must never inherit the previous learner's clock or quotes.
-      const prices = value === null ? createDemoMarket().serialize() : JSON.parse(value);
-      if (!demoMarket.restore(prices)) throw new Error('Invalid saved demo prices.');
+      const prices = value ?? createDemoMarket().stringify();
+      if (!demoMarket.restoreText(prices)) throw new Error('Invalid saved demo prices.');
       currentScope = storageScope;
       setLoadedScope(storageScope);
     }).catch(error => { if (mounted) setInitializationError(error instanceof Error && error.message === missingPricesMessage
       ? missingPricesMessage : 'Could not restore saved demo prices. Try again. Saved prices have not been changed.'); });
     return () => { mounted = false; };
   }, [initializationAttempt, restoredPrices, restoredWorkspace, storageScope, waiting]);
+  const retrySave = useCallback(async () => {
+    if (!ready) return;
+    try {
+      await persistDemoMarket(storageScope);
+      setStorageError('');
+    } catch {
+      setStorageError('Demo prices could not be saved on this device.');
+    }
+  }, [ready, storageScope]);
   useEffect(() => {
     if (!ready) return;
-    const save = () => {
-      void persistDemoMarket(storageScope).then(() => setStorageError('')).catch(() => {
-        setStorageError('Demo prices could not be saved on this device.');
-      });
-    };
+    const save = () => { void retrySave(); };
     if (paused || !foreground || !hasConsumers) { save(); return; }
     // Keep one continuous interval when a second screen or a challenge
     // subscribes. Replacing it on each handoff can keep postponing a tick.
@@ -107,8 +120,8 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
     }, 1000);
     const persistence = setInterval(save, 15000);
     return () => { running = false; clearInterval(timer); clearInterval(persistence); save(); };
-  }, [paused, foreground, hasConsumers, ready, storageScope]);
-  const value = useMemo(() => ({ paused, setPaused, ready, storageError, initializationError, retryInitialization, activate }), [paused, ready, storageError, initializationError, retryInitialization, activate]);
+  }, [paused, foreground, hasConsumers, ready, storageScope, retrySave]);
+  const value = useMemo(() => ({ paused, setPaused, ready, storageError, retrySave, initializationError, retryInitialization, activate }), [paused, ready, storageError, retrySave, initializationError, retryInitialization, activate]);
   return <DemoContext.Provider value={value}>{children}</DemoContext.Provider>;
 }
 
@@ -116,7 +129,7 @@ export function DemoMarketProvider({ children, storageScope, restored }: DemoMar
 export function useDemoMarketStatus() {
   const context = useContext(DemoContext);
   if (!context) throw new Error('DemoMarketProvider is missing.');
-  return { ready: context.ready, paused: context.paused, storageError: context.storageError, initializationError: context.initializationError, retryInitialization: context.retryInitialization };
+  return { ready: context.ready, paused: context.paused, storageError: context.storageError, retrySave: context.retrySave, initializationError: context.initializationError, retryInitialization: context.retryInitialization };
 }
 
 /** A root-level challenge with open positions remains a price consumer while
@@ -127,7 +140,7 @@ export function useChallengeMarketActivity(enabled: boolean) {
   useEffect(() => enabled && activate ? activate() : undefined, [activate, enabled]);
 }
 
-export function useDemoMarket({ active = false }: { active?: boolean } = {}) {
+export function useDemoMarket({ active = false, observe = true }: { active?: boolean; observe?: boolean } = {}) {
   const context = useContext(DemoContext);
   if (!context) throw new Error('DemoMarketProvider is missing.');
   const { activate } = context;
@@ -135,7 +148,7 @@ export function useDemoMarket({ active = false }: { active?: boolean } = {}) {
   useFocusEffect(useCallback(() => active ? activate() : undefined, [active, activate]));
   // An exposed challenge can keep the feed running while Trade is hidden.
   // Read the current snapshot on focus without rebuilding hidden charts.
-  const snapshot = useSyncExternalStore(focused ? demoMarket.subscribe : skipUpdates, demoMarket.getSnapshot, demoMarket.getSnapshot);
+  const snapshot = useSyncExternalStore(focused && observe ? demoMarket.subscribe : skipUpdates, demoMarket.getSnapshot, demoMarket.getSnapshot);
   const quotes = useMemo<Record<string, number>>(() => context.ready ? Object.fromEntries(Object.entries(snapshot.quotes).map(([symbol, quote]) => [symbol, quote.price])) : {}, [context.ready, snapshot]);
   return { market: demoMarket, snapshot, quotes, paused: context.paused, setPaused: context.setPaused, ready: context.ready, storageError: context.storageError };
 }

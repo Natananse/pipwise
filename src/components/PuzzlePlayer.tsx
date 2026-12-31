@@ -11,7 +11,7 @@ import { useLearnerRecord } from '../lib/learnerRecords';
 import { advance, emptyPractice, startPuzzle, validPractice, type PuzzleAction } from '../lib/practiceLog';
 import { feeCode, optionsInOrder, puzzleByCode, signedUSD, type Plot, type Puzzle } from '../lib/puzzles';
 import { AppButton, ErrorState, Label, LoadingState, Row } from './design';
-import { ReferenceScreen, referenceColors as c } from './reference';
+import { ReferenceScreen, useReferenceColors } from './reference';
 
 export function PuzzlePlot({ chart, height = 108 }: { chart: Plot; height?: number }) {
   const low = Math.min(...chart.values), span = Math.max(...chart.values) - low || 1;
@@ -19,15 +19,15 @@ export function PuzzlePlot({ chart, height = 108 }: { chart: Plot; height?: numb
   const step = 300 / (chart.values.length - 1);
   return <View accessible accessibilityLabel={chart.start + ', ' + chart.end} style={{ gap: 6 }}>
     <Svg width="100%" height={height} viewBox="0 0 320 108" preserveAspectRatio="none" aria-hidden>
-      {[14, 40, 66, 92].map(row => <Line key={row} x1={0} x2={320} y1={row} y2={row} stroke="#465249" strokeDasharray="4 5" />)}
+      {[14, 40, 66, 92].map(row => <Line key={row} x1={0} x2={320} y1={row} y2={row} stroke="#415C81" strokeDasharray="4 5" />)}
       {chart.range ? <>
-        <Line x1={160} x2={160} y1={14} y2={92} stroke="#BFEBD9" strokeWidth={5} />
+        <Line x1={160} x2={160} y1={14} y2={92} stroke="#EAF1FF" strokeWidth={5} />
         {[14,92].map(row => <Line key={row} x1={120} x2={200} y1={row} y2={row} stroke="white" strokeWidth={3} />)}
         <Circle cx={160} cy={53} r={7} fill="white" />
       </> : chart.values.slice(1).map((close, index) => {
         const open = chart.values[index];
         const x = 10 + (index + .5) * step, top = Math.min(y(open), y(close)), height = Math.max(2, Math.abs(y(open) - y(close)));
-        const color = close >= open ? '#62F0BC' : '#FF9487';
+        const color = close >= open ? '#A9C9FF' : '#FF9487';
         if (chart.hypotheticalAfter !== undefined) {
           return <Line key={index} x1={10 + index * step} y1={y(open)} x2={10 + (index+1) * step} y2={y(close)}
             stroke={color} strokeWidth={4} strokeDasharray={index >= chart.hypotheticalAfter ? '6 5' : undefined} />;
@@ -44,13 +44,14 @@ function Reveal({ children, delay = 0 }: { children: React.ReactNode; delay?: nu
   return <Animated.View entering={FadeInDown.delay(delay).duration(180).reduceMotion(ReduceMotion.System)}>{children}</Animated.View>;
 }
 export function Explanation({ puzzle, math }: { puzzle: Puzzle; math: boolean }) {
+  const c = useReferenceColors();
   const fees = puzzle.calculation;
   return <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>
     {fees && <View style={{ padding: 16, gap: 9, borderRadius: 18, backgroundColor: c.charcoal }}>
-      {([['Gross move', signedUSD(fees.gross), '#77F2C0'], ['Both fees', signedUSD(-fees.total, 5), '#FFAAA0'],
-        ['Net result', signedUSD(fees.net), fees.net < 0 ? '#FFAAA0' : '#77F2C0']] as const).map(([label, value, color], i) =>
+      {([['Gross move', signedUSD(fees.gross), '#A9C9FF'], ['Both fees', signedUSD(-fees.total, 5), '#FFAAA0'],
+        ['Net result', signedUSD(fees.net), fees.net < 0 ? '#FFAAA0' : '#A9C9FF']] as const).map(([label, value, color], i) =>
         <Reveal key={label} delay={i * 135}><Row style={{ flexWrap: 'wrap' }}><Label color="white">{label}</Label><Label bold size={i === 2 ? 23 : 17} color={color}>{value}</Label></Row></Reveal>)}
-      {math && <View style={{ gap: 6, paddingTop: 8, borderTopWidth: 1, borderColor: '#657069' }}>
+      {math && <View style={{ gap: 6, paddingTop: 8, borderTopWidth: 1, borderColor: '#415C81' }}>
         <Label color="white">Open · $1,085 × 0.0002 = ${fees.opening.toFixed(5)}</Label>
         <Label color="white">Close · ${(puzzle.chart.values.at(-1)! * 1000).toFixed(2)} × 0.0002 = ${fees.closing.toFixed(5)}</Label>
         <Label bold color="white">{signedUSD(fees.gross)} − ${fees.total.toFixed(5)} = {signedUSD(fees.net, 5)}</Label>
@@ -60,6 +61,7 @@ export function Explanation({ puzzle, math }: { puzzle: Puzzle; math: boolean })
   </View>;
 }
 export function PuzzlePlayer({ onCharts }: { onCharts: () => void }) {
+  const c = useReferenceColors();
   const { value, ready, update, error, retry } = useLearnerRecord('practice.v1', emptyPractice, validPractice);
   const [sharing, setSharing] = useState(false);
   const scroll = useRef<React.ElementRef<typeof ScrollView>>(null);
@@ -85,10 +87,10 @@ export function PuzzlePlayer({ onCharts }: { onCharts: () => void }) {
     <PracticeChooser log={value} update={update} onCharts={onCharts} />
     <View style={{ gap: 6, padding: small ? 12 : 16, borderRadius: 22, backgroundColor: c.charcoal }}>
       {height < 680 && !a.day
-        ? <Label color="#BFEBD9" bold size={12}>{puzzle.id} · {puzzle.source} · {puzzle.topic}</Label>
+        ? <Label color="#EAF1FF" bold size={12}>{puzzle.id} · {puzzle.source} · {puzzle.topic}</Label>
         : <>
-          <Label color="#BFEBD9" bold size={12}>{a.day ? 'Daily · ' + a.day : 'Can You Beat the Chart?'} · {puzzle.id}</Label>
-          <Label color="#BFEBD9" size={12}>{puzzle.source} · {puzzle.topic}</Label>
+          <Label color="#EAF1FF" bold size={12}>{a.day ? 'Daily · ' + a.day : 'Can You Beat the Chart?'} · {puzzle.id}</Label>
+          <Label color="#EAF1FF" size={12}>{puzzle.source} · {puzzle.topic}</Label>
         </>}
       <Label color="white" bold size={small ? 14 : 16}>{puzzle.facts}</Label>
       <Reveal><PuzzlePlot chart={puzzle.chart} height={small ? 72 : 100} /></Reveal>
@@ -101,7 +103,7 @@ export function PuzzlePlayer({ onCharts }: { onCharts: () => void }) {
         const status = answer ? selected ? '✓ Correct' : '✓ Answer' : selected ? 'Selected' : '';
         return <Pressable key={choice.id} accessibilityRole="button" accessibilityState={{ selected, disabled: !!chosen }}
           accessibilityLabel={[label, status].join(' ')} disabled={!!chosen} onPress={() => { revealFor.current = value.active; lightHaptic(); act('answer', choice.id); }}
-          style={({ pressed }) => ({ minHeight: small ? 48 : 52, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 1.5, borderColor: selected ? c.ink : c.line, borderRadius: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between', backgroundColor: pressed ? '#C8F169' : answer ? '#BDFADE' : selected ? '#FFE4DD' : 'white' })}>
+          style={({ pressed }) => ({ minHeight: small ? 48 : 52, paddingVertical: 10, paddingHorizontal: 18, borderWidth: 1.5, borderColor: selected && !answer ? c.red : answer || selected ? c.blue : c.line, borderRadius: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, justifyContent: 'space-between', backgroundColor: pressed || answer || selected ? c.selection : c.white })}>
           <Label bold size={17}>{label}</Label>{!!status && <Label bold>{status}</Label>}
         </Pressable>;
       })}
@@ -118,7 +120,7 @@ export function PuzzlePlayer({ onCharts }: { onCharts: () => void }) {
           if (viewport && viewport === scroll.current) viewport.scrollTo({ y, animated: false });
         });
       }}>
-        <Label bold color={correct ? '#10633D' : '#884026'}>Your pick · {chosen.label}. {chosen.feedback}</Label>
+        <Label bold color={correct ? c.blue : c.red}>Your pick · {chosen.label}. {chosen.feedback}</Label>
       </View>
       <Explanation puzzle={puzzle} math={a.math} />
       {!!puzzle.calculation && <AppButton compact variant="secondary" label={a.math ? 'Hide the math' : 'Show the math'} onPress={() => act('math')} />}

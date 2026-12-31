@@ -27,12 +27,12 @@ function fixture({ raw = null, read, write } = {}) {
 
 test('fresh and older display records receive safe defaults independently of onboarding', async () => {
   const h = fixture(); await h.store.load();
-  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, true);
+  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, false);
   assert.equal(h.store.getSnapshot().loaded, true);
   assert.equal(h.store.getServerSnapshot().loaded, false);
   assert.equal(h.writes.length, 0);
   const older = fixture({ raw: '{"rotation":"portrait"}' }); await older.store.load();
-  assert.equal(older.store.getSnapshot().rotation, 'portrait'); assert.equal(older.store.getSnapshot().immersive, true);
+  assert.equal(older.store.getSnapshot().rotation, 'portrait'); assert.equal(older.store.getSnapshot().immersive, false);
 });
 
 test('invalid or failed reads do not overwrite unread settings and can retry', async () => {
@@ -54,20 +54,20 @@ test('setters commit only after durable writes and queued different settings do 
   const h = fixture({ write: () => new Promise(resolve => { finish = resolve; }) }); await h.store.load();
   const rotation = h.store.setRotation('portrait'); await settle();
   assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().saving, true);
-  const immersive = h.store.setImmersive(false); await settle(); assert.equal(h.writes.length, 1);
+  const immersive = h.store.setImmersive(true); await settle(); assert.equal(h.writes.length, 1);
   finish(); await rotation; await settle();
   assert.equal(h.store.getSnapshot().rotation, 'portrait'); assert.equal(h.writes.length, 2);
   finish(); await immersive;
   const saved = JSON.parse(h.saved);
-  assert.equal(saved.rotation, 'portrait'); assert.equal(saved.immersive, false); assert.equal(h.store.getSnapshot().saving, false);
+  assert.equal(saved.rotation, 'portrait'); assert.equal(saved.immersive, true); assert.equal(h.store.getSnapshot().saving, false);
 });
 
 test('failed and timed-out writes preserve memory; retry stays behind the older physical write', async () => {
   let fail = true;
   const failed = fixture({ write: async () => { if (fail) throw new Error('storage internal detail'); } }); await failed.store.load();
-  await assert.rejects(failed.store.setImmersive(false), /Could not save display preferences/);
-  assert.equal(failed.store.getSnapshot().immersive, true); assert.doesNotMatch(failed.store.getSnapshot().error, /internal/);
-  fail = false; await failed.store.retry(); assert.equal(failed.store.getSnapshot().immersive, false);
+  await assert.rejects(failed.store.setImmersive(true), /Could not save display preferences/);
+  assert.equal(failed.store.getSnapshot().immersive, false); assert.doesNotMatch(failed.store.getSnapshot().error, /internal/);
+  fail = false; await failed.store.retry(); assert.equal(failed.store.getSnapshot().immersive, true);
 
   const pending = []; const h = fixture({ write: () => new Promise(resolve => pending.push(resolve)) }); await h.store.load();
   const first = h.store.setRotation('portrait'); void first.catch(() => {}); await settle();
@@ -82,19 +82,19 @@ test('reset invalidates old hydration and reloads the erased account generation'
   const h = fixture({ read: () => new Promise(resolve => reads.push(resolve)) });
   const old = h.store.load(); h.store.reset();
   reads[1](null); await settle();
-  reads[0]('{"rotation":"portrait","immersive":false}'); await old;
-  assert.equal(h.store.getSnapshot().loaded, true); assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, true);
+  reads[0]('{"rotation":"portrait","immersive":true}'); await old;
+  assert.equal(h.store.getSnapshot().loaded, true); assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, false);
 });
 
 test('deletion-aware queue cannot report a skipped save as successful or resurrect erased preferences', async () => {
   const h = fixture(); await h.store.load(); await h.store.setRotation('portrait');
   await h.persistence.pausePersistenceForAccountDeletion();
-  await assert.rejects(h.store.setImmersive(false), /Could not save display preferences/);
-  assert.equal(h.store.getSnapshot().immersive, true);
+  await assert.rejects(h.store.setImmersive(true), /Could not save display preferences/);
+  assert.equal(h.store.getSnapshot().immersive, false);
   assert.equal(h.writes.length, 1);
   assert.match(h.UI_PREFERENCES_KEY, /^(?:pips?wise[.\-])/);
   h.erase(); h.store.reset(); h.persistence.resumePersistenceAfterAccountDeletion(); await settle();
-  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, true);
+  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, false);
 });
 
 test('a timed-out read cannot commit its late value after a newer successful retry', async () => {
@@ -102,6 +102,30 @@ test('a timed-out read cannot commit its late value after a newer successful ret
   const h = fixture({ read: () => new Promise(resolve => reads.push(resolve)) });
   const old = h.store.load(); void old.catch(() => {}); h.expire(); await assert.rejects(old);
   const retry = h.store.retry(); reads[1](null); await retry;
-  reads[0]('{"rotation":"portrait","immersive":false}'); await settle();
-  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, true);
+  reads[0]('{"rotation":"portrait","immersive":true}'); await settle();
+  assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, false);
+});
+
+test('an explicit immersive choice survives an upgrade, independently of auto-hidden app navigation', async () => {
+  for (const immersive of [true, false]) {
+    const h = fixture({ raw: JSON.stringify({ version: 1, rotation: 'auto', immersive }) });
+    await h.store.load();
+    assert.equal(h.store.getSnapshot().immersive, immersive);
+    assert.equal(h.writes.length, 0);
+  }
+});
+
+test('always visible navigation and the first hint survive rotation changes and relaunch', async () => {
+  const h = fixture();
+  await h.store.load();
+  assert.ok(!h.store.getSnapshot().alwaysShowNavigation);
+  await h.store.save({ navigationHintSeen: true, alwaysShowNavigation: true });
+  await h.store.setRotation('portrait');
+  const next = fixture({ raw: h.saved });
+  await next.store.load();
+  assert.equal(next.store.getSnapshot().navigationHintSeen,true);
+  assert.equal(next.store.getSnapshot().alwaysShowNavigation,true);
+  await next.store.save({ alwaysShowNavigation:false });
+  assert.equal(JSON.parse(next.saved).alwaysShowNavigation,false);
+  await assert.rejects(next.store.save({ alwaysShowNavigation:'yes' }));
 });

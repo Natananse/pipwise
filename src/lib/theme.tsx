@@ -1,3 +1,4 @@
+import { tradeColors, darkTradeColors } from './tradeTheme';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useColorScheme } from 'react-native';
@@ -11,36 +12,29 @@ export const fonts = {
   bold: 'Manrope_700Bold',
   extraBold: 'Manrope_800ExtraBold',
 };
-const palette = {
-  primary: '#C8F169', onPrimary: '#0D1011',
-  darkBg: '#0D1011', darkSurface: '#161A1B', darkRaised: '#1D2224',
-  darkText: '#F4F3EF', darkSub: '#A3AAA7', darkBorder: '#2A3032',
-  darkUp: '#C8F169', darkDown: '#F08A82',
-  sheet: '#F4F3EF', sheetText: '#0D1011', sheetSub: '#5C615F',
-  sheetBorder: '#DDDFD8', sheetRaised: '#E8E9E2', sheetUp: '#117A4B', sheetDown: '#B83A33',
-  tab: '#161A1B', activeTab: '#FFFFFF', onActiveTab: '#0D1011',
-  overlay: '#00000099', transparent: 'transparent',
-};
-const light = {
-  ...palette, bg: '#F4F6F1', card: '#FFFFFF', raised: '#EBEFE7',
-  text: '#202622', sub: '#68736A', border: '#E1E6DE',
-  primary: '#202622', onPrimary: '#FFFFFF',
-  sheet: '#FFFFFF', sheetText: '#202622', sheetSub: '#68736A', sheetBorder: '#E1E6DE', sheetRaised: '#F0F3EC', sheetUp: '#138360', sheetDown: '#C44850',
-  tab: '#191D1B', activeTab: '#F5F7F2', onActiveTab: '#191D1B',
-  danger: '#C44850', up: '#138360', down: '#C44850',
-};
-const dark: typeof light = {
-  ...palette, bg: palette.darkBg, card: palette.darkSurface, raised: palette.darkRaised,
-  text: palette.darkText, sub: palette.darkSub, border: palette.darkBorder,
-  danger: palette.darkDown, up: palette.darkUp, down: palette.darkDown,
-};
+function palette(c: typeof tradeColors) {
+  return {
+    primary: c.primary, onPrimary: c.onPrimary, bg: c.bg, card: c.surface, raised: c.raised,
+    text: c.text, sub: c.sub, border: c.border, selection: c.selection, onSelection: c.onSelection,
+    danger: c.down, up: c.up, down: c.down,
+    darkBg: darkTradeColors.bg, darkSurface: darkTradeColors.surface, darkRaised: darkTradeColors.raised,
+    darkText: darkTradeColors.text, darkSub: darkTradeColors.sub, darkBorder: darkTradeColors.border,
+    darkUp: darkTradeColors.up, darkDown: darkTradeColors.down,
+    sheet: c.surface, sheetText: c.text, sheetSub: c.sub, sheetBorder: c.border,
+    sheetRaised: c.raised, sheetUp: c.up, sheetDown: c.down,
+    tab: '#102039', activeTab: '#EAF1FF', onActiveTab: '#163E98',
+    overlay: '#030C1D99', transparent: 'transparent',
+  };
+}
+const light = palette(tradeColors);
+const dark = palette(darkTradeColors);
 export type Colors = typeof light;
 const Ctx = createContext<{ colors: Colors; mode: Mode; setMode: (m: Mode) => void }>({ colors: dark, mode: 'dark', setMode: () => {} });
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const system = useColorScheme();
-  const [mode, setModeState] = useState<Mode>('dark');
-  useEffect(() => { AsyncStorage.getItem('theme').then((v) => v && setModeState(v as Mode)); }, []);
-  const setMode = (m: Mode) => { setModeState(m); AsyncStorage.setItem('theme', m); };
+  const [mode, setModeState] = useState<Mode>('system');
+  useEffect(() => { AsyncStorage.getItem('theme').then((v) => { if (v === 'system' || v === 'light' || v === 'dark') setModeState(v); }).catch(() => undefined); }, []);
+  const setMode = (m: Mode) => { setModeState(m); void AsyncStorage.setItem('theme', m).catch(() => undefined); };
   const isDark = mode === 'system' ? system === 'dark' : mode === 'dark';
   return <Ctx.Provider value={{ colors: isDark ? dark : light, mode, setMode }}>{children}</Ctx.Provider>;
 }
@@ -50,3 +44,4 @@ export function ThemeSurface({ tone, children, systemBars = false }: { tone: 'li
   return <Ctx.Provider value={{ ...theme, colors: tone === 'light' ? light : dark }}>{systemBars && <StartupSystemBars />}{children}</Ctx.Provider>;
 }
 export const useTheme = () => useContext(Ctx);
+export const useTradeColors = () => useTheme().colors === dark ? darkTradeColors : tradeColors;

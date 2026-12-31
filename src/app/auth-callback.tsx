@@ -50,6 +50,6 @@ export default function AuthCallback() {
   }, [attempt, beginPasswordRecovery, callbackUrl]);
 
   return <AuthFlowScreen title="Finishing account access" detail="We’re checking your secure sign-in link." icon="shield-checkmark-outline">
-    {error ? <><View accessibilityRole="alert"><Label color="#A33F32">{error}</Label></View><AppButton label="Try again" onPress={() => setAttempt(value => value + 1)} /><AppButton label="Back to sign in" variant="secondary" onPress={() => { void leave().catch(() => setFailure({ url: callbackUrl, attempt, message: 'Could not close this sign-in attempt. Please try again.' })); }} /></> : <View style={{ gap: 14, alignItems: 'center', paddingVertical: 12 }}><ActivityIndicator color="#63852D" /><Label color="#71766B">Connecting your account…</Label></View>}
+    {error ? <><View accessibilityRole="alert"><Label color="#A33F32">{error}</Label></View><AppButton label="Try again" onPress={() => setAttempt(value => value + 1)} /><AppButton label="Back to sign in" variant="secondary" onPress={() => { void leave().catch(() => setFailure({ url: callbackUrl, attempt, message: 'Could not close this sign-in attempt. Please try again.' })); }} /></> : <View style={{ gap: 14, alignItems: 'center', paddingVertical: 12 }}><ActivityIndicator color="#2459D3" /><Label color="#415C81">Connecting your account…</Label></View>}
   </AuthFlowScreen>;
 }

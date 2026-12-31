@@ -42,7 +42,7 @@ function fixture(initial = {}) {
     react, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native': { View: 'View', Pressable: 'Pressable' },
     'expo-router': { useIsFocused: () => true },
     '../lib/market': { marketTimeframes: ['1m', '5m', '15m', '1h', '4h', '1D'], marketData: { candles(asset, timeframe) { return new Promise((resolve, reject) => requests.push({ symbol: asset.symbol, timeframe, resolve, reject })); } } },
-    '../lib/theme': { useTheme: () => ({ colors }) },
+    './AdvancedIndicators': { AdvancedIndicators: 'AdvancedIndicators' }, '../lib/theme': { useTradeColors: () => {}, useTheme: () => ({ colors }) },
     '../lib/tradeTheme': { tradeColors: {}, tradeRadii: {}, tradeSpace: {} },
     '../lib/useReducedMotion': { useReducedMotion: () => false },
     './ContentState': { ContentState: 'ContentState' },

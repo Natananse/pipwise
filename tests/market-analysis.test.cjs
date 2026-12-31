@@ -15,7 +15,18 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const types = load('src/lib/marketTypes.ts', { './market': load('src/lib/market.ts') });
-const { analyzeMarket } = load('src/lib/marketAnalysis.ts', { './marketTypes': types });
+const { analyzeMarket, bollingerBands } = load('src/lib/marketAnalysis.ts', { './marketTypes': types });
+test('Bollinger study uses the latest 20 closes, population deviation and no synthetic history', () => {
+  const bars = Array.from({ length: 20 }, (_, i) => ({ close: i + 1 }));
+  assert.equal(bollingerBands(bars.slice(1)), null);
+  assert.equal(bollingerBands([...bars, {close: NaN}]), null);
+  const { middle, lower, upper } = bollingerBands([{close: 1000}, ...bars]);
+  assert.equal(middle, 10.5);
+  assert.equal(lower, middle - 2 * Math.sqrt(33.25));
+  assert.equal(upper, middle + 2 * Math.sqrt(33.25));
+  const flat = bollingerBands(Array(20).fill({close: 1.117}));
+  assert.equal(flat.lower, flat.upper);
+});
 const now = Date.parse('2026-11-05T12:00:00Z');
 const hour = 3600000;
 

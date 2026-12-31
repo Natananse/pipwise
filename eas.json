@@ -11,7 +11,8 @@
       "developmentClient": false,
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0"
+        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0",
+        "EXPO_PUBLIC_ADMOB_MODE": "test"
       },
       "android": {
         "buildType": "apk"
@@ -25,7 +26,8 @@
       "developmentClient": false,
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0"
+        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0",
+        "EXPO_PUBLIC_ADMOB_MODE": "off"
       },
       "ios": {
         "simulator": false
@@ -42,7 +44,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0"
+        "EXPO_PUBLIC_PREVIEW_ONBOARDING": "0",
+        "EXPO_PUBLIC_ADMOB_MODE": "off"
       }
     }
   },

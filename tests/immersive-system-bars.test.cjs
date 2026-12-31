@@ -110,7 +110,7 @@ test('startup and modal owners stay visible above hidden Trade, then release to 
   assert.equal(h.statuses()[0].props.hidden, false);
   assert.equal(h.statuses()[0].props.style, 'light');
   assert.equal(h.navigation()[0].props.hidden, false);
-  assert.equal(h.backgrounds.at(-1), '#0D1011');
+  assert.equal(h.backgrounds.at(-1), '#091427');
   h.startup(false);
   assert.equal(h.statuses()[0].props.hidden, true);
   const beforeModal = h.backgrounds.length;

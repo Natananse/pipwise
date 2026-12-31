@@ -4,9 +4,8 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, Switch, View, useWindowDimensions } from 'react-native';
 import { AppButton, Icon, Label, LoadingState, Row } from '../../components/design';
 import { PredictionChart } from '../../components/PredictionChart';
-import { ReferenceCard, ReferenceScreen, referenceColors as c } from '../../components/reference';
+import { ReferenceCard, ReferenceScreen, useReferenceColors } from '../../components/reference';
 import { chartPracticeRound, practiceRoundCount, Prediction } from '../../lib/chartPractice';
-import { ThemeSurface } from '../../lib/theme';
 import { useWorkspace } from '../../lib/workspace';
 import { fitChartHeight, responsiveLayout } from '../../lib/responsiveLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,11 +13,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 export default function Analyse() {
   const { loaded } = useWorkspace();
   const { open } = useLocalSearchParams<{ open?: string }>();
-  const [charts, setCharts] = useState(false);
-  return <ThemeSurface tone="light">{loaded ? charts && !open ? <ChartPractice onBack={() => setCharts(false)} /> : <PuzzlePlayer onCharts={() => { if (open) router.setParams({ open: undefined }); setCharts(true); }} /> : <LoadingState />}</ThemeSurface>;
+  return <>{!loaded ? <LoadingState /> : open === 'charts'
+    ? <ChartPractice onBack={() => router.setParams({ open: undefined })} />
+    : <PuzzlePlayer onCharts={() => router.setParams({ open: 'charts' })} />}</>;
 }
 function ChartPractice({ onBack }: { onBack: () => void }) {
-  const { practiceSet = 0, predictionAnswers, answerPrediction, update } = useWorkspace();
+  const c = useReferenceColors();
+  const { practiceSet = 0, predictionAnswers, answerPrediction, update, language } = useWorkspace();
+  const am = language === 'am';
   const allRounds = useMemo(() => Array.from({ length: practiceRoundCount }, (_, index) => chartPracticeRound(index, practiceSet)), [practiceSet]);
   const firstUnanswered = allRounds.findIndex(item => !predictionAnswers[item.id]);
   const [current, setCurrent] = useState(() => Math.max(0, firstUnanswered));
@@ -43,25 +45,36 @@ function ChartPractice({ onBack }: { onBack: () => void }) {
     update({ predictionAnswers: remaining, practiceSet: (practiceSet + 1) % 56 });
     setCurrent(0);
   };
-  return <ReferenceScreen key={round.id} contentStyle={{ paddingHorizontal: 16, paddingTop: layout.compactHeight ? 8 : 14, gap: layout.compactHeight ? 12 : 18 }} footer={answered ? <AppButton label={firstUnanswered < 0 ? 'Practice again' : 'Next chart'} onPress={next} /> : <Row style={{ gap: 14 }}><PredictionButton label="↓ Down" color="#B63842" onPress={() => choose('down')} /><PredictionButton label="↑ Up" color="#136D47" onPress={() => choose('up')} /></Row>}>
-    <Pressable accessibilityRole="button" onPress={onBack} style={{ minHeight: 48, justifyContent: 'center' }}><Label bold>← Back to puzzles</Label></Pressable>
-    <Row style={{ gap: 16 }}><View accessibilityRole="progressbar" accessibilityLabel="Chart practice" accessibilityValue={{ min: 0, max: practiceRoundCount, now: completed.length }} style={{ flex: 1, height: 12, borderRadius: 8, backgroundColor: '#EFF1F4', overflow: 'hidden' }}><View style={{ height: 12, width: `${completed.length / practiceRoundCount * 100}%`, backgroundColor: '#2FCA64', borderRadius: 8 }} /></View><Label muted size={13}>{completed.length}/{practiceRoundCount} answered</Label></Row>
+  const chartBack = am ? 'ወደ ጥያቄዎች ይመለሱ' : 'Back to puzzles';
+  const entry = round.entry.toFixed(round.asset.precision);
+  const exit = round.exit.toFixed(round.asset.precision);
+  const result = am
+    ? round.result === 'flat' ? 'አልተለወጠም · ነጥብ የለውም' : answer === round.result ? 'ትክክል' : 'ስህተት'
+    : round.result === 'flat' ? 'Flat · unscored' : answer === round.result ? 'Correct' : 'Incorrect';
+  const change = Math.abs((round.exit / round.entry - 1) * 100).toFixed(2);
+  return <ReferenceScreen key={round.id} contentStyle={{ paddingHorizontal: 16, paddingTop: layout.compactHeight ? 8 : 14, gap: layout.compactHeight ? 12 : 18 }} footer={answered
+    ? <AppButton label={firstUnanswered < 0 ? (am ? 'እንደገና ይለማመዱ' : 'Practice again') : (am ? 'ቀጣይ ገበታ' : 'Next chart')} onPress={next} />
+    : <Row style={{ gap: 14 }}><PredictionButton label={am ? '↓ ዝቅ' : '↓ Down'} color="#B63842" onPress={() => choose('down')} /><PredictionButton label={am ? '↑ ከፍ' : '↑ Up'} color="#137249" onPress={() => choose('up')} /></Row>}>
+    <Pressable accessibilityRole="button" accessibilityLabel={chartBack} onPress={onBack} style={{ minHeight: 48, justifyContent: 'center' }}><Label bold>← {chartBack}</Label></Pressable>
+    <Row style={{ gap: 16 }}><View accessibilityRole="progressbar" accessibilityLabel={am ? 'የገበታ ልምምድ' : 'Chart practice'} accessibilityValue={{ min: 0, max: practiceRoundCount, now: completed.length }} style={{ flex: 1, height: 12, borderRadius: 8, backgroundColor: '#EFF1F4', overflow: 'hidden' }}><View style={{ height: 12, width: `${completed.length / practiceRoundCount * 100}%`, backgroundColor: c.action, borderRadius: 8 }} /></View><Label muted size={13}>{completed.length}/{practiceRoundCount} {am ? 'ተመልሷል' : 'answered'}</Label></Row>
     <Label bold size={layout.compactHeight ? 15 : 18} color={c.ink}>{answered
-      ? `${round.result === 'flat' ? 'Flat · unscored' : answer === round.result ? 'Correct' : 'Incorrect'} · ${round.entry.toFixed(round.asset.precision)} → ${round.exit.toFixed(round.asset.precision)}`
-      : `Will the fifth new candle close above or below ${round.entry.toFixed(round.asset.precision)}?`}</Label>
-    <View style={{ marginHorizontal: -10, borderRadius: 22, overflow: 'hidden', backgroundColor: '#315657' }}>
-      <Row style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 0, justifyContent: 'flex-start', flexWrap: 'wrap' }}><Label size={14} bold color="white">{round.asset.symbol}</Label><View style={{ paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#F6F7FA', borderRadius: 6 }}><Label bold size={11} color={c.ink}>{round.frame.replace('h', 'H')}</Label></View><Label size={11} color="#E3F2F0">SIMULATED · CHART {current + 1}</Label></Row>
+      ? `${result} · ${entry} → ${exit}`
+      : am ? `አምስተኛው አዲስ ሻማ ከ${entry} በላይ ወይስ በታች ይዘጋል?` : `Will the fifth new candle close above or below ${entry}?`}</Label>
+    <View style={{ marginHorizontal: -10, borderRadius: 22, overflow: 'hidden', backgroundColor: c.charcoal }}>
+      <Row style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 0, justifyContent: 'flex-start', flexWrap: 'wrap' }}><Label size={14} bold color="white">{round.asset.symbol}</Label><View style={{ paddingHorizontal: 8, paddingVertical: 2, backgroundColor: '#F6F7FA', borderRadius: 6 }}><Label bold size={11} color={c.ink}>{round.frame.replace('h', 'H')}</Label></View><Label size={11} color="#EAF1FF">{am ? 'ልምምድ · ገበታ' : 'SIMULATED · CHART'} {current + 1}</Label></Row>
       <PredictionChart candles={answered ? [...round.visible, ...round.future] : round.visible} precision={round.asset.precision} indicators={indicators} revealed={answered} split={round.visible.length} height={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 132), 290, 140) : width > 1050 ? 390 : Math.max(290, Math.min(400, height - 430))} />
     </View>
-    <Row><Label size={13} color={c.ink} style={{ flex: 1 }}>7-period simple moving average{indicators ? ' · yellow line' : ''}</Label><Switch accessibilityLabel="Show 7-period simple moving average" value={indicators} onValueChange={setIndicators} trackColor={{ false: '#89938C', true: c.green }} thumbColor="white" /></Row>
-    {answered ? <ReferenceCard style={{ backgroundColor: answer === round.result ? '#EDF9F1' : '#FFF3F2', borderColor: answer === round.result ? '#C8EBD5' : '#F6D8D6', padding: 16 }}>
-      <Row><Icon name={answer === round.result ? 'checkmark-circle' : 'bulb-outline'} color={answer === round.result ? c.green : c.red} size={24} /><Label bold size={16} style={{ flex: 1 }} color={c.ink}>After five candles</Label></Row>
-      <Label size={13} color={c.ink}>You chose {answer.toUpperCase()}. The fifth candle after the dashed line closed at {round.exit.toFixed(round.asset.precision)}, {round.result.toUpperCase()} {Math.abs((round.exit / round.entry - 1) * 100).toFixed(2)}% from the last visible close.</Label>
-      <Label size={12} muted>A similar pattern can lead to a different outcome. These generated prices cannot predict a live market.</Label>
-    </ReferenceCard> : <Label muted size={13}>Compare the last visible close with the fifth new close. This simulated exercise has no effect on your wallet.</Label>}
-    <Row style={{ flexWrap: 'wrap' }}><Label muted size={13}>{completed.length ? `${score} of ${scored.length} correct` : 'Choose a direction to begin'}</Label><Pressable accessibilityRole="button" onPress={() => router.push('/portfolio')} style={{ minHeight: 44, justifyContent: 'center' }}><Label size={12} bold color={c.blue}>Portfolio analytics →</Label></Pressable></Row>
-    <Row style={{ justifyContent: 'center', flexWrap: 'wrap', gap: 6 }}>{allRounds.map((item, index) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={`Chart ${index + 1}, ${predictionAnswers[item.id] ? 'answered' : 'unanswered'}`} accessibilityState={{ selected: index === current }} onPress={() => setCurrent(index)} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 8, backgroundColor: index === current ? c.blue : predictionAnswers[item.id] ? '#E5F7EB' : '#FFFFFF', justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Label size={13} bold color={index === current ? 'white' : c.ink}>{index + 1}</Label></Pressable>)}</Row>
-    <Pressable accessibilityRole="button" accessibilityLabel="Open Market desk chart studies" onPress={() => router.push('/market-tools')} style={({ pressed }) => ({ padding: 16, minHeight: 64, gap: 5, backgroundColor: '#E5EEE3', borderRadius: 16, opacity: pressed ? 0.65 : 1 })}><Label bold size={14} color={c.ink}>Market desk chart studies →</Label><Label size={12} color={c.muted}>Explore EMA, RSI, MACD, ATR and breakout scenarios in Market desk.</Label></Pressable>
+    <Row><Label size={13} color={c.ink} style={{ flex: 1 }}>{am ? 'የ7 ሻማዎች ተንቀሳቃሽ አማካይ' : '7-period simple moving average'}{indicators && (am ? ' · ቢጫ መስመር' : ' · yellow line')}</Label><Switch accessibilityLabel={am ? 'የ7 ሻማዎችን አማካይ አሳይ' : 'Show 7-period simple moving average'} value={indicators} onValueChange={setIndicators} trackColor={{ false: '#5477AC', true: c.action }} thumbColor="white" /></Row>
+    {answered ? <ReferenceCard style={{ backgroundColor: c.selection, borderColor: answer === round.result ? c.blue : c.line, padding: 16 }}>
+      <Row><Icon name={answer === round.result ? 'checkmark-circle' : 'bulb-outline'} color={answer === round.result ? c.blue : c.red} size={24} /><Label bold size={16} style={{ flex: 1 }} color={c.ink}>{am ? 'ከአምስት ሻማዎች በኋላ' : 'After five candles'}</Label></Row>
+      <Label size={13} color={c.ink}>{am
+        ? `«${answer === 'up' ? 'ከፍ' : 'ዝቅ'}» መረጡ። ከተቆራረጠው መስመር በኋላ ያለው አምስተኛ ሻማ በ${exit} ተዘጋ። ከቀድሞው ዋጋ ${round.result === 'flat' ? 'አልተለወጠም' : change + (round.result === 'up' ? '% ከፍ ብሏል' : '% ዝቅ ብሏል')}።`
+        : `You chose ${answer.toUpperCase()}. The fifth candle after the dashed line closed at ${exit}, ${round.result.toUpperCase()} ${change}% from the last visible close.`}</Label>
+      <Label size={12} muted>{am ? 'ተመሳሳይ ቅርጽ የተለየ ውጤት ሊኖረው ይችላል። በእነዚህ የልምምድ ዋጋዎች የእውነተኛ ገበያን ሁኔታ መተንበይ አይቻልም።' : 'A similar pattern can lead to a different outcome. These generated prices cannot predict a live market.'}</Label>
+    </ReferenceCard> : <Label muted size={13}>{am ? 'የመጨረሻውን የሚታይ ሻማ መዝጊያ ዋጋ ከአምስተኛው አዲስ ሻማ መዝጊያ ዋጋ ጋር ያወዳድሩ። ይህ ልምምድ ሂሳብዎን አይቀይርም።' : 'Compare the last visible close with the fifth new close. This simulated exercise has no effect on your wallet.'}</Label>}
+    <Row style={{ flexWrap: 'wrap' }}><Label muted size={13}>{completed.length ? (am ? `ከ${scored.length} ውስጥ ${score} ትክክል` : `${score} of ${scored.length} correct`) : (am ? 'ለመጀመር አቅጣጫ ይምረጡ' : 'Choose a direction to begin')}</Label><Pressable accessibilityRole="button" onPress={() => router.push('/portfolio')} style={{ minHeight: 48, justifyContent: 'center' }}><Label size={12} bold color={c.blue}>{am ? 'የፖርትፎሊዮ ትንታኔ' : 'Portfolio analytics'} →</Label></Pressable></Row>
+    <Row style={{ justifyContent: 'center', flexWrap: 'wrap', gap: 6 }}>{allRounds.map((item, index) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={am ? `ገበታ ${index + 1}፣ ${predictionAnswers[item.id] ? 'ተመልሷል' : 'አልተመለሰም'}` : `Chart ${index + 1}, ${predictionAnswers[item.id] ? 'answered' : 'unanswered'}`} accessibilityState={{ selected: index === current }} onPress={() => setCurrent(index)} style={({ pressed }) => ({ minWidth: 48, minHeight: 48, borderRadius: 8, backgroundColor: index === current ? c.action : predictionAnswers[item.id] ? c.selection : c.white, justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Label size={13} bold color={index === current ? 'white' : c.ink}>{index + 1}</Label></Pressable>)}</Row>
+    <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የገበያ ገበታ ጥናቶችን ይክፈቱ' : 'Open Market desk chart studies'} onPress={() => router.push('/market-tools')} style={({ pressed }) => ({ padding: 16, minHeight: 64, gap: 5, backgroundColor: c.selection, borderRadius: 16, opacity: pressed ? 0.65 : 1 })}><Label bold size={14} color={c.ink}>{am ? 'የገበያ ገበታ ጥናቶች' : 'Market desk chart studies'} →</Label><Label size={12} color={c.muted}>{am ? 'EMA፣ RSI፣ MACD፣ ATR እና ዋጋ ከነበረበት ወሰን ሲወጣ ሊፈጠሩ የሚችሉ ሁኔታዎችን ይመልከቱ።' : 'Explore EMA, RSI, MACD, ATR and breakout scenarios in Market desk.'}</Label></Pressable>
   </ReferenceScreen>;
 }
 function PredictionButton({ label, color, onPress }: { label: string; color: string; onPress: () => void }) {

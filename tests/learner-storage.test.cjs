@@ -16,9 +16,10 @@ function load(file, imports = {}) {
 }
 
 const market = load('market.ts');
-const simulator = load('simulator.ts', { './market': market });
+const contracts = load('contracts.ts');
+const simulator = load('simulator.ts', { './market': market, './contracts': contracts });
 const engine = load('demoMarket.ts', { './market': market, './marketTypes': load('marketTypes.ts', { './market': market }) });
-const wallet = load('walletPersistence.ts', { './market': market });
+const wallet = load('walletPersistence.ts', { './market': market, './contracts': contracts, './simulator': simulator });
 const persistence = load('persistence.ts');
 const legacyKey = 'pipswise.workspace.v1';
 const priceKey = 'pipwise-moving-demo-v1';
@@ -157,7 +158,7 @@ test('a missing v1 wallet cannot turn into a fresh account during migration, and
 
 test('mounted routes wait for a resolved learner, and expired callbacks cannot recreate deleted activity', async () => {
   const h = fixture([]);
-  const records = load('learnerRecord.ts', { './learnerStorage': h });
+  const records = load('learnerRecord.ts', { './learnerStorage': h, './startupTasks': load('startupTasks.ts') });
   const session = { ready: false, demo: false, session: null };
   const workspace = { storageScope: 'demo', loaded: false };
   const subscriptions = [];
@@ -304,6 +305,7 @@ test('a trade saving during an account switch finishes only in the original wall
       return [slots[index], value => { slots[index] = value; }];
     },
     useRef(initial) { return slots[cursor++] ??= { current: initial }; },
+    useCallback(callback) { return callback; },
     useEffect(effect) { const index = cursor++; if (!(index in slots)) slots[index] = effect(); },
   };
   react.default = react;
@@ -326,7 +328,8 @@ test('a trade saving during an account switch finishes only in the original wall
     if (key === h.scopedKey(h.a, 'workspace.v2')) await gate.promise;
     return write(key, data);
   };
-  const trade = account.trade(market.assets[0], 'buy', 100);
+  const trade = account.trade(market.assets[0], 'buy', 1000, undefined, undefined, undefined,
+    { lots: 0.01, leverage: 1, automaticExits: false });
   await new Promise(resolve => setImmediate(resolve));
   for (const slot of slots) if (typeof slot === 'function') slot();
   account.update({ bookmarks: ['private draft'] });

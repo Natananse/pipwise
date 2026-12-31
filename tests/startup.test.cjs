@@ -74,11 +74,12 @@ test('acknowledgement is saved on the disclaimer screen before navigation and on
         session.disclaimerAccepted = true;
       },
     };
-    const react = { createElement: (type, props, ...children) => ({ type, props, children }), useState: value => [value, () => {}] };
+    const react = { createElement: (type, props, ...children) => ({ type, props, children }), useState: value => [value, () => {}], useRef: current => ({ current }) };
     react.default = react;
     const { default: Disclaimer } = local({
       react, 'expo-router': { router: { replace: route => calls.push(route) } },
       '../lib/session': { useSession: () => session },
+      '../lib/workspace': { useWorkspace: () => ({ t: value => value }) },
       '../components/design': { AppButton: 'AppButton', Label: 'Label' },
       '../components/LegalPage': { LegalPage: 'LegalPage', LegalSection: 'LegalSection', LegalText: 'LegalText' },
     })('src/app/disclaimer');
@@ -88,7 +89,8 @@ test('acknowledgement is saved on the disclaimer screen before navigation and on
     await button().onPress();
     assert.deepEqual(calls, ['accept']);
     fail = false;
-    await button().onPress();
+    const current = button();
+    await Promise.all([current.onPress(), current.onPress()]);
     const next = account === 'guest' ? '/auth' : '/practice';
     assert.deepEqual(calls, ['accept', 'accept', next]);
     assert.equal(button().label, 'Continue');
@@ -158,6 +160,18 @@ test('the explicit questions entry opens question one without accepting arbitrar
   for (const start of [undefined, '', 'welcome', '2', '4', '5', '-1', 'Questions', [], ['questions'], ['questions', '4']]) {
     assert.equal(onboardingStartStep(start), 0);
   }
+});
+
+test('only explicit Settings reviews survive the completed setup redirect, after recovery, disclaimer and login', () => {
+  const review = (start, extra) => redirectWithAnswers(completeAnswers, { top: 'onboarding', start, ...extra });
+  for (const start of ['questions', 'language']) {
+    assert.equal(review(start), null);
+    assert.equal(review(start, { passwordRecovery: true }), '/reset-password');
+    assert.equal(review(start, { disclaimerAccepted: false }), '/disclaimer');
+    assert.equal(review(start, { authenticated: false }), '/auth');
+    assert.equal(review(start, { top: 'auth' }), '/practice');
+  }
+  for (const start of [undefined, '3', 'Language', ['questions']]) assert.equal(review(start), '/practice');
 });
 
 test('cold confirmation and recovery links finish before onboarding and authentication redirects', () => {

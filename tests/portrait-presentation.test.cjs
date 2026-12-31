@@ -105,7 +105,7 @@ function fixture({ startup = false, platform = 'android', width = 844, height = 
 test('a delayed portrait window cannot start the welcome hidden or consume its visible animation time', () => {
   const h = fixture({ startup: true });
   assert.equal(h.starts, 0); assert.equal(h.node('Probe'), undefined);
-  assert.equal(h.node('View').props.style.backgroundColor, '#0D1011');
+  assert.equal(h.node('View').props.style.backgroundColor, '#091427');
   h.advance(9999); assert.equal(h.starts, 0);
   h.advance(1); assert.match(h.text(), /Turn your device upright/);
   assert.ok(h.node('ScrollView'), 'Failure guidance remains scrollable with large text');
@@ -147,4 +147,24 @@ test('unknown native dimensions wait, web remains responsive, and cleanup remove
   assert.equal(h.starts, 0); assert.equal(h.timerCount, 1); h.unmount(); assert.equal(h.timerCount, 0);
   const web = fixture({ startup: true, platform: 'web' });
   assert.equal(web.starts, 1); assert.equal(web.timerCount, 0); web.unmount();
+});
+
+test('wide Android launch and setup remain usable when the OS retains landscape on a tablet', () => {
+  const splash = fixture({ startup: true, width: 1200, height: 800 });
+  assert.equal(splash.starts, 1);
+  assert.equal(splash.timerCount, 0);
+  splash.advance(11000);
+  assert.doesNotMatch(splash.text(), /Turn your device upright/);
+  splash.unmount();
+
+  const wizard = fixture({ width: 1024, height: 600 });
+  wizard.draft('saved choice');
+  assert.equal(wizard.timerCount, 0);
+  assert.equal(wizard.all().find(node => node.props.importantForAccessibility === 'auto').props.pointerEvents, 'auto');
+  wizard.window(1024, 599);
+  assert.equal(wizard.timerCount, 1);
+  wizard.window(1024, 600);
+  assert.equal(wizard.node('Probe').props.draft, 'saved choice');
+  assert.equal(wizard.timerCount, 0);
+  wizard.unmount();
 });

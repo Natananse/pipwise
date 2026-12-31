@@ -14,6 +14,8 @@ export type LessonProgress = {
   version: 1;
   first: Record<string, boolean>;
   days?: string[];
+  // Read old account backups without granting or requiring ad credits.
+  seasonRewards?: Partial<Record<number, 1 | 2>>;
   course: Record<string, Attempt>;
   practice: Record<string, Attempt>;
 };
@@ -78,8 +80,29 @@ function validDays(days?: string[]) {
     typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day));
 }
 
+const seasonSize = 10;
+const seasonCount = Math.ceil(lessons.length / seasonSize);
+/** Use one set of boundaries for the roadmap and unlock checks. Content
+ * chapters remain available as a separate way to browse the same lessons.
+ */
+export const lessonSeasons = Array.from({ length: seasonCount }, (_, index) => {
+  const start = index * seasonSize;
+  const last = Math.min(start + seasonSize, lessons.length);
+  return { season: index + 1, first: start + 1, last, lessons: lessons.slice(start, last) };
+});
+
+function rewardedSeason(season: number) {
+  return Number.isInteger(season) && season >= 2 && season <= seasonCount;
+}
+
+function validSeasonRewards(rewards: LessonProgress['seasonRewards']) {
+  return rewards === undefined || (record(rewards) && Object.entries(rewards).every(([key, earned]) =>
+    String(Number(key)) === key && rewardedSeason(Number(key)) && (earned === 1 || earned === 2)));
+}
+
 export function validProgress(value: LessonProgress) {
   return !!value && value.version === 1 && validDays(value.days) && record(value.first) && record(value.course) && record(value.practice)
+    && validSeasonRewards(value.seasonRewards)
     && Object.entries(value.first).every(([id, score]) => typeof score === 'boolean' && Object.hasOwn(exercises, id) && exercises[id].kind !== 'reflect')
     && Object.entries(value.course).every(([id, attempt]) => validAttempt(id, attempt))
     && Object.entries(value.practice).every(([id, attempt]) => validAttempt(id, attempt));

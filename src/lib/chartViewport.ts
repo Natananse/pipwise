@@ -49,11 +49,13 @@ export function reprojectInspection(inspection: { active: boolean; x: number; y:
   return { active: true, x: next.left + ratio * next.width, y };
 }
 
+export const minimumChartBars = 12;
+
 export function clampViewport(viewport: ChartViewport, length: number): ChartViewport {
   'worklet';
   const total = dataLength(length);
   if (!total) return { start: 0, count: 0 };
-  const count = bound(finite(viewport.count, Math.min(12, total)), Math.min(12, total), total);
+  const count = bound(finite(viewport.count, Math.min(minimumChartBars, total)), Math.min(minimumChartBars, total), total);
   return { start: bound(finite(viewport.start, 0), 0, total - count), count };
 }
 
@@ -64,15 +66,15 @@ export function initialViewport(length: number, preferred = 80): ChartViewport {
   return { start: total - viewport.count, count: viewport.count };
 }
 
-/** Scale and translation are relative to the viewport captured at gesture begin. */
-export function zoomViewport(viewport: ChartViewport, scale: number, anchorRatio: number, length: number): ChartViewport {
+/** Keep the same candle under a stationary tap or a moving pinch midpoint. */
+export function zoomViewport(viewport: ChartViewport, scale: number, anchorRatio: number, length: number, nextRatio = anchorRatio): ChartViewport {
   'worklet';
   const current = clampViewport(viewport, length);
   if (current.count <= 1 || !Number.isFinite(scale) || scale <= 0) return current;
   const ratio = bound(finite(anchorRatio, 0.5), 0, 1);
   const next = clampViewport({ start: 0, count: 1 + (current.count - 1) / scale }, length);
   const anchor = current.start + ratio * (current.count - 1);
-  return clampViewport({ start: anchor - ratio * (next.count - 1), count: next.count }, length);
+  return clampViewport({ start: anchor - bound(finite(nextRatio, ratio), 0, 1) * (next.count - 1), count: next.count }, length);
 }
 
 export function panViewport(viewport: ChartViewport, translationX: number, plotWidth: number, length: number): ChartViewport {
@@ -220,7 +222,7 @@ function orderedSamples(first: number, minimum: number, maximum: number, last: n
  * At most budget OHLC bars and 4 * budget points per continuous line are emitted;
  * exact cached interval aggregation avoids rescanning the full source on frames.
  */
-export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartViewport, inputLayout: ChartLayout, average: boolean, budget = 160, priceOffset = 0): ChartGeometry {
+export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartViewport, inputLayout: ChartLayout, average: boolean, budget = 160, priceOffset = 0, mode: 'Line' | 'Candles' | 'Both' = 'Both'): ChartGeometry {
   'worklet';
   const length = prepared.candles.length;
   const current = clampViewport(viewport, length);
@@ -272,30 +274,33 @@ export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartV
     const start = render.start + Math.floor(index * renderLength / bucketCount);
     const end = render.start + Math.floor((index + 1) * renderLength / bucketCount);
     const bucket = rangeBucket(prepared, start, end);
-    const x = coordinate(projectX((start + end - 1) / 2, current, layout));
-    const openY = coordinate(projectY(bucket.open, result.low, result.high, layout));
-    const closeY = coordinate(projectY(bucket.close, result.low, result.high, layout));
-    const highY = coordinate(projectY(bucket.high, result.low, result.high, layout));
-    const lowY = coordinate(projectY(bucket.low, result.low, result.high, layout));
-    const left = coordinate(x - result.candleWidth / 2);
-    const right = coordinate(x + result.candleWidth / 2);
-    // Thin bodies and dojis straddle their actual price instead of extending below it.
-    const half = Math.max(Math.min(0.65, layout.height / 2), Math.abs(openY - closeY) / 2);
-    const top = coordinate((openY + closeY) / 2 - half);
-    const bottom = coordinate((openY + closeY) / 2 + half);
-    const body = `M${left},${top}L${right},${top}L${right},${bottom}L${left},${bottom}Z`;
-    const wick = `M${x},${highY}L${x},${lowY}`;
-    if (bucket.close >= bucket.open) { result.upBodyPath += body; result.upWickPath += wick; }
-    else { result.downBodyPath += body; result.downWickPath += wick; }
-
-    const closePoints = orderedSamples(bucket.start, bucket.minCloseIndex, bucket.maxCloseIndex, bucket.end - 1);
-    for (let point = 0; point < closePoints.length; point += 1) {
-      const sourceIndex = closePoints[point];
-      const pointX = coordinate(projectX(sourceIndex, current, layout));
-      const pointY = coordinate(projectY(prepared.candles[sourceIndex].close, result.low, result.high, layout));
-      if (!result.linePath) firstLineX = pointX;
-      lastLineX = pointX;
-      result.linePath += `${result.linePath ? 'L' : 'M'}${pointX},${pointY}`;
+    if (mode !== 'Line') {
+      const x = coordinate(projectX((start + end - 1) / 2, current, layout));
+      const openY = coordinate(projectY(bucket.open, result.low, result.high, layout));
+      const closeY = coordinate(projectY(bucket.close, result.low, result.high, layout));
+      const highY = coordinate(projectY(bucket.high, result.low, result.high, layout));
+      const lowY = coordinate(projectY(bucket.low, result.low, result.high, layout));
+      const left = coordinate(x - result.candleWidth / 2);
+      const right = coordinate(x + result.candleWidth / 2);
+      // Thin bodies and dojis straddle their actual price instead of extending below it.
+      const half = Math.max(Math.min(0.65, layout.height / 2), Math.abs(openY - closeY) / 2);
+      const top = coordinate((openY + closeY) / 2 - half);
+      const bottom = coordinate((openY + closeY) / 2 + half);
+      const body = `M${left},${top}L${right},${top}L${right},${bottom}L${left},${bottom}Z`;
+      const wick = `M${x},${highY}L${x},${lowY}`;
+      if (bucket.close >= bucket.open) { result.upBodyPath += body; result.upWickPath += wick; }
+      else { result.downBodyPath += body; result.downWickPath += wick; }
+    }
+    if (mode !== 'Candles') {
+      const closePoints = orderedSamples(bucket.start, bucket.minCloseIndex, bucket.maxCloseIndex, bucket.end - 1);
+      for (let point = 0; point < closePoints.length; point += 1) {
+        const sourceIndex = closePoints[point];
+        const pointX = coordinate(projectX(sourceIndex, current, layout));
+        const pointY = coordinate(projectY(prepared.candles[sourceIndex].close, result.low, result.high, layout));
+        if (!result.linePath) firstLineX = pointX;
+        lastLineX = pointX;
+        result.linePath += `${result.linePath ? 'L' : 'M'}${pointX},${pointY}`;
+      }
     }
     if (average && bucket.firstAverageIndex >= 0) {
       const averagePoints = orderedSamples(bucket.firstAverageIndex, bucket.minAverageIndex, bucket.maxAverageIndex, bucket.lastAverageIndex);

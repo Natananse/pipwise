@@ -37,7 +37,7 @@ function candles(length) {
 
 // Runs the actual renderer/readout functions with deterministic hook lifetimes,
 // UI reactions and delayed completions. It does not model native SVG or touch delivery.
-function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false } = {}) {
+function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false, inspectionOnly = false, latestPrice, plotW = 280 } = {}) {
   const math = load('src/lib/chartViewport.ts');
   const records = [], rnJobs = [], timers = new Map(), delayCalls = [];
   let current, now = 1000, revision = 0, publications = 0, cancelled = 0;
@@ -133,7 +133,7 @@ function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = 
   }, { Date: Clock });
   const paint = { line: '#111', price: '#123', onPrice: '#fff', grid: '#ddd', axis: '#888', up: '#0a0', down: '#a00', text: '#222' };
   const values = { prepared: shared(math.prepareChartData(candles(length))), viewport: shared(viewport), crosshair: shared({ active: false, x: 0, y: 0 }) };
-  const layout = { width: 360, height: 300, plotW: 280, precision: 2, frame };
+  const layout = { width: plotW + 80, height: 300, plotW, precision: 2, frame };
   function render(record) {
     current = record; record.cursor = 0; record.effects = []; record.dirty = false;
     record.tree = record.component(record.props);
@@ -161,11 +161,11 @@ function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = 
     }
     dueTimers(); flushRN();
   }
-  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
+  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, latestPrice, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
   const axesNode = walk(plot.tree, node => node.type?.name === 'ChartAxes')[0];
   assert.ok(axesNode, 'Actual plot must include its private axes component');
   const axes = mount(axesNode.type, axesNode.props);
-  const readout = mount(renderer.ChartReadout, { ...values, ...layout, axisColor: paint.axis, up: paint.up, down: paint.down, muted: '#999' });
+  const readout = mount(renderer.ChartReadout, { ...values, ...layout, axisColor: paint.axis, up: paint.up, down: paint.down, muted: '#999', inspectionOnly });
   reactToInputs();
   return {
     plot, axes, readout, paint, values, math, delayCalls,
@@ -245,9 +245,34 @@ test('daily chart axes show calendar dates and the readout names its UTC date an
   assert.match(text(h.readout.tree), /2026-11-12 · UTC date anchor/);
 });
 
+test('Trade sends only the axes once per price tick while the OHLC overlay is hidden', () => {
+  const h = fixture({ inspectionOnly: true });
+  assert.equal(h.readout.tree, null);
+  h.advance(100);
+  assert.equal(h.publications, 1);
+  for (let i = 0; i < 10; i++) {
+    h.frame(900, values => { values.viewport.value = { start: i, count: 12 }; });
+    h.advance(100);
+    assert.equal(h.publications, i + 2);
+  }
+  h.frame(20, values => { values.crosshair.value = { active: true, x: 150, y: 60 }; });
+  assert.match(text(h.readout.tree), /Selected bar/);
+  h.frame(20, values => { values.crosshair.value = { active: true, x: 30, y: 60 }; });
+  h.frame(20, values => { values.crosshair.value = { active: false, x: 30, y: 60 }; });
+  h.advance(100);
+  assert.equal(h.readout.tree, null, 'A pending readout must not reappear on release');
+});
+
+test('narrow plots retain the endpoint times without colliding with a middle label', () => {
+  const h = fixture({ plotW: 96 });
+  assert.deepEqual(walk(h.axes.tree, node => node.type === 'Text' && node.props.y === 292).map(text), ['11-04', '11-14']);
+});
+
 test('throttled static readouts publish their final state after 90ms even with system reduced motion', () => {
   const h = fixture({ reducedMotion: true });
   const initial = h.publications;
+  assert.equal(h.timers, 0, 'Immediate text updates never schedule a duplicate render');
+  h.frame(10, values => { values.viewport.value = { start: 2.9, count: 12.4 }; });
   h.frame(20, values => { values.viewport.value = { start: 3.3, count: 12.4 }; });
   h.frame(20, values => { values.viewport.value = { start: 4.3, count: 12.4 }; });
   assert.equal(h.publications, initial, 'Text must not publish for every input frame inside the 80ms throttle');
@@ -273,6 +298,8 @@ test('empty input clears OHLC and cancels old delayed text; unmount removes pend
   h.advance(100);
   assert.doesNotMatch(text(h.readout.tree), /213\.00|215\.00/);
   h.setCandles(candles(40));
+  assert.equal(h.timers, 0);
+  h.frame(20, values => { values.viewport.value = { start: 6.3, count: 12.4 }; });
   assert.ok(h.timers > 0);
   h.unmount();
   const before = h.publications;
@@ -290,4 +317,19 @@ test('a flat close is neutral and multi-day intraday axes distinguish successive
   assert.deepEqual(walk(h.axes.tree, node => node.type === 'Text' && node.props.y === 292).map(text), ['11-01', '11-02', '11-03']);
   assert.match(text(h.readout.tree), /→ 212\.00/);
   assert.doesNotMatch(text(h.readout.tree), /↗|↘/);
+});
+
+test('a live quote leads the delayed axis snapshot without replacing historical or cursor prices', () => {
+  const h = fixture({ viewport: { start: 12, count: 28 }, latestPrice: 238.72 });
+  const badge = () => text(walk(h.axes.tree, node => node.type === 'Text' && node.props.fill === h.paint.onPrice)[0]);
+  assert.equal(badge(), '238.72');
+  h.frame(100, values => { values.crosshair.value = { active: true, x: 100, y: 98 }; });
+  assert.notEqual(badge(), '238.72');
+  h.frame(100, values => {
+    values.crosshair.value = { active: false, x: 0, y: 0 };
+    values.viewport.value = { start: 0, count: 12 };
+  });
+  assert.equal(badge(), '211.00');
+  h.frame(100, values => { values.viewport.value = { start: 12, count: 28 }; });
+  assert.equal(badge(), '238.72');
 });

@@ -28,7 +28,7 @@ function mount(restored, reducedMotion = false) {
       return {value:stored,ready:true,update(fn) { stored=fn(stored); assert.ok(valid(stored)); }};
     }},
     './design': {Label, AppButton, Row:'Row', LoadingState:'Loading'},
-    './reference':{ReferenceScreen:'Screen',referenceColors:{}},
+    './reference':{ReferenceScreen:'Screen',useReferenceColors:()=>({})},
   },{requestAnimationFrame:fn=>fn()});
   const {PuzzlePlayer} = load('src/components/PuzzlePlayer');
   function render() {

@@ -9,7 +9,7 @@ function load(file, imports = {}, globals = {}) {
     { module, exports: module.exports, require: name => { assert.ok(name in imports, `Unexpected import ${name}`); return imports[name]; }, ...globals });
   return module.exports;
 }
-function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {}, activatingAtMount = false } = {}) {
+function fixture({ screen = { active: true }, props = {}, read = () => Promise.resolve(null), workspaceRead = () => Promise.resolve(null), write = async () => {}, activatingAtMount = false } = {}) {
   let clock = Date.UTC(2026, 10, 5, 12);
   class Clock extends Date { static now() { return clock; } }
   const intervals = new Map(), timeouts = new Map(), listeners = new Set(), writes = [];
@@ -88,7 +88,7 @@ function fixture({ props = {}, read = () => Promise.resolve(null), workspaceRead
       dirty = false; pending = [];
       contextValue = renderComponent('provider', () => provider.DemoMarketProvider({ children: null, ...props })).props.value;
       renderComponent('challenge', () => provider.useChallengeMarketActivity(exposed));
-      value = renderComponent('screen', () => provider.useDemoMarket({ active: true }));
+      value = renderComponent('screen', () => provider.useDemoMarket(screen));
       pending.forEach(effect => effect());
       if (!dirty) return;
     }
@@ -236,6 +236,23 @@ test('queued price saves retain the executable marks from each caller save bound
   h.unmount();
 });
 
+test('a manual save retry keeps the current quotes without reloading the market', async () => {
+  let fail = true;
+  const h = fixture({ write: async () => { if (fail) throw new Error('storage unavailable'); } });
+  await h.settle();
+  h.tick();
+  h.focus(false);
+  await h.settle();
+  const saved = h.engine.demoMarket.stringify();
+  assert.ok(h.context.storageError);
+  fail = false;
+  await h.context.retrySave();
+  await h.settle();
+  assert.equal(h.context.storageError, '');
+  assert.equal(JSON.stringify(h.writes.at(-1).value), saved);
+  h.unmount();
+});
+
 test('a successful retry clears a previous demo-price save error', async () => {
   let fail = true;
   const h = fixture({ write: async () => { if (fail) throw new Error('storage unavailable'); } });
@@ -291,4 +308,51 @@ test('scoped restore waits for the learner and never writes marks to the wrong o
   assert.ok(h.writes.every(({ key, value }) => value.quotes['EUR/USD'].price === (key === 'learner-a.prices.v1' ? moved : start)));
   assert.equal(h.writes.at(-1).key, 'learner-b.prices.v1');
   h.unmount();
+});
+
+test('pausing the clock coalesces identical pending writes and a later tick gets a separate save', async () => {
+  const h = fixture();
+  await h.settle();
+  const count = h.writes.length;
+  h.tick();
+  h.state('background');
+  await h.settle();
+  assert.equal(h.writes.length, count + 1);
+  const stopped = h.writes.at(-1).value;
+  h.state('active');
+  h.tick();
+  await h.persist();
+  assert.equal(h.writes.at(-1).value.asOf, stopped.asOf + 1000);
+  h.unmount();
+});
+
+test('direct text persistence retains v1 prices and rejects damaged saves without mutating the feed', async () => {
+  const h = fixture();
+  await h.settle();
+  const feed = h.engine.demoMarket;
+  const legacy = JSON.stringify(feed.serialize());
+  assert.equal(feed.stringify(), legacy);
+  h.tick();
+  assert.equal(feed.restoreText(legacy), true);
+  const snapshot = feed.getSnapshot();
+  assert.equal(snapshot.asOf, JSON.parse(legacy).asOf);
+  for (const damaged of ['', '{', 'null', legacy.replace('"version":1', '"version":2')]) {
+    assert.equal(feed.restoreText(damaged), false);
+    assert.equal(feed.getSnapshot(), snapshot);
+  }
+  h.unmount();
+});
+
+test('a profile with no moving positions neither starts the price clock nor redraws for an active challenge', async () => {
+  const screen = { active: false, observe: false };
+  const h = fixture({ screen });
+  await h.settle();
+  assert.equal(h.intervals.size, 0);
+  h.exposure(true);
+  for (let i = 0; i < 10; i++) h.tick();
+  assert.equal(h.screenNotifications, 0);
+  screen.active = screen.observe = true;
+  h.render();
+  for (let i = 0; i < 10; i++) h.tick();
+  assert.equal(h.screenNotifications, 10);
 });

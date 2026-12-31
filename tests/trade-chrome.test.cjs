@@ -30,3 +30,18 @@ test('keyboard and sheets hold bars visible; full-screen and leaving release the
   assert.equal(h.chrome.getSnapshot().active, false);
   assert.equal(h.chrome.getSnapshot().fullScreen, false);
 });
+
+test('all tabs start collapsed, hold dismissal for touch and focus independently and cancel stale timers', () => {
+  const timers = new Map(); let next = 0;
+  const menu = moduleUnderTest.exports.createNavigationMenu((fn, delay) => {
+    assert.equal(delay, 4000); timers.set(++next, fn); return next;
+  }, id => timers.delete(id));
+  assert.equal(menu.getSnapshot(), false);
+  menu.show(); menu.show(); assert.equal(timers.size, 1);
+  menu.hold('touch', true); menu.hold('focus', true); menu.hold('touch', false);
+  assert.equal(timers.size, 0);
+  menu.hold('focus', false); assert.equal(timers.size, 1);
+  [...timers.values()][0](); assert.equal(menu.getSnapshot(), false);
+  menu.show(); menu.hold('touch', true); menu.hide(); menu.show();
+  assert.equal(timers.size, 1); menu.hide(); assert.equal(timers.size, 0);
+});

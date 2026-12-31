@@ -28,6 +28,7 @@ let sessionRevision = 0;
 let accountDeletionCleanup = false;
 let currentAuthAccountId: string | undefined;
 let cookie: NeonSessionCookie | null = null;
+let cookieRestore: Promise<void> | null = null;
 let cookieWrites = Promise.resolve();
 let nativeOAuth: ReturnType<typeof import('./nativeOAuth').createNativeOAuthController> | null = null;
 const verifierAttempts = new Map<string, string>();
@@ -99,6 +100,24 @@ async function persistCookie(next: NeonSessionCookie | null) {
   cookie = next;
 }
 
+// Read once per client generation. A guest launch needs SecureStore but can
+// defer loading the auth SDK, browser controller and crypto until sign-in.
+function restoreNativeCookie(url: string): Promise<void> {
+  if (cookieRestore) return cookieRestore;
+  const generation = clientGeneration;
+  const restore = (async () => {
+    const secureStore = await loadSecureStore();
+    await cookieWrites;
+    assertAuthGeneration(generation);
+    const raw = await secureStore.getItemAsync(neonCookieStorageKey(url));
+    assertAuthGeneration(generation);
+    cookie = restoreNeonSessionCookie(raw, url);
+  })();
+  cookieRestore = restore;
+  void restore.catch(() => { if (cookieRestore === restore) cookieRestore = null; });
+  return restore;
+}
+
 async function getClient(): Promise<VanillaBetterAuthClient> {
   if (accountDeletionCleanup) throw new AccountAccessError({ code: 'ACCOUNT_DELETION_IN_PROGRESS', message: 'Account cleanup is still in progress. Please wait and retry.' });
   if (!authUrl) throw new Error('Account access is currently unavailable. You can still explore in demo mode.');
@@ -106,16 +125,14 @@ async function getClient(): Promise<VanillaBetterAuthClient> {
     const generation = clientGeneration;
     clientPromise = (async () => {
       if (Platform.OS !== 'web') {
-        const secureStore = await loadSecureStore();
+        await restoreNativeCookie(authUrl);
         // The SDK evaluates crypto.randomUUID when imported. Expo supplies the
         // native cryptographic implementation before that module is loaded.
         const crypto = await import('expo-crypto');
         if (!globalThis.crypto) Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true });
         if (!globalThis.crypto.randomUUID) Object.defineProperty(globalThis.crypto, 'randomUUID', { value: crypto.randomUUID, configurable: true });
         if (!globalThis.crypto.getRandomValues) Object.defineProperty(globalThis.crypto, 'getRandomValues', { value: crypto.getRandomValues, configurable: true });
-        const savedCookie = await secureStore.getItemAsync(neonCookieStorageKey(authUrl));
         assertAuthGeneration(generation);
-        cookie = restoreNeonSessionCookie(savedCookie, authUrl);
         nativeOAuth ??= (await import('./nativeOAuth')).createNativeOAuthController(authUrl);
         await nativeOAuth.restore();
       }
@@ -157,7 +174,10 @@ async function getClient(): Promise<VanillaBetterAuthClient> {
                 if (!verifier && responseURL && /\/(get-session|token|sign-out)$/.test(new URL(responseURL).pathname)
                   && context.request?.headers && (context.request.headers.get('Cookie') ?? '') !== neonCookieHeader(cookie)) return;
                 const previous = cookie;
-                await persistCookie(updateNeonSessionCookie(cookie, setCookies));
+                const next = updateNeonSessionCookie(cookie, setCookies);
+                // Ordinary responses without a session Set-Cookie must never
+                // rewrite (or delete) the stored credential.
+                if (next !== cookie) await persistCookie(next);
                 if (verifier) stagedOAuthCookie = { attempt: attempt!, previous, installed: cookie };
                 await nativeOAuth?.captureCookies(setCookies);
                 if (verifier && nativeOAuth?.attemptId() !== attempt) {
@@ -184,14 +204,18 @@ function verifiedSession(data: { session?: unknown; user?: { id: string; email: 
 }
 
 export async function getAuthSession(options?: { timeout?: number; restoring?: boolean; expectedEmail?: string }): Promise<AuthSession | null> {
-  if (!authConfigured) return null;
+  if (!authUrl) return null;
   const generation = clientGeneration;
   const revision = sessionRevision;
+  if (options?.restoring && Platform.OS !== 'web') {
+    await restoreNativeCookie(authUrl);
+    assertAuthGeneration(generation, revision);
+    if (!neonCookieHeader(cookie)) return null;
+  }
   const client = await getClient();
   assertAuthGeneration(generation, revision);
   const requestedCookie = cookie;
-  // Native credentials come exclusively from secure storage. An anonymous
-  // launch needs no network round trip. Browsers use their own HttpOnly cookie.
+  // A sign-out can start while the SDK loads. Web uses its own HttpOnly cookie.
   if (options?.restoring && Platform.OS !== 'web' && !neonCookieHeader(requestedCookie)) return null;
   const result = await client.getSession({ fetchOptions: { headers: { 'X-Force-Fetch': 'true' }, ...(options?.timeout ? { timeout: options.timeout } : {}) } });
   assertAuthGeneration(generation, revision);
@@ -295,6 +319,7 @@ export async function getAccountDeletionCredentials(expectedAccountId?: string) 
 export async function clearAuthAfterAccountDeletion() {
   clientGeneration++;
   clientPromise = null;
+  cookieRestore = null;
   cookie = null;
   lastNativeSession = null;
   stagedOAuthCookie = null;
@@ -352,10 +377,15 @@ export async function signIn(email: string, password: string) {
 export async function signUp(email: string, password: string, displayName: string) {
   const generation = clientGeneration;
   const name = normalizeProfileName(displayName);
-  const result = await (await getClient()).signUp.email({ email, password, name }, { timeout: 10000 });
+  const address = email.trim();
+  const result = await (await getClient()).signUp.email({ email: address, password, name }, { timeout: 10000 });
   assertAuthGeneration(generation);
   check(result.error);
-  if (result.data?.user.emailVerified !== true) {
+  const created = result.data?.user;
+  if (typeof created?.id !== 'string' || !created.id.trim() || typeof created.email !== 'string'
+    || created.email.trim().toLowerCase() !== address.toLowerCase() || typeof created.emailVerified !== 'boolean')
+    throw new AccountAccessError({ code: 'INVALID_SIGNUP_RESPONSE', message: 'Could not confirm account creation. Check your email before trying again.' });
+  if (!created.emailVerified) {
     // Managed Auth's required OTP flow issues the first code during signup.
     // An explicit send here creates a second code before the first is entered.
     verificationSentAt.set(codeKey('verification', email), Date.now());
@@ -393,6 +423,7 @@ export async function signOut() {
   // Responses started before sign-out must not restore the old cookie or user.
   const signedOutGeneration = ++clientGeneration;
   clientPromise = null;
+  cookieRestore = null;
   if (Platform.OS !== 'web') await queueCookieWrite(() => persistCookie(null));
   await nativeOAuth?.clear();
   stagedOAuthCookie = null;
@@ -472,6 +503,7 @@ async function exchangeNativeVerifier(verifier: string): Promise<AuthSession> {
   verifierAttempts.set(verifier, attempt);
   const result = await client.getSession({
     fetchOptions: {
+      timeout: 10000,
       headers: { 'X-Force-Fetch': 'true' },
       query: { neon_auth_session_verifier: verifier },
     },
@@ -520,7 +552,7 @@ export async function cancelNativeAuth() {
 
 export function nativeAuthReturnPath() { return nativeOAuth?.returnPath(); }
 
-async function signInWithProvider(provider: 'google' | 'apple', callbackURL: string) {
+async function signInWithProvider(provider: 'google' | 'apple', callbackURL: string): Promise<'redirecting' | 'signed-in' | 'cancelled'> {
   const generation = clientGeneration;
   if (!(provider === 'google' ? googleAuthEnabled : appleAuthEnabled))
     throw new Error('This sign-in option is currently unavailable. Use email and password to continue.');
@@ -528,20 +560,24 @@ async function signInWithProvider(provider: 'google' | 'apple', callbackURL: str
   if (Platform.OS === 'web') {
     check((await withStartupTimeout(client.signIn.social({ provider, callbackURL }), 'Sign-in took too long. Check your connection and try again.')).error);
     assertAuthGeneration(generation);
-    return;
+    return 'redirecting';
   }
   try {
     const session = await nativeOAuth!.start(provider, async nativeCallbackURL => {
       await discardCancelledOAuthCookie();
       verifierAttempts.clear();
-      const result = await client.signIn.social({ provider, callbackURL: nativeCallbackURL, disableRedirect: true });
+      const result = await client.signIn.social({ provider, callbackURL: nativeCallbackURL, disableRedirect: true }, { timeout: 10000 });
       check(result.error);
       if (!result.data?.url) throw new Error('Sign-in could not be opened. Please try again.');
       return result.data.url;
     }, exchangeNativeVerifier, callbackURL === '/delete-account' ? '/delete-account' : undefined);
     assertAuthGeneration(generation);
-    if (session) publishNativeSession(session);
-    else await discardCancelledOAuthCookie();
+    if (session) {
+      publishNativeSession(session);
+      return 'signed-in';
+    }
+    await discardCancelledOAuthCookie();
+    return 'cancelled';
   } catch (error) {
     await discardCancelledOAuthCookie();
     throw error;

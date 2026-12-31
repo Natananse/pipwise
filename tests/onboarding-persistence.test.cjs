@@ -590,9 +590,10 @@ test('a rejected account sign-out is surfaced without silently dropping local de
 
 // Mount the real workspace and simulator against a fresh hook tree on each
 // restart. Only native storage and the demo context boundary are replaced.
+const microLot = { lots: .01, leverage: 1, automaticExits: false };
 async function mountTradingWorkspace(disk) {
   const market = load('src/lib/market.ts');
-  const simulator = load('src/lib/simulator.ts', { './market': market });
+  const simulator = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
   const { createDemoMarket } = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': market });
   const feed = createDemoMarket({ now: () => disk.now });
   if (disk.prices) assert.equal(feed.restore(JSON.parse(disk.prices)), true);
@@ -607,9 +608,17 @@ async function mountTradingWorkspace(disk) {
       return [slots[index], next => { slots[index] = typeof next === 'function' ? next(slots[index]) : next; }];
     },
     useRef(initial) { return (slots[cursor++] ??= { current: initial }); },
-    useEffect(effect) {
+    useCallback(callback, deps) {
       const index = cursor++;
-      if (!(index in slots)) slots[index] = effect();
+      if (!slots[index] || deps.some((value, i) => slots[index].deps[i] !== value)) slots[index] = { callback, deps };
+      return slots[index].callback;
+    },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      if (!slots[index] || deps.some((value, i) => slots[index].deps[i] !== value)) {
+        slots[index]?.cleanup?.();
+        slots[index] = { cleanup: effect(), deps };
+      }
     },
   };
   react.default = react;
@@ -640,14 +649,14 @@ async function mountTradingWorkspace(disk) {
   await flushTasks();
   assert.equal(render().loaded, true);
   assert.equal(render().initializationError, '');
-  return { render, feed, asset: market.assets[0], simulator };
+  return { render, feed, asset: market.assets[0], simulator, unmount: () => slots.forEach(slot => slot?.cleanup?.()) };
 }
 
 test('a confirmed trade, its mark, and the exact closing fees survive independent restarts', async () => {
   const disk = { now: Date.UTC(2026, 10, 6) };
   const first = await mountTradingWorkspace(disk);
   first.feed.tick(disk.now += 2000);
-  const position = await first.render().trade(first.asset, 'sell', 100, 1.2, 1);
+  const position = await first.render().trade(first.asset, 'sell', 1000, 1.2, 1, undefined, microLot);
   assert.equal(position.entry, first.feed.getQuote(first.asset.symbol).price);
   assert.notEqual(position.entry, first.asset.price, 'a stale order draft must never supply the fill');
   const second = await mountTradingWorkspace(disk);
@@ -658,15 +667,125 @@ test('a confirmed trade, its mark, and the exact closing fees survive independen
   const exit = second.feed.getQuote(position.symbol).price;
   const closed = await second.render().close(position.id);
   assert.equal(closed.exit, exit);
-  assert.equal(closed.exitFee, exit * 100 * 0.0002);
+  assert.equal(closed.exitFee, exit * 1000 * 0.0002);
   const third = await mountTradingWorkspace(disk);
   const saved = third.render().wallet;
   assert.equal(saved.positions.length, 0);
   assert.equal(saved.history.length, 1);
   assert.equal(saved.history[0].exitFee, closed.exitFee);
-  assert.equal(saved.history[0].pnl, (position.entry - exit) * 100 - position.fee - closed.exitFee);
+  assert.equal(saved.history[0].pnl, (position.entry - exit) * 1000 - position.fee - closed.exitFee);
   assert.ok(Math.abs(saved.cash - (10000 + closed.pnl)) < 1e-9);
   await assert.rejects(third.render().close(position.id), /already closed/);
+});
+
+async function automaticOrder(mount) {
+  const { render, asset } = mount;
+  // The first valid EUR/USD tick moves at least one increment in either direction.
+  return render().trade(asset, 'buy', 10000, asset.price - .000005, asset.price + .000005, undefined,
+    { lots: .1, leverage: 10, automaticExits: true });
+}
+
+test('a slow automatic settlement holds the trigger price across duplicate close taps and ticks', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6) };
+  const first = await mountTradingWorkspace(disk);
+  const p = await automaticOrder(first);
+  disk.block = Promise.withResolvers();
+  first.feed.tick();
+  const trigger = first.feed.getSnapshot();
+  const expected = trigger.quotes[p.symbol].price;
+  first.feed.tick();
+  await flushTasks();
+  await assert.rejects(first.render().close(p.id), /pending|saving/);
+  assert.equal(first.render().automaticExitPending, true);
+  assert.equal(first.feed.getSnapshot(), trigger);
+  assert.equal(first.render().wallet.history.length, 0);
+  disk.block.resolve();
+  await flushTasks();
+  assert.equal(first.render().wallet.history.length, 1);
+  assert.equal(first.render().automaticExitPending, false);
+  assert.equal(first.render().wallet.history[0].exit, expected);
+  first.feed.tick();
+  assert.notEqual(first.feed.getSnapshot(), trigger);
+  first.unmount();
+  const restored = await mountTradingWorkspace(disk);
+  assert.equal(restored.render().wallet.history.length, 1);
+  assert.equal(restored.render().wallet.history[0].exitReason, expected < p.entry ? 'stop-loss' : 'take-profit');
+  restored.unmount();
+});
+
+test('failed automatic marks or wallet writes preserve the old wallet and reuse the first triggering quote on retry', async () => {
+  for (const failure of ['marks', 'wallet']) {
+    const disk = { now: Date.UTC(2026, 10, 6) };
+    const h = await mountTradingWorkspace(disk);
+    try {
+      const p = await automaticOrder(h);
+      const original = disk.raw;
+      disk.fail = failure;
+      h.feed.tick();
+      const trigger = h.feed.getSnapshot();
+      await flushTasks();
+      assert.match(h.render().storageError, /Automatic exit pending/);
+      assert.equal(h.render().automaticExitPending, true);
+      await assert.rejects(h.render().close(p.id), /pending/);
+      assert.equal(disk.raw, original);
+      h.feed.tick();
+      assert.equal(h.feed.getSnapshot(), trigger);
+      disk.fail = '';
+      await Promise.all([h.render().retrySave(), h.render().retrySave()]);
+      assert.equal(h.render().storageError, '');
+      assert.equal(h.render().automaticExitPending, false);
+      const { wallet } = JSON.parse(disk.raw);
+      assert.equal(wallet.history.length, 1);
+      assert.equal(wallet.history[0].exit, trigger.quotes[p.symbol].price);
+      assert.equal(h.render().wallet.positions.length, 0);
+      h.feed.tick();
+      assert.notEqual(h.feed.getSnapshot(), trigger);
+    } finally { h.unmount(); }
+  }
+});
+
+test('a restart between price and wallet writes settles the saved trigger once before another tick', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6) };
+  const first = await mountTradingWorkspace(disk);
+  const p = await automaticOrder(first);
+  disk.fail = 'wallet';
+  first.feed.tick();
+  await flushTasks();
+  first.unmount();
+  const mark = JSON.parse(disk.prices).quotes[p.symbol].price;
+  assert.equal(JSON.parse(disk.raw).wallet.history.length, 0);
+  disk.fail = '';
+  const second = await mountTradingWorkspace(disk);
+  await flushTasks();
+  assert.equal(second.render().wallet.history[0].exit, mark);
+  assert.equal(second.render().wallet.positions.length, 0);
+  const settled = disk.raw;
+  second.unmount();
+  const third = await mountTradingWorkspace(disk);
+  third.feed.tick();
+  await flushTasks();
+  assert.equal(third.render().wallet.history.length, 1);
+  assert.equal(disk.raw, settled);
+  third.unmount();
+});
+
+test('startup processes a saved stop-out without a new market tick', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6) };
+  const first = await mountTradingWorkspace(disk);
+  const { openOrder, initialWallet } = first.simulator;
+  const wallet = openOrder(initialWallet, { ...first.asset, price: 1.2 }, 'buy', 80000, undefined, undefined, {
+    pricingSource: 'moving-demo-v1', lots: .8, leverage: 10, automaticExits: false, quotes: {},
+  });
+  disk.raw = JSON.stringify({ wallet });
+  disk.prices = first.feed.stringify();
+  first.unmount();
+  const restarted = await mountTradingWorkspace(disk);
+  await flushTasks();
+  const settled = restarted.render().wallet;
+  assert.equal(settled.history[0].exitReason, 'stop-out');
+  assert.equal(settled.history[0].exit, first.asset.price);
+  assert.ok(Math.abs(settled.cash - (10000 + settled.history[0].pnl)) < 1e-8);
+  restarted.unmount();
 });
 
 test('failed mark or wallet writes leave the old trade intact and permit one retry', async () => {
@@ -674,12 +793,12 @@ test('failed mark or wallet writes leave the old trade intact and permit one ret
   const { render, asset } = await mountTradingWorkspace(disk);
   for (const failure of ['marks', 'wallet']) {
     disk.fail = failure;
-    await assert.rejects(render().trade(asset, 'buy', 100), /Could not save/);
+    await assert.rejects(render().trade(asset, 'buy', 1000, undefined, undefined, undefined, microLot), /Could not save/);
     assert.equal(render().wallet.cash, 10000);
     assert.equal(disk.raw, undefined);
   }
   disk.fail = '';
-  const position = await render().trade(asset, 'buy', 100);
+  const position = await render().trade(asset, 'buy', 1000, undefined, undefined, undefined, microLot);
   const original = disk.raw;
   disk.fail = 'wallet';
   await assert.rejects(render().close(position.id), /Could not save/);
@@ -691,13 +810,29 @@ test('failed mark or wallet writes leave the old trade intact and permit one ret
   assert.equal(JSON.parse(disk.raw).wallet.history.length, 1);
 });
 
+test('retrying local progress saves unsaved lessons without re-executing a failed trade', async () => {
+  const disk = { now: Date.UTC(2026, 10, 6), fail: 'wallet' };
+  const { render, asset } = await mountTradingWorkspace(disk);
+  render().update({ completed: ['why-people-trade'] });
+  await flushTasks();
+  assert.ok(render().storageError);
+  await assert.rejects(render().trade(asset, 'buy', 1000, undefined, undefined, undefined, microLot), /Could not save/);
+  disk.fail = '';
+  await render().retrySave();
+  assert.equal(render().storageError, '');
+  const restored = await mountTradingWorkspace(disk);
+  assert.deepEqual([...restored.render().completed], ['why-people-trade']);
+  assert.equal(restored.render().wallet.positions.length, 0);
+  assert.equal(restored.render().wallet.cash, 10000);
+});
+
 test('an in-flight wallet write prevents duplicate submissions and retains concurrent preferences', async () => {
   const disk = { now: Date.UTC(2026, 10, 6), block: Promise.withResolvers() };
   const { render, asset } = await mountTradingWorkspace(disk);
-  const order = render().trade(asset, 'buy', 200);
+  const order = render().trade(asset, 'buy', 1000, undefined, undefined, undefined, microLot);
   await flushTasks();
   assert.equal(render().wallet.positions.length, 0);
-  await assert.rejects(render().trade(asset, 'buy', 200), /still saving/);
+  await assert.rejects(render().trade(asset, 'buy', 1000, undefined, undefined, undefined, microLot), /still saving/);
   render().update({ language: 'fr' });
   disk.block.resolve();
   const position = await order;
@@ -717,7 +852,7 @@ test('immutable entry plan and edited reflections survive restart, failed saves 
   const disk = { now: Date.UTC(2026, 10, 6) };
   const { render, asset } = await mountTradingWorkspace(disk);
   const plan = { reason: 'test a breakout', plannedExit: '1.2', lossLimit: 5 };
-  const position = await render().trade(asset, 'buy', 1000, 1, 1.2, plan);
+  const position = await render().trade(asset, 'buy', 1000, 1, 1.2, plan, microLot);
   plan.reason = 'changed after fill';
   await assert.rejects(render().saveJournal(position.id, null), /closed/);
   const restarted = await mountTradingWorkspace(disk);

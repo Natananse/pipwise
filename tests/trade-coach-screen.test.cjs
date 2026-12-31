@@ -6,11 +6,11 @@ const ts = require('typescript');
 const facts = { result: 'fees-reversed-gain', side: 'buy' };
 const service = { available: true, supportsTradeReview: true, provider: 'openai', requiresSubscription: false, monthlyLimit: 10 };
 
-function mount({ status = service, configured = true, signedIn = true, failure = false } = {}) {
+function mount({ status = service, configured = true, signedIn = true, failure = false, am = false } = {}) {
   let cursor = 0, checked = 0;
   const slots = [], calls = [], effects = [], bounds = [];
   const react = {
-    createElement: (type, props, ...children) => ({ type, ...props, children }),
+    createElement: (type, props, ...children) => typeof type === 'function' ? type(props) : ({ type, ...props, children }),
     useEffect(effect) { if (!effects.length) effects.push(effect()); },
     useRef(initial) { return slots[cursor++] ??= { current: initial }; },
     useState(initial) {
@@ -21,6 +21,7 @@ function mount({ status = service, configured = true, signedIn = true, failure =
   };
   react.default = react;
   const imports = {
+    '../lib/tradeCoach': require('./support/local.cjs').local()('src/lib/tradeCoach'),
     react, 'react-native': { View: 'View' }, './design': { Label: 'Label', AppButton: 'Button' },
     './CoachReport': { CoachReport: 'CoachReport' },
     '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'member' } } : null }) },
@@ -44,7 +45,7 @@ function mount({ status = service, configured = true, signedIn = true, failure =
     assert.ok(name in imports, name); return imports[name];
   } });
   const nodes = node => Array.isArray(node) ? node.flatMap(nodes) : !node || typeof node !== 'object' ? [] : [node, ...nodes(node.children)];
-  const render = () => { cursor = 0; return nodes(module.exports.TradeCoach({ facts })); };
+  const render = () => { cursor = 0; return nodes(module.exports.TradeCoach({ facts, am, answerFor: topic => 'Device calculation ' + topic + ' $0.99' })); };
   const action = label => render().find(node => node.label === label)?.onPress;
   const labels = () => render().filter(node => node.type === 'Label').map(node => node.children.join('')).join(' ');
   return { action, labels, calls, bounds, report: () => render().find(node => node.type === 'CoachReport'),
@@ -97,5 +98,51 @@ test('optional AI preview, decline, double tap, timeout protection and offline f
     assert.equal(h.report()?.surface, failure ? undefined : 'Trade explanation');
     if (!failure) assert.deepEqual(Object.keys(h.report()).sort(), ['accountId','children','key','surface','type']);
     h.unmount();
+  }
+});
+
+test('decline invalidates the preview and a verified learning question reveals its numbers only on demand', async () => {
+  const h = mount();
+  await h.action('Check AI availability')();
+  const old = h.action('I agree · Send once to OpenAI');
+  h.action('Keep this offline')();
+  await old();
+  assert.equal(h.calls.length, 0);
+  await h.action('Check AI availability')();
+  const approve = h.action('I agree · Send once to OpenAI');
+  await old();
+  assert.equal(h.calls.length, 0);
+  await approve();
+  await approve();
+  assert.equal(h.calls.length, 1);
+  assert.doesNotMatch(h.labels(), /Device calculation/);
+  h.action('Check with my numbers')();
+  assert.match(h.labels(), /Device calculation fees \$0.99/);
+  assert.equal(h.calls.length, 1);
+  assert.deepEqual(Object.keys(h.calls[0][0]).sort(), ['result', 'side']);
+});
+
+test('Amharic coach keeps the approved categorical payload and localizes the verified prompt', async () => {
+  const h = mount({ am: true });
+  await h.action('የAI አገልግሎት መኖሩን አረጋግጥ')();
+  assert.match(h.labels(), /fees-reversed-gain/);
+  await h.action('እስማማለሁ · አንድ ጊዜ ወደ OpenAI ላክ')();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0][0], facts);
+  assert.match(h.labels(), /ክፍያዎች/);
+  assert.doesNotMatch(h.labels(), /The move was favorable/);
+  h.action('በእኔ ቁጥሮች አስላ')();
+  assert.match(h.labels(), /Device calculation fees/);
+});
+
+test('the size exercise stays offline and connected options remain readable by installed clients', () => {
+  const { tradeCopyOptions, studyQuestions, parseTradeCopy } = require('./support/local.cjs').local()('src/lib/tradeCoach');
+  for (const side of ['buy', 'sell']) {
+    const input = { ...facts, side };
+    const { questions, summaries } = tradeCopyOptions(input);
+    assert.equal(questions.length, 3);
+    for (const question of questions) assert.ok(parseTradeCopy(input, JSON.stringify({ summary: summaries[0], question })));
+    const local = studyQuestions(side).size;
+    assert.equal(parseTradeCopy(input, JSON.stringify({ summary: summaries[0], question: local })), null);
   }
 });

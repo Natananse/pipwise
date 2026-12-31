@@ -12,7 +12,7 @@ function load(file, imports = {}) {
 const market = load('src/lib/market.ts');
 const types = load('src/lib/marketTypes.ts', { './market': market });
 const demo = load('src/lib/demoMarket.ts', { './market': market, './marketTypes': types });
-const sim = load('src/lib/simulator.ts', { './market': market });
+const sim = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
 const started = Date.UTC(2026, 10, 5, 12, 0, 10);
 const create = () => demo.createDemoMarket({ now: () => started, seed: 71 });
 const closeTo = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-8, `${actual} differs from ${expected}`);

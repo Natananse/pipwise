@@ -73,12 +73,14 @@ export async function saveAccountDetails(details: AccountDetails): Promise<Accou
   return saved;
 }
 
-async function readDraft(): Promise<Draft | null> {
+// Undefined means there is no draft on disk. Null is an expired or invalid
+// short-lived contact draft, which still needs to be removed for privacy.
+async function readDraft(): Promise<Draft | null | undefined> {
   if (pending) return pending;
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web') return undefined;
   const storage = await loadSecureStore();
   const raw = await storage.getItemAsync(pendingKey);
-  if (!raw) return null;
+  if (raw === null) return undefined;
   try {
     if (raw.length > 1500) return null;
     const value = JSON.parse(raw);
@@ -120,6 +122,7 @@ export function syncPendingRegistrationDetails(session: AuthSession): Promise<vo
   if (syncing) return syncing;
   syncing = enqueue(async () => {
     const draft = await readDraft();
+    if (draft === undefined) return;
     if (!draft) { await clearDraft(); return; }
     if (draft.expiresAt <= Date.now() || draft.email !== session.user.email?.trim().toLowerCase()) { await clearDraft(); return; }
     await requestDetails('PUT', draft.details, session.user.id);

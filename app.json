@@ -2,11 +2,11 @@
   "expo": {
     "name": "PipWise",
     "slug": "pipwise",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "default",
     "icon": "./assets/android-icon-backgrounds.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0D1011",
+    "backgroundColor": "#091427",
     "ios": {
       "supportsTablet": true,
       "requireFullScreen": true,
@@ -17,6 +17,10 @@
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT",
@@ -40,6 +44,14 @@
       "expo-font",
       "expo-web-browser",
       "expo-system-ui",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select a chart to preview or a profile picture to keep on this device.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       ["expo-screen-orientation", { "initialOrientation": "PORTRAIT_UP" }],
       [
         "expo-status-bar",
@@ -52,7 +64,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0D1011",
+          "backgroundColor": "#091427",
           "image": "./assets/android-icon-backgrounds.png",
           "imageWidth": 96,
           "resizeMode": "contain"
@@ -60,6 +72,7 @@
       ],
       ["expo-secure-store", { "configureAndroidBackup": false }],
       "./plugins/withPrivateDataRules.cjs",
+      "./plugins/withWorkDatabaseRules.cjs",
       "./plugins/withPortraitLaunch.cjs"
     ],
     "scheme": "pipwise",

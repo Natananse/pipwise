@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { usePracticeDay } from '../lib/usePracticeDay';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { beginDaily, dailyStatus, nextDay, startPuzzle, type PracticeLog } from '../lib/practiceLog';
@@ -8,14 +9,10 @@ import { AppButton, AppInput, Label, Row, Sheet } from './design';
 export function PracticeChooser({ log, update, onCharts }: {
   log: PracticeLog; update: (change: (old: PracticeLog) => PracticeLog) => void; onCharts: () => void;
 }) {
-  const [now, setNow] = useState(() => new Date());
+  const now = usePracticeDay();
   const [show, setShow] = useState(false);
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
-  useEffect(() => {
-    const clock = setInterval(() => setNow(new Date()), 30000);
-    return () => clearInterval(clock);
-  }, []);
   const { unfinished, today } = dailyStatus(log, now);
   const daily = () => { update(old => beginDaily(old, new Date())); setShow(false); };
   const choose = (code: string) => {
@@ -32,8 +29,8 @@ export function PracticeChooser({ log, update, onCharts }: {
         { label: 'More & codes', press: () => setShow(true) },
       ].map(({ label, press, primary }) => <Pressable key={label} accessibilityRole="button" onPress={press}
         style={({ pressed }) => ({ paddingHorizontal: 10, minHeight: 48, justifyContent: 'center', borderRadius: 24,
-          backgroundColor: pressed ? '#DEF4AD' : primary ? '#C8F169' : 'transparent' })}>
-        <Label bold size={13}>{label}</Label>
+          backgroundColor: primary ? '#2459D3' : 'transparent', opacity: pressed ? 0.7 : 1 })}>
+        <Label bold size={13} color={primary ? '#FFFFFF' : undefined}>{label}</Label>
       </Pressable>)}
     </Row>
     <Sheet visible={show} title="Choose an exercise" onClose={() => setShow(false)}>

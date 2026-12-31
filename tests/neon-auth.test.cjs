@@ -312,6 +312,20 @@ test('unconfirmed sign-up retains the chosen name without publishing an authenti
   assert.deepEqual(changes, []);
 });
 
+test('incomplete and mismatched signup responses cannot start a verification cooldown or publish a session', async () => {
+  for (const data of [null, {}, { user: { ...user, id: '' } }, { user: { ...user, email: 'someone@example.test' } }, { user: { ...user, emailVerified: undefined } }]) {
+    const h = harness();
+    const changes = [];
+    h.api.subscribeAuth(value => changes.push(value));
+    h.signupResult({ data, error: null });
+    await assert.rejects(h.api.signUp(user.email, 'example-password', 'Sample'), error => error.code === 'INVALID_SIGNUP_RESPONSE');
+    assert.deepEqual(changes, []);
+    assert.deepEqual(h.reads, []);
+    await h.api.resendVerification(user.email);
+    assert.equal(h.verificationRequests.length, 1);
+  }
+});
+
 test('unverified server sessions never enter the app, even when verification was previously optional', async () => {
   for (const platform of ['web', 'android']) {
     const h = harness({ platform });
@@ -455,7 +469,7 @@ test('native social sign-in uses managed browser initiation and a force-fetched 
     const h = harness({ platform, socialEnabled: true });
     const changes = [];
     h.api.subscribeAuth(session => changes.push(session));
-    await h.api.signInWithGoogle('pipwise://auth-callback');
+    assert.equal(await h.api.signInWithGoogle('pipwise://auth-callback'), 'signed-in');
     assert.equal(h.socialRequests[0].provider, 'google');
     assert.equal(h.socialRequests[0].disableRedirect, true);
     assert.match(h.socialRequests[0].callbackURL, /^https:\/\/app\.example\.test\/native-auth\.html/);
@@ -466,6 +480,16 @@ test('native social sign-in uses managed browser initiation and a force-fetched 
     h.hooks().onRequest(request);
     assert.equal(request.headers.get('Cookie'), '__Secure-neon-auth.session_challenge=native-proof');
   }
+});
+
+test('a cancelled native browser returns a distinct status without publishing or fetching a session', async () => {
+  const h = harness({ platform: 'android', socialEnabled: true });
+  const changes = [];
+  h.api.subscribeAuth(value => changes.push(value));
+  h.native.start = async () => null;
+  assert.equal(await h.api.signInWithGoogle('pipwise://auth-callback'), 'cancelled');
+  assert.deepEqual(changes, []);
+  assert.deepEqual(h.reads, []);
 });
 
 test('native verifier exchanges never fall back to a durable session cookie', async () => {
@@ -495,8 +519,8 @@ test('an unverified social callback rolls back the staged native credential', as
 
 test('web Google and Apple use managed browser redirects without a native verifier exchange', async () => {
   const h = harness({ socialEnabled: true });
-  await h.api.signInWithGoogle('https://app.example.test/auth-callback');
-  await h.api.signInWithApple('https://app.example.test/auth-callback');
+  assert.equal(await h.api.signInWithGoogle('https://app.example.test/auth-callback'), 'redirecting');
+  assert.equal(await h.api.signInWithApple('https://app.example.test/auth-callback'), 'redirecting');
   assert.equal(h.socialRequests[0].provider, 'google');
   assert.equal(h.socialRequests[1].provider, 'apple');
   assert.equal(h.socialRequests[0].disableRedirect, undefined);
@@ -752,4 +776,42 @@ test('a login racing a passive restore keeps the newer account and secure cookie
     assert.deepEqual(changes, ['account-b']);
     assert.throws(() => h.api.lockAuthForAccountDeletion(user.id), error => error.code === 'DELETED_ACCOUNT_CHANGED');
   }
+});
+
+test('cold native demo defers the SDK until sign-in and retries failed secure reads', async () => {
+  const h = harness({ platform: 'android', secureStorageAvailable: false });
+  await assert.rejects(h.api.getAuthSession({ restoring: true }), error => error.code === 'NATIVE_SECURE_STORAGE_UNAVAILABLE');
+  h.setSecureStorageAvailable(true);
+  assert.equal(await h.api.getAuthSession({ restoring: true }), null);
+  const deferred = ['@neon/auth', '@neon/auth/vanilla/adapters', 'expo-crypto', './nativeOAuth'];
+  assert.deepEqual(h.moduleLoads.filter(name => deferred.includes(name)), []);
+  assert.equal((await h.api.signIn(user.email, 'example-password')).user.id, user.id);
+  for (const name of deferred) assert.ok(h.moduleLoads.includes(name));
+});
+
+test('ordinary responses without session cookies perform no native writes or deletions', async () => {
+  const cookie = { name: '__Secure-neon-auth.session_token', value: 'signed-session', expiresAt: Date.now() + 60000 };
+  for (const savedCookie of [undefined, '{broken', JSON.stringify({ url: authUrl, cookie })]) {
+    const h = harness({ platform: 'android', savedCookie });
+    await h.api.getAuthSession();
+    let writes = 0;
+    h.storeBehavior.beforeWrite = h.storeBehavior.beforeDelete = () => { writes++; };
+    for (let i = 0; i < 10; i++) {
+      await h.hooks().onSuccess({ response: { headers: new Headers({ 'set-cookie': 'unrelated=value' }) } });
+    }
+    assert.equal(writes, 0);
+    assert.equal(h.storage.get(h.storageKey), savedCookie);
+  }
+});
+
+test('native provider initiation and verifier exchange both put deadlines on the SDK request', async () => {
+  const h = harness({ platform: 'android', socialEnabled: true });
+  const initiate = h.client.signIn.social;
+  h.client.signIn.social = (payload, options) => {
+    assert.equal(options.timeout, 10000);
+    return initiate(payload);
+  };
+  await h.api.signInWithGoogle('pipwise://auth-callback');
+  assert.equal(h.socialRequests.length, 1);
+  assert.equal(h.reads[0].fetchOptions.timeout, 10000);
 });

@@ -106,16 +106,16 @@ test('saved history validates the original size, limits and reflection without r
   }), /loss limit/);
 });
 
-function mount(p = position) {
+function mount(p = position, language = 'en') {
   let cursor = 0, selected = p.id, fail = false;
   const slots = [], saves = [], routes = [];
   const react = {
     createElement: (type, props, ...children) => typeof type === 'function' ? type({ ...props, children }) : { type, ...props, children },
-    useMemo: calculate => calculate(),
+    useMemo: calculate => calculate(), useEffect: () => {},
     useRef(initial) { return slots[cursor++] ??= { current: initial }; },
     useState(initial) {
       const key = cursor++;
-      if (!(key in slots)) slots[key] = initial;
+      if (!(key in slots)) slots[key] = typeof initial === 'function' ? initial() : initial;
       return [slots[key], next => { slots[key] = typeof next === 'function' ? next(slots[key]) : next; }];
     },
   };
@@ -124,7 +124,7 @@ function mount(p = position) {
     react, 'react-native': { View: 'View' }, './TradeCoach': { TradeCoach: 'TradeCoach' },
     'expo-router': { router: { push: location => routes.push(location) } },
     './design': { AppButton: 'Button', AppInput: 'Input', Label: 'Label', Chip: 'Chip', ErrorState: 'ErrorState' },
-    '../lib/workspace': { useWorkspace: () => ({ saveJournal: async (id, reflection) => {
+    '../lib/workspace': { useWorkspace: () => ({ language, saveJournal: async (id, reflection) => {
       saves.push({ id, reflection });
       if (fail) throw new Error('disk full');
       p = { ...p, journal: reflection || undefined, entryPlan: reflection ? p.entryPlan : undefined };
@@ -151,6 +151,19 @@ test('expanded arithmetic keeps sub-cent losses and both fees without floating-p
   assert.ok(lines.includes('(1.0848 − 1.08485) × 100 ≈ -0.005'));
   assert.ok(lines.includes('-0.005 − 0.021697 − 0.021696 ≈ -0.048393 USD'));
   assert.equal(tradeNumbers(trade).net, pnl);
+});
+
+test('offline review distinguishes a reflection, an automatic exit and missing legacy details', () => {
+  const automatic = mount({ ...position, leverage: 10, lots: 0.01, contractVersion: 1,
+    automaticExits: true, takeProfit: position.exit, exitReason: 'take-profit', journal: journal('changed') });
+  assert.match(automatic.text(), /0.01 lots · 1000 units · 1:10 · Automatic take profit/);
+  assert.match(automatic.text(), /Plan adherence Your reflection · I changed it/);
+  assert.match(automatic.text(), /Gross \$0.20 · Entry fee \$0.22 · Exit fee \$0.22/);
+  assert.ok(automatic.action('Try the two-pip fee challenge'));
+  const legacy = mount({ ...position, quantity: 100, entryPlan: undefined, exit: undefined, exitFee: undefined });
+  assert.match(legacy.text(), /0.001 lots · 100 units · 1:1 · Exit reason not recorded/);
+  assert.match(legacy.text(), /No entry plan recorded/);
+  assert.match(legacy.text(), /Exit fee —/);
 });
 
 test('a real journal entry shows offline receipt, arithmetic, learning route and safe editable reflection without automatic trades', async () => {
@@ -182,4 +195,106 @@ test('a real journal entry shows offline receipt, arithmetic, learning route and
   h.action('Weekly review and journal')();
   assert.match(h.text(), /Weekly review/);
   assert.equal(h.action('Delete journal entry'), undefined);
+});
+
+test('adjacent weeks use after-fee results, include flat trades and never fabricate a change for an empty period', () => {
+  const { compareWeeks, weekMs, nextJournalChange } = load('src/lib/tradeJournal');
+  const rows = [
+    position,
+    { ...position, id: 'another', closed: ago(100), pnl: .1 },
+    { ...position, id: 'flat', closed: ago(10), symbol: 'BTC/USD', pnl: 0 },
+    { ...position, id: 'prior', closed: ago(weekMs), pnl: 2, exitFee: undefined },
+    { ...position, id: 'older', closed: ago(weekMs * 2), pnl: 3 },
+    { ...position, id: 'future', closed: ago(-10), pnl: 4 },
+  ];
+  const report = compareWeeks(rows, now);
+  assert.equal(report.current.count, 3);
+  assert.equal(report.previous.count, 1);
+  assert.equal(report.current.flat, 1);
+  closeTo(report.current.winRate, 100 / 3);
+  closeTo(report.current.lossRate, 100 / 3);
+  closeTo(report.current.average, (-.23404 + .1) / 3);
+  closeTo(report.winRateChange, 100 / 3 - 100);
+  closeTo(report.netChange, -.23404 + .1 - 2);
+  closeTo(report.averageChange, (-.23404 + .1) / 3 - 2);
+  assert.equal(report.feesChange, null);
+  assert.equal(report.focus, 'Over limit');
+  assert.equal(report.next.number, 73);
+  assert.deepEqual(plain(report.current.markets), [{ symbol: 'EUR/USD', count: 2 }, { symbol: 'BTC/USD', count: 1 }]);
+  assert.equal(nextJournalChange(rows, now), now + 10);
+  assert.equal(nextJournalChange([position], now), now + weekMs);
+  assert.equal(nextJournalChange([position], now + weekMs), now + 2 * weekMs);
+  assert.equal(nextJournalChange([position], now + 2 * weekMs), now + 30 * 86400000);
+  assert.equal(nextJournalChange([], now), Infinity);
+  for (const sample of [[], [position], [rows[3]]]) {
+    const week = compareWeeks(sample, now);
+    for (const key of ['netChange', 'feesChange', 'averageChange', 'winRateChange']) assert.equal(week[key], null);
+    if (!week.current.count) assert.equal(week.current.winRate, null);
+  }
+});
+
+test('a stop compares only a recorded final price with its own side, and risk filters compose with dates, market, emotion and language', () => {
+  const { compareWeeks, weekMs } = load('src/lib/tradeJournal');
+  const common = { ...position, entryPlan: undefined, journal: journal('yes') };
+  const long = { ...common, stopLoss: 1.08, exit: 1.079 };
+  const short = { ...common, stopLoss: 1.09, direction: 'sell', exit: 1.091, journal: undefined };
+  const old = { ...long, closed: ago(weekMs) };
+  const rows = [long, short, old, { ...long, exit: 1.08 }, { ...short, exit: 1.089 }, { ...long, exit: undefined }];
+  const report = compareWeeks(rows, now);
+  assert.equal(report.current.beyondStops, 2);
+  assert.equal(report.current.stops, 4);
+  assert.equal(report.focus, 'Beyond stop');
+  const scope = { days: 7, market: 'EUR/USD', emotion: 'Curious' };
+  for (const query of ['EURUSD', 'ግዢ', 'ለማወቅ የጓጓሁ']) {
+    const filtered = filterJournal(rows, query, report.focus, scope, now);
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0], long);
+  }
+  assert.equal(filterJournal(rows, '', report.focus, { days: 30 }, now).length, 3);
+  assert.equal(filterJournal(rows, '', report.focus, { market: 'BTC/USD' }, now).length, 0);
+});
+
+test('offline study explains position size and a hypothetical flat close in both languages, with no fabricated answers for incomplete records', () => {
+  const { localStudyAnswers } = load('src/lib/tradeJournal');
+  assert.equal(localStudyAnswers({ ...position, exitFee: undefined }), null);
+  assert.equal(localStudyAnswers({ ...position, pnl: 50 }), null);
+  const en = localStudyAnswers(position);
+  assert.match(en.flat, /−\$0.43/);
+  assert.match(en.size, /−\$0.12/);
+  const am = localStudyAnswers(position, true);
+  assert.match(am.flat, /−\$0.43/);
+  assert.match(am.size, /መጠኑ/);
+  const h = mount(position, 'am');
+  h.action('ግማሽ መጠን')();
+  assert.match(h.text(), /−\$0.12/);
+  h.action('የሁለት ፒፕ ክፍያ ጥያቄ ይሞክሩ')();
+  assert.deepEqual(plain(h.routes), [{ pathname: '/puzzle', params: { code: 'PW21' } }]);
+  assert.doesNotMatch(h.text(), /Gross|Actual exit|Did you follow|Weekly review/);
+});
+
+test('weekly learning focus opens only the relevant trades and lets the learner return to both weeks', () => {
+  const h = mount({ ...position, closed: new Date(Date.now() - 20000).toISOString() });
+  h.action('Weekly review and journal')();
+  assert.match(h.text(), /exceeded your recorded limit/);
+  h.action('Compare weeks and markets')();
+  assert.match(h.text(), /EUR\/USD × 1/);
+  assert.match(h.text(), /No closed trades in the previous/);
+  h.action('Review matching trades')();
+  assert.match(h.text(), /Over limit/);
+  assert.match(h.text(), /1 results/);
+  h.action('Clear filters and show weekly review')();
+  assert.match(h.text(), /Weekly review/);
+});
+
+test('a cancelled or superseded journal deletion cannot erase a saved plan', async () => {
+  const h = mount();
+  h.action('Delete journal entry')();
+  const previous = h.action('Confirm deletion');
+  h.action('Cancel')();
+  await previous();
+  h.action('Delete journal entry')();
+  await previous();
+  assert.equal(h.saves.length, 0);
+  await h.action('Confirm deletion')();
+  assert.equal(h.saves.length, 1);
 });

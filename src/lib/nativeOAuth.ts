@@ -88,7 +88,9 @@ export function createNativeOAuthController(authUrl: string) {
   const challengeHeader = () => valid(pending) ? neonChallengeCookieHeader(pending!.challenge, Date.now()) : '';
   async function captureCookies(headers: string[]) {
     if (!valid(pending)) return;
-    pending = { ...pending!, challenge: updateNeonChallengeCookie(pending!.challenge, headers, Date.now(), pending!.createdAt + lifetime) };
+    const challenge = updateNeonChallengeCookie(pending!.challenge, headers, Date.now(), pending!.createdAt + lifetime);
+    if (challenge === pending!.challenge) return;
+    pending = { ...pending!, challenge };
     await persist();
   }
 
@@ -171,7 +173,9 @@ export function createNativeOAuthController(authUrl: string) {
       const url = new URL(rawURL);
       if (url.origin !== base.origin || url.pathname !== `${base.pathname.replace(/\/$/, '')}/sign-in/social/init`
         || url.username || url.password || url.hash) throw new Error('The account service returned an unexpected sign-in address.');
-      const result = await WebBrowser.openAuthSessionAsync(url.toString(), callback);
+      // Use Android's authenticated Custom Tab in the app's task. The provider
+      // still controls its sign-in page, and Expo handles the redirect as before.
+      const result = await WebBrowser.openAuthSessionAsync(url.toString(), callback, { createTask: false });
       if (result.type !== 'success') {
         await clearAttempt(state);
         return null;

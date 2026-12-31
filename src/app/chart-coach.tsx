@@ -15,7 +15,8 @@ import { demoMarket } from '../lib/demoMarket';
 import { assets, type Candle } from '../lib/market';
 import { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from '../lib/marketTypes';
 import { useSession } from '../lib/session';
-import { ThemeSurface } from '../lib/theme';
+import { useWorkspace } from '../lib/workspace';
+import { useTheme } from '../lib/theme';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 8 });
@@ -27,12 +28,15 @@ type Study = {
 
 export default function ChartCoach() {
   const { session } = useSession();
-  return <ThemeSurface tone="light"><CoachScreen key={session?.user.id ?? 'demo'} /></ThemeSurface>;
+  return <CoachScreen key={session ? 'user:' + session.user.id : 'demo'} />;
 }
 
 function CoachScreen() {
   const layout = responsiveLayout({ ...useWindowDimensions(), insets: useSafeAreaInsets() });
   const { session } = useSession();
+  const { language, wallet } = useWorkspace();
+  const am = language === 'am';
+  const hasTrades = wallet.history.length > 0;
   const [studyInput, setStudyInput] = useState<Study & { revision: number }>({
     symbol: 'EUR/USD', timeframe: '1h', strategy: 'SMC', context: '',
     upload: null, text: '', paste: false, example: false, revision: 0,
@@ -48,10 +52,22 @@ function CoachScreen() {
   const setError = (value: string) => storeError({ key: studyKey, value });
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [consent, setConsent] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const { colors } = useTheme();
+  const pickerLock = useRef(false);
+  const request = useRef<AbortController | null>(null);
+  const [consent, setConsent] = useState<object | null>(null);
+  const approved = useRef<object | null>(null);
+  const revision = useRef(0);
+  const clearConsent = () => { approved.current = null; setConsent(null); };
+  const toggleConsent = () => {
+    if (studyKey !== revision.current || request.current || consent !== approved.current) return;
+    const choice = consent ? null : {};
+    approved.current = choice;
+    setConsent(choice);
+  };
   const [handoff, setHandoff] = useState<{ prompt: string; notice: string } | null>(null);
   const [sharing, setSharing] = useState(false);
-  const request = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const image = !!upload?.base64;
   const accountId = session?.user.id;
@@ -76,22 +92,30 @@ function CoachScreen() {
   // restores the original values. Consent covers one request only.
   const editStudy = (patch: Partial<Study>) => {
     cancelReview();
-    setConsent(false);
+    clearConsent();
+    revision.current++;
     setPhotoReport(null);
     setReport(null);
+    setCandles([]);
+    setSourcesOpen(false);
     setHandoff(null);
     setStudyInput(previous => ({ ...previous, ...patch, revision: previous.revision + 1 }));
   };
 
-  const choose = async () => {
-    if (picking) return;
+  const choose = async (source: 'photos' | 'files' | 'data') => {
+    if (pickerLock.current || request.current || studyKey !== revision.current) return;
+    pickerLock.current = true;
     setPicking(true); setError('');
     try {
-      const selected = await pickChartUpload({ allowImages: connectedPhotoAccess });
-      if (!selected || !mounted.current) return;
+      const selected = await pickChartUpload({ source, allowImages: source !== 'data' });
+      if (!selected || !mounted.current || revision.current !== studyKey) return;
       editStudy({ upload: selected, text: selected.text || '', example: false, paste: false });
-    } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'The file could not be opened.'); }
-    finally { if (mounted.current) setPicking(false); }
+    } catch (error) {
+      if (mounted.current && revision.current === studyKey) setError(am ? 'ፋይሉን መክፈት አልተቻለም። PNG፣ JPEG ወይም WebP እስከ 3 MB፣ CSV ወይም JSON እስከ 1 MB ይምረጡ። ፈቃዱን ያረጋግጡ ወይም በፋይሎች ይሞክሩ።' : error instanceof Error ? error.message : 'The file could not be opened.');
+    } finally {
+      pickerLock.current = false;
+      if (mounted.current) setPicking(false);
+    }
   };
   const sample = (market: string, frame: MarketTimeframe) => {
     const series = demoMarket.getSeries(market, frame);
@@ -129,7 +153,7 @@ function CoachScreen() {
     catch { setError('ChatGPT could not be opened. Open https://chatgpt.com/ in your browser and paste the prepared prompt.'); }
   };
   const analyze = async () => {
-    if (request.current || !mounted.current) return;
+    if (request.current || !mounted.current || studyKey !== revision.current || consent !== approved.current) return;
     setError(''); setReport(null); setPhotoReport(null);
     let input;
     try { input = validateReviewInput({ symbol, timeframe, strategy, context }); }
@@ -146,7 +170,7 @@ function CoachScreen() {
     if (!session || !connectedPhotoAccess || !status?.provider) { setError('Use the manual ChatGPT steps below to study this image.'); return; }
     if (!consent) { setError('Confirm that your chart may be sent for AI review.'); return; }
     const controller = new AbortController(); request.current = controller;
-    setConsent(false);
+    clearConsent();
     setBusy(true);
     const timeout = setTimeout(() => {
       if (mounted.current && request.current === controller) {
@@ -169,65 +193,89 @@ function CoachScreen() {
     }
   };
 
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F7FA' }} edges={['top', 'left', 'right', 'bottom']}>
-    <ScreenSystemBars style="dark" backgroundColor="#F5F7FA" />
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'left', 'right', 'bottom']}>
+    <ScreenSystemBars style={colors.bg === colors.darkBg ? 'light' : 'dark'} backgroundColor={colors.bg} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ padding: layout.compactHeight ? 12 : 20, paddingBottom: 50, gap: layout.compactHeight ? 12 : 18, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
-      <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Back" icon="arrow-back" onPress={() => router.back()} /><Badge>CHART COACH · FREE LOCAL STUDIES</Badge></Row>
-      <View style={{ gap: 8 }}><Label bold size={30}>Read the chart. Build a plan.</Label><Label muted>Study candle files on this device, or prepare a prompt to use in your own ChatGPT conversation.</Label></View>
+      <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label={am ? 'ተመለስ' : 'Back'} icon="arrow-back" onPress={() => router.back()} /><Badge>{am ? 'የገበታ አሰልጣኝ · ነጻ ልምምድ' : 'CHART COACH · FREE LOCAL STUDIES'}</Badge></Row>
+      <View style={{ gap: 8 }}>
+        <Label bold size={28}>{am ? 'ገበታውን ያንብቡ። ዕቅድ ያውጡ።' : 'Read the chart. Build a plan.'}</Label>
+        <Label muted>{am ? 'በዚህ መሣሪያ ላይ የሻማ ፋይሎችን ይመርምሩ ወይም በግል የChatGPT ውይይትዎ የሚጠቀሙበትን ጥያቄ ያዘጋጁ።' : 'Study candle files on this device, or prepare a prompt to use in your own ChatGPT conversation.'}</Label>
+        <AppButton compact variant="secondary" icon="school-outline" disabled={busy || picking} label={hasTrades
+          ? (am ? 'የግብይት አሰልጣኝና ሳምንታዊ ግምገማ' : 'Trade coach and weekly review')
+          : (am ? 'የመጀመሪያ ግብይት መመሪያ' : 'Guided first trade')}
+          onPress={() => {
+            clearConsent();
+            router.push(hasTrades ? { pathname: '/portfolio', params: { section: 'journal' } } : '/walkthrough');
+          }} />
+      </View>
       <GlassCard>
-        <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>Your chart study</Label></Row>
-        <Label muted size={13}>CSV and JSON studies run on your device for free.{connectedPhotoAccess ? ' You can also preview a photo before deciding whether to send it for review.' : ''}</Label>
-        <AppButton label={picking ? 'Opening files…' : connectedPhotoAccess ? 'Choose chart photo or candle file' : 'Choose candle file'} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
-        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label="Paste CSV / JSON" onPress={() => editStudy({ upload: null, text: '', example: false, paste: true })} /><AppButton compact variant="ghost" label="Try a simulated example" onPress={() => sample(symbol, timeframe)} /></Row>
-        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label="Remove" onPress={() => editStudy({ upload: null, text: '' })} /></Row>}
-        {image && <Image source={{ uri: upload!.uri }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
+        <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>{am ? 'የገበታ ጥናትዎ' : 'Your chart study'}</Label></Row>
+        <Label muted size={13}>{am ? 'ምስሉ በስልክዎ ላይ ብቻ ይታያል። CSV እና JSON በነጻ ይተነተናሉ።' : 'Preview images privately on this device. CSV and JSON studies run locally for free.'}</Label>
+        <AppButton label={image ? (am ? 'ምስሉን ቀይር' : 'Replace image') : (am ? 'የገበታ ምስል ይምረጡ' : 'Choose chart image')} icon="image-outline" disabled={busy || picking} onPress={() => setSourcesOpen(open => !open)} />
+        {sourcesOpen && <>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <AppButton compact variant="secondary" icon="images-outline" disabled={picking} label={am ? 'ፎቶዎች' : 'Photos'} onPress={() => { void choose('photos'); }} />
+            <AppButton compact variant="secondary" icon="folder-outline" disabled={picking} label={am ? 'ፋይሎች' : 'Files'} onPress={() => { void choose('files'); }} />
+          </Row>
+          <Label muted size={12}>{am ? 'PNG፣ JPEG ወይም WebP እስከ 3 MB። ትልቅ ምስል በስልክዎ ላይ ሊቀነስ ይችላል።' : 'PNG, JPEG or WebP · 3 MiB maximum. Larger images may be resized on this device.'}</Label>
+        </>}
+        <AppButton variant="secondary" label={am ? 'CSV ወይም JSON ያስገቡ' : 'Import CSV or JSON'} icon="document-outline" disabled={busy || picking} onPress={() => { void choose('data'); }} />
+        {picking && <Label muted>{am ? 'ፋይል በመክፈት ላይ…' : 'Opening file…'}</Label>}
+        <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label={am ? 'CSV / JSON ይለጥፉ' : 'Paste CSV / JSON'} onPress={() => editStudy({ upload: null, text: '', example: false, paste: true })} /><AppButton compact variant="ghost" label={am ? 'የልምምድ ምሳሌ ይሞክሩ' : 'Try a simulated example'} onPress={() => sample(symbol, timeframe)} /></Row>
+        {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label={am ? 'አስወግድ' : 'Remove'} onPress={() => editStudy({ upload: null, text: '' })} /></Row>}
+        {image && <Image source={{ uri: upload!.uri }} onError={() => {
+          if (revision.current !== studyKey) return;
+          editStudy({ upload: null });
+          storeError({ key: revision.current, value: am ? 'ምስሉን ማንበብ አልተቻለም። ሌላ ይምረጡ።' : 'Unreadable image. Choose another PNG, JPEG or WebP.' });
+        }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
+        {image && <Label size={13} muted>{am ? (connectedPhotoAccess ? 'የግል ቅድመ እይታ። ለግምገማ ከታች ፈቃድዎን ይስጡ።' : 'ቅድመ እይታ ብቻ። የመስመር ላይ ግምገማ አይገኝም። ለChatGPT ምስሉን በተለየ ያያይዙ።') : (connectedPhotoAccess ? 'Local preview. Connected review requires your permission below.' : 'Local preview only. Connected review is unavailable. Prepare the prompt below and attach the image separately in ChatGPT.')}</Label>}
         {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={value => editStudy({ text: value })} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
-        {example && <Label bold size={12} color="#836200">Simulated example selected. These candles are generated practice data.</Label>}
-        <Label bold size={12}>Market shown in your file</Label>
+        {example && <Label bold size={12} color="#836200">{am ? 'ለልምምድ የተዘጋጁ ሻማዎችን መርጠዋል።' : 'Simulated example selected. These candles are generated practice data.'}</Label>}
+        <Label bold size={12}>{am ? 'በፋይልዎ ላይ የሚታየው ገበያ' : 'Market shown in your file'}</Label>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7 }}>{assets.map(asset => <Chip key={asset.symbol} label={asset.symbol} selected={symbol === asset.symbol} onPress={() => { if (example) sample(asset.symbol, timeframe); else if (symbol !== asset.symbol) editStudy({ symbol: asset.symbol }); }} />)}</ScrollView>
-        <Label bold size={12}>Candle timeframe</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { if (example) sample(symbol, value); else if (timeframe !== value) editStudy({ timeframe: value }); }} />)}</Row>
-        <Label bold size={12}>Study method</Label><Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>{reviewStrategies.map(value => <Chip key={value} label={value} selected={strategy === value} onPress={() => { if (strategy !== value) editStudy({ strategy: value }); }} />)}</Row>
+        <Label bold size={12}>{am ? 'የሻማ ቆይታ' : 'Candle timeframe'}</Label><Row style={{ flexWrap: 'wrap', justifyContent: 'flex-start' }}>{marketTimeframes.map(value => <Chip key={value} label={value} selected={value === timeframe} onPress={() => { if (example) sample(symbol, value); else if (timeframe !== value) editStudy({ timeframe: value }); }} />)}</Row>
+        <Label bold size={12}>{am ? 'የጥናት ዘዴ' : 'Study method'}</Label><Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}>{reviewStrategies.map(value => <Chip key={value} label={value} selected={strategy === value} onPress={() => { if (strategy !== value) editStudy({ strategy: value }); }} />)}</Row>
         <Label muted size={11}>{strategy === 'MSNR' ? 'MSNR-inspired: support/resistance and confirmed swing points.' : `${strategy}-inspired: structure, range liquidity sweeps and three-bar price gaps.`} These are basic educational rules, not an official or validated strategy system.</Label>
-        <AppInput label="Fundamental notes (optional)" value={context} onChangeText={value => editStudy({ context: value })} multiline maxLength={2000} placeholder="Add an event, date and source you want to consider." />
-        <Label muted size={11}>No verified current news is attached. Your notes are treated as unverified context.</Label>
+        <AppInput label={am ? 'የኢኮኖሚ ማስታወሻዎች (አማራጭ)' : 'Fundamental notes (optional)'} value={context} onChangeText={value => editStudy({ context: value })} multiline maxLength={2000} placeholder={am ? 'ክስተቱን፣ ቀንና ምንጭ ያስገቡ።' : 'Add an event, date and source you want to consider.'} />
+        <Label muted size={11}>{am ? 'የተረጋገጠ ወቅታዊ ዜና አልተካተተም። ማስታወሻዎችዎ እንደ ተረጋገጠ መረጃ አይወሰዱም።' : 'No verified current news is attached. Your notes are treated as unverified context.'}</Label>
         {image && connectedPhotoAccess && status && <>
-          <Label size={13} muted>OpenAI can review this chart separately from your personal ChatGPT conversations. The manual prompt below does not use this service.</Label>
-          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent, disabled: busy }} disabled={busy} onPress={() => setConsent(!consent)} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={13} style={{ flex: 1 }}>I agree to send this chart, selected market, timeframe, study method and notes to OpenAI for one review. I have removed personal information.</Label></Pressable>
-          <Label muted size={12}>PipWise does not store the photo or AI reply in its database. OpenAI’s processing terms apply. Photo and trade reviews share a limit of {status.monthlyLimit} attempts per account per UTC month, subject to shared capacity. Failed AI attempts also count.</Label>
+          <Label size={13} muted>{am ? 'ይህ የOpenAI ግምገማ ከግል የChatGPT ውይይትዎ የተለየ ነው።' : 'OpenAI can review this chart separately from your personal ChatGPT conversations. The manual prompt below does not use this service.'}</Label>
+          <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: !!consent, disabled: busy }} disabled={busy} onPress={toggleConsent} style={{ minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center' }}><Icon name={consent ? 'checkbox' : 'square-outline'} color="#216BEB" /><Label size={13} style={{ flex: 1 }}>{am ? 'ይህን ገበታ፣ የመረጥኩትን ገበያ፣ የጊዜ ክፍለ ጊዜ፣ የጥናት ዘዴና ማስታወሻዎቼን ለአንድ ግምገማ ወደ OpenAI ለመላክ ተስማምቻለሁ። የግል መረጃዬን አስወግጃለሁ።' : 'I agree to send this chart, selected market, timeframe, study method and notes to OpenAI for one review. I have removed personal information.'}</Label></Pressable>
+          <Label muted size={12}>{am ? `PipWise ፎቶውን ወይም መልሱን በመረጃ ቋቱ ውስጥ አያስቀምጥም። የOpenAI ደንቦች ይሠራሉ። ለምስልና ለግብይት ግምገማ በወር (UTC) እስከ ${status.monthlyLimit} ሙከራዎች ይፈቀዳሉ። ያልተሳኩ ሙከራዎችም ይቆጠራሉ።` : `PipWise does not store the photo or AI reply in its database. OpenAI’s processing terms apply. Photo and trade reviews share a limit of ${status.monthlyLimit} attempts per account per UTC month, subject to shared capacity. Failed AI attempts also count.`}</Label>
         </>}
         {!!error && <ErrorState message={error} />}
-        {(!image || connectedPhotoAccess) && <AppButton label={image ? 'Request connected photo review' : 'Analyze candle file · free'} icon="sparkles-outline" disabled={picking || (image ? !consent : !text.trim())} busy={busy} onPress={() => { void analyze(); }} />}
-        {busy && <AppButton label="Cancel review" variant="ghost" onPress={cancelReview} />}
+        {(!image || connectedPhotoAccess) && <AppButton label={image ? (am ? 'ምስሉን ለግምገማ ይላኩ' : 'Request connected photo review') : (am ? 'የሻማ ፋይል ይመርምሩ · ነጻ' : 'Analyze candle file · free')} icon="sparkles-outline" disabled={picking || (image ? !consent : !text.trim())} busy={busy} onPress={() => { void analyze(); }} />}
+        {busy && <AppButton label={am ? 'ግምገማውን ያቁሙ' : 'Cancel review'} variant="ghost" onPress={cancelReview} />}
       </GlassCard>
       <GlassCard>
-        <Badge>YOUR OWN CHATGPT CONVERSATION</Badge>
-        <Label bold size={20}>Take this study to ChatGPT</Label>
-        <Label muted size={12}>PipWise cannot access your ChatGPT conversations or run ChatGPT in the background. ChatGPT sign-in, uploads and usage limits depend on your own account.</Label>
-        <Label size={12}>1. Prepare the prompt, then share its text or select and copy it below.</Label>
-        <Label size={12}>2. Open ChatGPT and paste the prompt. Attach your chart photo or original candle file yourself if needed.</Label>
-        <Label muted size={11}>The text includes your selected market, timeframe, method and notes. After a file study, it also includes the local report and up to 60 completed candles. Review it before sharing. Opening ChatGPT sends no prompt or image.</Label>
-        <AppButton label={handoff ? 'Refresh ChatGPT prompt' : 'Prepare ChatGPT prompt'} icon="document-text-outline" variant="secondary" disabled={picking || busy || sharing} onPress={prepareHandoff} />
+        <Badge>{am ? 'የግል የChatGPT ውይይትዎ' : 'YOUR OWN CHATGPT CONVERSATION'}</Badge>
+        <Label bold size={20}>{am ? 'ይህን ጥናት ወደ ChatGPT ያስተላልፉ' : 'Take this study to ChatGPT'}</Label>
+        <Label muted size={12}>{am ? 'PipWise የChatGPT ውይይቶችዎን ማየት ወይም ChatGPTን በስተጀርባ ማስኬድ አይችልም። መግቢያው፣ ፋይል መላክና የአጠቃቀም ገደቦች በእርስዎ መለያ ይወሰናሉ።' : 'PipWise cannot access your ChatGPT conversations or run ChatGPT in the background. ChatGPT sign-in, uploads and usage limits depend on your own account.'}</Label>
+        <Label size={12}>{am ? '1. ጥያቄውን ያዘጋጁ። ከዚያ ጽሑፉን ያጋሩ ወይም መርጠው ይቅዱ።' : '1. Prepare the prompt, then share its text or select and copy it below.'}</Label>
+        <Label size={12}>{am ? '2. ChatGPTን ከፍተው ጥያቄውን ይለጥፉ። ካስፈለገ ምስሉን ወይም የሻማ ፋይሉን በራስዎ ያያይዙ።' : '2. Open ChatGPT and paste the prompt. Attach your chart photo or original candle file yourself if needed.'}</Label>
+        <Label muted size={11}>{am ? 'ጽሑፉ የመረጡትን ገበያ፣ የጊዜ ክፍል፣ ዘዴና ማስታወሻዎች ይዟል። ፋይል ከመረመሩ ውጤቱንና እስከ 60 የተጠናቀቁ ሻማዎችን ይጨምራል። ከማጋራትዎ በፊት ያንብቡት። ChatGPTን መክፈት ብቻ ጽሑፍ ወይም ምስል አይልክም።' : 'The text includes your selected market, timeframe, method and notes. After a file study, it also includes the local report and up to 60 completed candles. Review it before sharing. Opening ChatGPT sends no prompt or image.'}</Label>
+        <AppButton label={handoff ? (am ? 'የChatGPT ጥያቄውን አድስ' : 'Refresh ChatGPT prompt') : (am ? 'የChatGPT ጥያቄ አዘጋጅ' : 'Prepare ChatGPT prompt')} icon="document-text-outline" variant="secondary" disabled={picking || busy || sharing} onPress={prepareHandoff} />
         {handoff && <>
-          <AppButton label="Share text prompt" icon="share-outline" busy={sharing} onPress={() => { void shareHandoff(); }} />
+          <AppButton label={am ? 'የጥያቄውን ጽሑፍ አጋራ' : 'Share text prompt'} icon="share-outline" busy={sharing} onPress={() => { void shareHandoff(); }} />
           <ScrollView nestedScrollEnabled style={{ maxHeight: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 180, 100) : 240 }} contentContainerStyle={{ padding: 12, backgroundColor: '#EEF2F7', borderRadius: 12 }}><Text selectable accessibilityLabel="ChatGPT study prompt" style={{ color: '#152238', fontSize: 12, lineHeight: 19 }}>{handoff.prompt}</Text></ScrollView>
           {!!handoff.notice && <Label muted size={12}>{handoff.notice}</Label>}
         </>}
-        <AppButton label="Open ChatGPT" icon="open-outline" variant="ghost" onPress={() => { void openChatGPT(); }} />
+        <AppButton label={am ? 'ChatGPTን ክፈት' : 'Open ChatGPT'} icon="open-outline" variant="ghost" onPress={() => { void openChatGPT(); }} />
       </GlassCard>
       {report && <>
-        <GlassCard><Badge>FILE STUDY · RULES BASED</Badge><Label size={22} bold>{report.title}</Label><Label muted size={11}>{report.source} · {report.candlesUsed} completed candles · through {new Date(report.lastClosedAt).toLocaleString()}</Label><TradingChart asset={assets.find(asset => asset.symbol === symbol)!} plotHeight={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 260, 140) : undefined} external={{ candles: studyCandles(candles, timeframe, report), timeframe, sample: example, loading: false, error: '', onRetry: () => {} }} />{report.observations.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
-        <GlassCard><Label size={20} bold>Levels to study</Label>{report.levels.map((level, i) => <Row key={`${level.label}-${i}`}><Label size={12} muted style={{ flex: 1 }}>{level.label}</Label><Label bold>{format(level.price)}</Label></Row>)}</GlassCard>
-        <GlassCard><Label size={20} bold>Conditional scenarios</Label>{report.scenarios.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
-        <GlassCard><Label bold>What this review cannot tell you</Label>{report.limitations.map(value => <Label key={value} muted size={12}>{value}</Label>)}</GlassCard>
+        <GlassCard><Badge>{am ? 'የፋይል ጥናት · በደንቦች የተመሠረተ' : 'FILE STUDY · RULES BASED'}</Badge><Label size={22} bold>{report.title}</Label><Label muted size={11}>{report.source} · {report.candlesUsed} completed candles · through {new Date(report.lastClosedAt).toLocaleString()}</Label><TradingChart asset={assets.find(asset => asset.symbol === symbol)!} plotHeight={layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 140), 260, 140) : undefined} external={{ candles: studyCandles(candles, timeframe, report), timeframe, sample: example, loading: false, error: '', onRetry: () => {} }} />{report.observations.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
+        <GlassCard><Label size={20} bold>{am ? 'የሚመረመሩ የዋጋ ደረጃዎች' : 'Levels to study'}</Label>{report.levels.map((level, i) => <Row key={`${level.label}-${i}`}><Label size={12} muted style={{ flex: 1 }}>{level.label}</Label><Label bold>{format(level.price)}</Label></Row>)}</GlassCard>
+        <GlassCard><Label size={20} bold>{am ? 'ሊከሰቱ የሚችሉ ሁኔታዎች' : 'Conditional scenarios'}</Label>{report.scenarios.map(value => <Label key={value}>{value}</Label>)}</GlassCard>
+        <GlassCard><Label bold>{am ? 'የዚህ ግምገማ ገደቦች' : 'What this review cannot tell you'}</Label>{report.limitations.map(value => <Label key={value} muted size={12}>{value}</Label>)}</GlassCard>
       </>}
       {photoReport && accountId && <GlassCard>
-        <Badge>AI INTERPRETATION · VERIFY THE DETAILS</Badge>
+        <Badge>{am ? 'የAI ትርጓሜ · ዝርዝሩን ያረጋግጡ' : 'AI INTERPRETATION · VERIFY THE DETAILS'}</Badge>
         <Label muted size={11}>{photoReport.source} · {new Date(photoReport.generatedAt).toLocaleString()}</Label>
         <Label>{photoReport.review}</Label>
         <CoachReport key={photoReport.generatedAt} accountId={accountId} surface="Chart photo" />
       </GlassCard>}
-      <Label muted size={11}>Educational practice only. Chart patterns and AI interpretations do not reliably predict future prices or guarantee returns. Review the assumptions and use virtual funds to test your ideas.</Label>
+      <Label muted size={11}>{am ? 'ለትምህርት ብቻ። የገበታ ቅርጾችና የAI ትርጓሜዎች የወደፊት ዋጋን ወይም ትርፍን አያረጋግጡም። በልምምድ ገንዘብ ይሞክሩ።' : 'Educational practice only. Chart patterns and AI interpretations do not reliably predict future prices or guarantee returns. Review the assumptions and use virtual funds to test your ideas.'}</Label>
     </ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;

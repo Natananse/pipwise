@@ -2,19 +2,23 @@ import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { AppButton, AppInput, Chip, ConfirmationDialog, ErrorState, Label, LoadingState, Row, Sheet } from '../components/design';
+import { fixedPreview, LockedLeverage, LotControls } from '../components/LotControls';
+import { contractFor } from '../lib/contracts';
+import { positionSize, readLots } from '../lib/tradeLabels';
 import { PracticeAction, PracticeScreen } from '../components/PracticeScreen';
 import { ReferenceCard, referenceColors as c } from '../components/reference';
 import { demoMarket } from '../lib/demoMarket';
 import { useDemoMarket } from '../lib/demoMarketProvider';
 import { assets, money } from '../lib/market';
 import { practiceNumber } from '../lib/practiceNumber';
-import { exitBreakdown, pnl, summary, validateOrder, type Direction, type Position } from '../lib/simulator';
+import { exitBreakdown, pnl, summary, type Direction, type Position } from '../lib/simulator';
 import { challengeBalances, challengeFees, challengeLevels, challengeQuote, challengeTitle, exampleRules, validRules, type ChallengeRules, type ChallengeRun } from '../lib/virtualChallenge';
+import { useWorkspace } from '../lib/workspace';
 import { useVirtualChallenge } from '../lib/virtualChallengeProvider';
 
 const wrap = { flexWrap: 'wrap', justifyContent: 'flex-start' } as const;
 const utc = (time: number) => new Date(time).toISOString().replace('T', ' ').replace('Z', ' UTC');
-const side = (direction: Direction) => direction === 'buy' ? 'Buy' : 'Sell';
+const side = (direction: Direction, am: boolean) => am ? (direction === 'buy' ? 'ግዢ' : 'ሽያጭ') : direction === 'buy' ? 'Buy' : 'Sell';
 const currentQuote = () => challengeQuote(demoMarket.getSnapshot());
 
 export default function VirtualChallenge() {
@@ -102,13 +106,14 @@ function Meter({ title, fraction, detail, amount }: { title: string; fraction: n
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={title + '. ' + detail} accessibilityValue={{ min: 0, max: 100, now: percent, text: amount }} style={{ gap: 6 }}>
     <Label bold>{title} · {amount}</Label>
     <View style={{ height: 9, borderRadius: 8, overflow: 'hidden', backgroundColor: c.line }}>
-      <View style={{ height: 9, width: (percent + '%') as `${number}%`, backgroundColor: fraction > 0 ? '#147452' : '#B83A33' }} />
+      <View style={{ height: 9, width: (percent + '%') as `${number}%`, backgroundColor: fraction > 0 ? '#415C81' : '#B83A33' }} />
     </View>
     <Label size={12} muted>{detail}</Label>
   </View>;
 }
 
 function RunSummary({ run, archived = false }: { run: ChallengeRun; archived?: boolean }) {
+  const am = useWorkspace().language === 'am';
   const { wallet, latest, rules, days, breach, lastGap } = run;
   const day = days[days.length - 1];
   const levels = challengeLevels(rules, day.start);
@@ -124,11 +129,11 @@ function RunSummary({ run, archived = false }: { run: ChallengeRun; archived?: b
     <ReferenceCard style={{ backgroundColor: c.charcoal }}>
       <Label color={breach ? '#FFAAA6' : '#85E6BC'} bold>{result} · {money(rules.start)} start</Label>
       <Label color="white" size={25} bold>{run.suspended ? 'Price unavailable' : money(latest.equity) + ' equity'}</Label>
-      {!!run.suspended && <Label color="#CED9D3" size={12}>Last verified equity {money(latest.equity)} · {utc(latest.at)}</Label>}
+      {!!run.suspended && <Label color="#D4DDEC" size={12}>Last verified equity {money(latest.equity)} · {utc(latest.at)}</Label>}
       <Label color="white">Balance {money(balance)} · Available {money(wallet.cash)}</Label>
       <Label color="white">Open P&amp;L {money(run.suspended ? null : unrealized)} · Fees paid {money(challengeFees(wallet))}</Label>
-      <Label color="#CED9D3" size={12}>Started {utc(run.created)} · {wallet.history.length} closed · {wallet.positions.length} open</Label>
-      {report && <Label color="#CED9D3" size={12}>Last evaluation {utc(latest.at)} · Net equity change {money(latest.equity - rules.start)}</Label>}
+      <Label color="#D4DDEC" size={12}>Started {utc(run.created)} · {wallet.history.length} closed · {wallet.positions.length} open</Label>
+      {report && <Label color="#D4DDEC" size={12}>Last evaluation {utc(latest.at)} · Net equity change {money(latest.equity - rules.start)}</Label>}
     </ReferenceCard>
     {!!run.suspended && <ErrorState message={run.suspended + ' Checks and orders are suspended.'} />}
     {breach && <ReferenceCard>
@@ -151,9 +156,9 @@ function RunSummary({ run, archived = false }: { run: ChallengeRun; archived?: b
       {show && <>
         <Label muted size={12}>Account {run.id}</Label>
         {days.slice(-more).reverse().map(d => <Label key={d.day} size={12}>{utc(d.day).slice(0,10)} UTC · Start {money(d.start)} · Last {money(d.last.equity)}{d.skipped ? ' · ' + d.skipped + ' intervening days without observations' : ''}</Label>)}
-        <Label bold>Recorded fills</Label>
-        {![...wallet.positions, ...wallet.history].length && <Label>No orders yet.</Label>}
-        {[...wallet.positions, ...wallet.history].slice(0,more).map(p => <Label size={12} key={p.id}>{side(p.direction)} {p.quantity} {p.symbol} at {p.entry} · Fee {money(p.fee)} · {p.closed ? 'Exit ' + p.exit + ' · Fee ' + money(p.exitFee!) + ' · Net ' + money(p.pnl!) : 'Open'}</Label>)}
+        <Label bold>{am ? 'የተመዘገቡ ግብይቶች' : 'Recorded fills'}</Label>
+        {![...wallet.positions, ...wallet.history].length && <Label>{am ? 'እስካሁን ትዕዛዝ የለም።' : 'No orders yet.'}</Label>}
+        {[...wallet.positions, ...wallet.history].slice(0,more).map(p => <Label size={12} key={p.id}>{side(p.direction, am)} {p.symbol} · {positionSize(p, am)} · {am ? 'መክፈቻ' : 'Entry'} {p.entry} · {am ? 'ክፍያ' : 'Fee'} {money(p.fee)} · {p.closed ? (am ? 'መዝጊያ ' : 'Exit ') + p.exit + (am ? ' · ክፍያ ' : ' · Fee ') + money(p.exitFee!) + (am ? ' · የተጣራ ' : ' · Net ') + money(p.pnl!) : am ? 'ክፍት' : 'Open'}</Label>)}
         {Math.max(days.length, wallet.positions.length + wallet.history.length) > more && <AppButton label="Show older records" variant="ghost" onPress={() => setMore(more + 5)} />}
       </>}
     </ReferenceCard>
@@ -166,73 +171,80 @@ function Trading({ run, blocked }: { run: ChallengeRun; blocked: boolean }) {
   const [clock, setClock] = useState(Date.now);
   const [problem, setProblem] = useState('');
   const [symbol, setSymbol] = useState(assets[0].symbol);
-  const [direction, setSide] = useState<Direction>('buy');
-  const [units, setUnits] = useState('1000');
-  const [review, setReview] = useState<{ kind: 'open'; sequence: number; price: number; required: number; fee: number } | { kind: 'close'; sequence: number; position: Position; price: number } | null>(null);
-  const confirming = useRef(false);
+  const am = useWorkspace().language === 'am';
+  const [direction, setSide] = useState<Direction>();
+  const [size, setSize] = useState(contractFor(symbol).minLots.toFixed(2));
+  const [review, showReview] = useState<{ kind: 'open'; direction: Direction; quantity: number; sequence: number; price: number; required: number; fee: number } | { kind: 'close'; sequence: number; position: Position; price: number } | null>(null);
+  const approval = useRef<typeof review>(null);
+  const setReview = useCallback((next: typeof review) => {
+    approval.current = next;
+    showReview(next);
+  }, []);
   const asset = assets.find(a => a.symbol === symbol)!;
-  const quantity = practiceNumber(units);
-  const disabled = !ready || paused || blocked || !!run.suspended;
+  const { quantity } = readLots(symbol, size);
+  const preview = fixedPreview({ ...asset, price: quotes[symbol] }, direction, quantity, run.wallet.cash, am);
+  const missingMark = run.wallet.positions.some(p => !Number.isFinite(quotes[p.symbol]) || quotes[p.symbol] <= 0);
+  const disabled = !ready || paused || blocked || !!run.suspended || missingMark;
+  const cannotConfirm = disabled || review?.sequence !== run.sequence || (review?.kind === 'open' && (!preview || 'error' in preview));
   useFocusEffect(useCallback(() => {
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => { clearInterval(timer); setReview(null); };
-  }, []));
+  }, [setReview]));
   const prepare = () => {
-    try {
-      const price = quotes[symbol];
-      const { required, fee } = validateOrder(run.wallet, { ...asset, price }, direction, quantity);
-      setReview({ kind: 'open', sequence: run.sequence, price, required, fee });
-      setProblem('');
-    } catch (e) { setProblem(e instanceof Error ? e.message : 'Check the order size.'); }
+    if (!direction || !preview || 'error' in preview || disabled) return;
+    setReview({ kind: 'open', direction, quantity, sequence: run.sequence, price: quotes[symbol], required: preview.required, fee: preview.fee });
+    setProblem('');
   };
   const confirm = () => {
-    if (!review || confirming.current || disabled) return;
-    confirming.current = true;
+    if (!review || approval.current !== review || cannotConfirm) return;
+    setReview(null);
     try {
       const common = { account: run.id, sequence: review.sequence };
-      void store.trade(currentQuote(), review.kind === 'open' ? { ...common, kind: 'open', symbol, direction, quantity } : { ...common, kind: 'close', id: review.position.id });
+      void store.trade(currentQuote(), review.kind === 'open' ? { ...common, kind: 'open', symbol, direction: review.direction, quantity: review.quantity } : { ...common, kind: 'close', id: review.position.id });
       setProblem('');
     } catch (e) { setProblem(e instanceof Error ? e.message : 'Could not apply the order.'); }
-    finally { confirming.current = false; setReview(null); }
   };
   return <>
     <ReferenceCard>
-      <Label bold>Session clock · {utc(clock).slice(11,19)} UTC</Label>
-      <Label size={13}>{paused ? 'Simulated quotes paused. Fills are disabled.' : 'Simulated quotes · Open positions keep prices moving across tabs. Backgrounding stops prices. Pausing also affects Trade.'}</Label>
-      <AppButton compact variant="secondary" label={paused ? 'Resume simulated market' : 'Pause simulated market'} onPress={() => setPaused(!paused)} />
+      <Label bold>{am ? 'የልምምድ ሰዓት' : 'Session clock'} · {utc(clock).slice(11,19)} UTC</Label>
+      <Label size={13}>{am ? (paused ? 'የልምምድ ዋጋ ቆሟል። ትዕዛዝ አይፈጸምም።' : 'ክፍት ግብይት ካለ ዋጋው በሌሎች ትሮችም ላይ ይቀየራል። መተግበሪያው ከጀርባ ሲሆን ይቆማል። ማቆም ዋናውንም ግብይት ያቆማል።') : paused ? 'Simulated quotes paused. Fills are disabled.' : 'Simulated quotes · Open positions keep prices moving across tabs. Backgrounding stops prices. Pausing also affects Trade.'}</Label>
+      <AppButton compact variant="secondary" label={am ? (paused ? 'የልምምድ ገበያውን አስቀጥል' : 'የልምምድ ገበያውን አቁም') : paused ? 'Resume simulated market' : 'Pause simulated market'} onPress={() => setPaused(!paused)} />
     </ReferenceCard>
     {!!problem && <ErrorState message={problem} />}
+    {missingMark && <ErrorState message={am ? 'የሁሉም ክፍት ግብይቶች ወቅታዊ ዋጋ ያስፈልጋል።' : 'Current prices are required for all open positions.'} />}
     {!!run.wallet.positions.length && <ReferenceCard>
-      <Label bold size={17}>Open positions</Label>
+      <Label bold size={17}>{am ? 'ክፍት ግብይቶች' : 'Open positions'}</Label>
       {run.wallet.positions.map(p => <View key={p.id} style={{ gap: 7 }}>
-        <Label bold>{side(p.direction)} · {p.quantity} {p.symbol} at {p.entry}</Label>
-        <Label>Open P&amp;L {money(run.suspended ? null : pnl(p, quotes[p.symbol]))}</Label>
-        <AppButton label={'Review close · ' + p.symbol} variant="secondary" disabled={disabled} onPress={() => setReview({ kind: 'close', sequence: run.sequence, position: p, price: quotes[p.symbol] })} />
+        <Label bold>{side(p.direction, am)} · {p.symbol} · {positionSize(p, am)} · {am ? 'መክፈቻ' : 'Entry'} {p.entry}</Label>
+        <Label>{am ? 'ክፍት ትርፍና ኪሳራ' : 'Open P&L'} {money(run.suspended ? null : pnl(p, quotes[p.symbol]))}</Label>
+        <AppButton label={(am ? 'መዝጊያውን ይመርምሩ · ' : 'Review close · ') + p.symbol} variant="secondary" disabled={disabled} onPress={() => setReview({ kind: 'close', sequence: run.sequence, position: p, price: quotes[p.symbol] })} />
       </View>)}
     </ReferenceCard>}
     <ReferenceCard>
-      <Label bold size={18}>Challenge order</Label>
+      <Label bold size={18}>{am ? 'የውድድር ትዕዛዝ' : 'Challenge order'}</Label>
       <Row style={wrap}>{assets.map(a => <Chip key={a.symbol} label={a.symbol} selected={symbol === a.symbol} onPress={() => {
-        setReview(null); setSymbol(a.symbol); setUnits(a.category === 'Forex' ? '1000' : a.category === 'Crypto' ? '0.01' : '1');
+        setReview(null); setProblem(''); setSymbol(a.symbol); setSide(undefined); setSize(contractFor(a.symbol).minLots.toFixed(2));
       }} />)}</Row>
-      <Label bold>{symbol} · {quotes[symbol]?.toFixed(asset.precision) ?? 'Price unavailable'}</Label>
-      <Row style={wrap}>{(['buy','sell'] as const).map(item => <Chip key={item} label={side(item)} selected={direction === item} onPress={() => { setReview(null); setSide(item); }} />)}</Row>
-      <AppInput label="Units" value={units} keyboardType="decimal-pad" onChangeText={value => { setReview(null); setUnits(value); }} />
-      <Label muted size={12}>Separate virtual wallet. Each side costs 0.02% of USD notional. Close manually.</Label>
-      <PracticeAction label="Review virtual order" disabled={disabled} onPress={prepare} />
+      <Label bold>{symbol} · {quotes[symbol]?.toFixed(asset.precision) ?? (am ? 'ዋጋ አልተገኘም' : 'Price unavailable')}</Label>
+      <Row style={wrap}>{(['buy','sell'] as const).map(item => <Chip key={item} label={side(item, am)} selected={direction === item} onPress={() => { setReview(null); setSide(item); }} />)}</Row>
+      <LotControls symbol={symbol} am={am} value={size} onChange={value => { setReview(null); setProblem(''); setSize(value); }} />
+      <LockedLeverage symbol={symbol} am={am} quantity={quantity} preview={preview} />
+      <Label muted size={12}>{am ? 'የተለየ የልምምድ ሂሳብ። ለመክፈትና ለመዝጋት ከሙሉ የዶላር ዋጋው 0.02% ይከፈላል። ራስዎ ይዝጉት።' : 'Separate virtual wallet. Each side costs 0.02% of USD notional. Close manually.'}</Label>
+      <PracticeAction label={am ? 'የልምምድ ትዕዛዙን ይመርምሩ' : 'Review virtual order'} disabled={disabled || !preview || 'error' in preview} onPress={prepare} />
     </ReferenceCard>
-    <Sheet visible={!!review} title={challengeTitle} onClose={() => setReview(null)}>
+    <Sheet visible={!!review} title={am ? 'የልምምድ ውድድር' : challengeTitle} closeLabel={am ? 'ዝጋ' : undefined} onClose={() => setReview(null)}>
       {review && <>
         {review.kind === 'open' ? <>
-          <Label bold>{side(direction)} {quantity} units of {symbol} at about {review.price}</Label>
-          <Label>Estimated cash required {money(review.required)}, including an opening fee of {money(review.fee)}. Closing costs another 0.02%.</Label>
+          <Label bold>{side(review.direction, am)} {symbol} · {positionSize({ symbol, quantity: review.quantity }, am)} · {am ? 'የዋጋ ግምት' : 'Estimated price'} {review.price}</Label>
+          <Label>{am ? 'የሚያስፈልግ ገንዘብ' : 'Estimated cash required'} {money(review.required)} · {am ? 'የተካተተ የመክፈቻ ክፍያ' : 'Includes entry fee'} {money(review.fee)} · {am ? 'የመዝጊያ ክፍያ' : 'Closing fee'} 0.02%</Label>
         </> : <>
-          <Label bold>Close {review.position.quantity} {review.position.symbol} at about {review.price}</Label>
-          <Label>Estimated net after both fees {money(exitBreakdown(review.position, review.price).net)}</Label>
+          <Label bold>{am ? 'ዝጋ' : 'Close'} {review.position.symbol} · {positionSize(review.position, am)} · {am ? 'የዋጋ ግምት' : 'Estimated price'} {review.price}</Label>
+          <Label>{am ? 'ከሁለቱ ክፍያዎች በኋላ የሚገመት ውጤት' : 'Estimated net after both fees'} {money(exitBreakdown(review.position, review.price).net)}</Label>
         </>}
-        <Label>The price can change before confirmation. Limits and cash are rechecked using one current quote.</Label>
-        <PracticeAction label={review.kind === 'open' ? 'Confirm virtual order' : 'Confirm virtual close'} disabled={disabled || review.sequence !== run.sequence} onPress={confirm} />
-        <AppButton label="Cancel" variant="ghost" onPress={() => setReview(null)} />
+        <Label>{am ? 'እስኪያረጋግጡ ዋጋው ሊቀየር ይችላል። ገደቦቹና ሂሳቡ በወቅታዊ ዋጋ እንደገና ይረጋገጣሉ።' : 'The price can change before confirmation. Limits and cash are rechecked using one current quote.'}</Label>
+        {review.kind === 'open' && preview && 'error' in preview && <ErrorState message={preview.error} />}
+        <PracticeAction label={am ? (review.kind === 'open' ? 'የልምምድ ትዕዛዙን ያረጋግጡ' : 'መዝጋቱን ያረጋግጡ') : review.kind === 'open' ? 'Confirm virtual order' : 'Confirm virtual close'} disabled={cannotConfirm} onPress={confirm} />
+        <AppButton label={am ? 'ይቅር' : 'Cancel'} variant="ghost" onPress={() => setReview(null)} />
       </>}
     </Sheet>
   </>;

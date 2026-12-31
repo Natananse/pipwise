@@ -36,7 +36,7 @@ export function ScreenSystemBars(props: Props) {
 /** Outside the navigator: retain the dark welcome/retry cover's bar ownership. */
 export function StartupSystemBars() {
   useEffect(() => startupCovers.acquire(), []);
-  return <Bars style="light" backgroundColor="#0D1011" />;
+  return <Bars style="light" backgroundColor="#091427" />;
 }
 
 /** The dimmed top needs light icons; a bottom sheet paints a light bottom surface. */

@@ -88,6 +88,9 @@ test('sheet keyboard scrolling stays inside modal cutout bounds and owns its bar
     const panel = rendered.find(node => node.type === 'SafeAreaView');
     assert.deepEqual(Array.from(panel.props.edges), ['bottom']);
     assert.equal(panel.props.style.maxHeight, '92%');
+    assert.equal(panel.props.style.height, undefined);
+    const picker = api.Sheet({ visible: true, stableHeight: true, onClose() {}, title: 'Markets', children: 'ONE_RESULT' });
+    assert.equal(nodes(picker).find(node => node.type === 'SafeAreaView').props.style.height, '92%');
     const scroll = rendered.find(node => node.type === 'ScrollView');
     assert.equal(scroll.props.automaticallyAdjustKeyboardInsets, false);
     assert.equal(scroll.props.keyboardShouldPersistTaps, 'handled');
@@ -128,7 +131,7 @@ test('auth-flow forms use one native avoidance mechanism without automatic extra
     assert.equal(scroll.props.keyboardShouldPersistTaps, 'handled');
     const bars = rendered.find(node => node.type === 'ScreenSystemBars');
     assert.equal(bars.props.style, 'dark');
-    assert.equal(bars.props.backgroundColor, '#F4F3EF');
+    assert.equal(bars.props.backgroundColor, '#F6F8FC');
   }
 });
 
@@ -139,7 +142,7 @@ test('floating dock hides for the native keyboard, returns with safe clearance a
   const removed = [];
   let cursor = 0;
   const hooks = {
-    createElement: react.createElement,
+    createElement: react.createElement, useContext: () => false,
     useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
     useState(initial) {
       const i = cursor++;
@@ -154,26 +157,56 @@ test('floating dock hides for the native keyboard, returns with safe clearance a
     '@expo/vector-icons': { Ionicons: 'Ionicons' },
     'react-native': {
       ...native('android'),
+      PanResponder: { create: () => ({ panHandlers: {} }) },
       Animated: { Value: class { setValue() {} interpolate() { return 0; } }, View: 'AnimatedView' },
       StyleSheet: { create: value => value },
       Keyboard: { isVisible: () => false, addListener(event, callback) { listeners.set(event, callback); return { remove() { removed.push(event); listeners.delete(event); } }; } },
     },
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     '../lib/navigation': load('src/lib/navigation.ts'),
-    '../lib/theme': { fonts: {} },
+    '../lib/theme': { fonts: {}, useTheme: () => ({ colors: {} }) },
+    '../lib/useNavigationVisibility': { useCollapsedNavigation: () => false },
+    '../lib/uiPreferences': { useUiPreferences: () => ({ loaded: false }) },
+    '../lib/workspace': { useWorkspace: () => ({ language: 'en' }) },
     '../lib/useReducedMotion': { useReducedMotion: () => true },
     './reference': { referenceColors: {} },
-    '../lib/tradeChrome': { tradeChrome: { subscribe: () => () => {}, getSnapshot: () => ({ active: false, fullScreen: false }), reveal() {} } },
+    '../lib/tradeChrome': { navigationMenu: { hide() {} }, tradeChrome: { subscribe: () => () => {}, getSnapshot: () => ({ active: false, fullScreen: false }), reveal() {} } },
   });
   const props = { state: { index: 0, routes: [{ name: 'practice', key: 'practice' }] }, descriptors: { practice: { options: { title: 'Trade' } } } };
   const render = () => { cursor = 0; return FloatingTabBar(props); };
   const initial = render();
-  assert.equal(initial.props.style[1].bottom, insets.bottom + 12);
+  assert.equal(nodes(initial).find(n => n.props.style?.[1]?.bottom).props.style[1].bottom, insets.bottom + 12);
   const cleanup = effects.splice(0).map(effect => effect()).filter(Boolean);
   listeners.get('keyboardDidShow')();
   assert.equal(render(), null);
   listeners.get('keyboardDidHide')();
-  assert.equal(render().props.style[1].bottom, insets.bottom + 12);
+  assert.equal(nodes(render()).find(n => n.props.style?.[1]?.bottom).props.style[1].bottom, insets.bottom + 12);
   cleanup.forEach(effect => effect());
   assert.deepEqual(removed.sort(), ['keyboardDidHide', 'keyboardDidShow']);
+});
+
+test('large screens paint the margin behind the floating rail, with no margin in full screen', () => {
+  const chrome = { active: true, fullScreen: false }; let pinned = false;
+  const navigation = load('src/lib/navigation.ts');
+  const { default: Layout } = load('src/app/(tabs)/_layout.tsx', {
+    react: { ...react, useEffect() {}, useState: () => [false, () => {}], useSyncExternalStore: (_subscribe, get) => get() },
+    'react-native': native('android', 1200), 'expo-router': { Tabs: 'Tabs' },
+    '../../lib/tradeChrome': { tradeChrome: { getSnapshot: () => chrome } },
+    '../../lib/uiPreferences': { useUiPreferences: () => ({ alwaysShowNavigation: pinned }) },
+    '../../lib/useNavigationVisibility': { NavigationPinned: { Provider: 'Provider' } },
+    '../../lib/theme': { useTheme: () => ({ colors: { bg: 'theme' } }) }, '../../lib/tradeTheme': { tradeColors: { bg: 'trade' } },
+    '../../components/reference': { referenceColors: { bg: 'light' } },
+    '../../lib/haptics': {}, '../../lib/navigation': navigation, '../../components/FloatingTabBar': {},
+    '../../lib/workspace': { useWorkspace: () => ({ t: label => label }) },
+  });
+  const background = () => nodes(Layout()).find(node => node.type === 'View').props.style.backgroundColor;
+  const margin = () => nodes(Layout()).find(node => node.type === 'Tabs').props.screenOptions.sceneStyle.marginLeft;
+  assert.equal(background(), 'theme');
+  assert.equal(margin(), 0);
+  pinned = true;
+  assert.equal(margin(), navigation.navigationLayout.railWidth);
+  chrome.fullScreen = true;
+  assert.equal(margin(), 0);
+  chrome.active = false;
+  assert.equal(background(), 'theme');
 });

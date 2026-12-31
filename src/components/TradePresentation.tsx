@@ -3,32 +3,40 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import type { Asset, Candle } from '../lib/market';
-import { fonts } from '../lib/theme';
-import { tradeColors as c, tradeRadii as r, tradeSpace as s, tradeType as t } from '../lib/tradeTheme';
+import { fonts, useTheme, useTradeColors } from '../lib/theme';
+import { tradeRadii as r, tradeSpace as s, tradeType as t } from '../lib/tradeTheme';
 import { useReducedMotion } from '../lib/useReducedMotion';
 import { ScreenSystemBars } from './ScreenSystemBars';
 
-export function TradeSurface({ children, style, onTouchStart }: { children: React.ReactNode; style?: ViewStyle; onTouchStart?: () => void }) {
-  return <View onTouchStart={onTouchStart} style={[styles.screen, style]}><ScreenSystemBars style="dark" backgroundColor={c.bg} immersive />{children}</View>;
+export function TradeSurface({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
+  const c = useTradeColors();
+  const { colors } = useTheme();
+  return <View style={[{ flex: 1, backgroundColor: c.bg }, style]}>
+    <ScreenSystemBars style={colors.bg === colors.darkBg ? 'light' : 'dark'} backgroundColor={c.bg} immersive />
+    {children}
+  </View>;
 }
 
-export function TradeTopBar({ equity, onInfo, onPortfolio, topInset }: { equity: string; onInfo: () => void; onPortfolio: () => void; topInset: number }) {
-  return <View style={[styles.topBar, { paddingTop: topInset + s.xs }]}>
-    <Pressable accessibilityRole="button" accessibilityLabel="Open portfolio" accessibilityValue={{ text: equity }} onPress={onPortfolio} style={{ flex: 1, minHeight: 44, gap: 2 }}>
-      <Text style={styles.caption}>Virtual equity  ›</Text>
-      <Text accessibilityLabel={`Virtual equity ${equity}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={styles.equity}>{equity}</Text>
+export function TradeTopBar({ am, equity, onInfo, onPortfolio, topInset }: { am?: boolean; equity: string; onInfo: () => void; onPortfolio: () => void; topInset: number }) {
+  const c = useTradeColors();
+  return <View style={[styles.topBar, { paddingTop: topInset + 4 }]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ፖርትፎሊዮ ይክፈቱ' : 'Open portfolio'} accessibilityValue={{ text: equity }} onPress={onPortfolio} style={{ flex: 1, minHeight: 48, gap: 6, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' }}>
+      <Text style={[styles.caption, { color: c.sub }, am && { fontFamily: fonts.ethiopic }]}>{am ? 'የልምምድ ሂሳብ ዋጋ' : 'Virtual equity'}  ›</Text>
+      <Text accessibilityLabel={am ? `የልምምድ ሂሳብ ዋጋ ${equity}` : `Virtual equity ${equity}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.65} style={[styles.equity, { color: c.text }]}>{equity}</Text>
     </Pressable>
-    <Pressable accessibilityRole="button" accessibilityLabel="About this practice" onPress={onInfo} style={({ pressed }) => [styles.infoButton, { opacity: pressed ? 0.6 : 1 }]}><Ionicons name="information" size={22} color={c.text} /></Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ስለ ልምምዱ' : 'About this practice'} onPress={onInfo} style={({ pressed }) => [styles.infoButton, { backgroundColor: c.raised, opacity: pressed ? 0.6 : 1 }]}><Ionicons name="information" size={22} color={c.text} /></Pressable>
   </View>;
 }
 
 /** Surface only: the route owns selection and its accessible Pressable. */
 export function TradeAssetTile({ children, selected }: { children: React.ReactNode; selected: boolean }) {
-  return <View style={[styles.assetTile, selected && styles.selectedTile]}>{children}</View>;
+  const c = useTradeColors();
+  return <View style={[styles.assetTile, { backgroundColor: selected ? c.selection : c.surface, borderColor: selected ? c.accent : c.border, borderWidth: selected ? 2 : 1 }]}>{children}</View>;
 }
 
 /** These points are the simulator's recent closes, not decorative invented data. */
 export function TradeSparkline({ candles, positive }: { candles: readonly Candle[]; positive: boolean }) {
+  const c = useTradeColors();
   const path = useMemo(() => {
     const closes = candles.slice(-18).map(candle => candle.close);
     if (!closes.length) return '';
@@ -39,53 +47,70 @@ export function TradeSparkline({ candles, positive }: { candles: readonly Candle
   return <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden><Svg width={48} height={22} viewBox="0 0 48 22"><Path d={path} stroke={positive ? c.up : c.down} strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg></View>;
 }
 
-export function TradeHeroQuote({ asset, quote, paused, compact = false }: { asset: Asset; quote: string; paused: boolean; compact?: boolean }) {
+export function TradeHeroQuote({ am, asset, quote, paused, compact = false }: { am?: boolean; asset: Asset; quote: string; paused: boolean; compact?: boolean }) {
+  const c = useTradeColors();
   const reducedMotion = useReducedMotion();
   const previous = useRef({ symbol: asset.symbol, price: asset.price });
-  const [move, setMove] = useState(0);
-  const [glow] = useState(() => new Animated.Value(0));
+  const [up] = useState(() => new Animated.Value(0));
+  const [down] = useState(() => new Animated.Value(0));
   useEffect(() => {
     const before = previous.current;
     previous.current = { symbol: asset.symbol, price: asset.price };
     const delta = before.symbol === asset.symbol ? Math.sign(asset.price - before.price) : 0;
-    setMove(delta);
-    if (reducedMotion !== false || !delta || paused) { glow.setValue(0); return; }
-    // Never hide the executable price on a new tick. Only the direction indicator changes.
+    // Keep direction flashes on the native driver. A quote tick already renders
+    // the new price and must not queue another React update from this effect.
+    up.setValue(0);
+    down.setValue(0);
+    if (reducedMotion !== false || !delta || paused) return;
+    const glow = delta < 0 ? down : up;
     glow.setValue(1);
     const animation = Animated.timing(glow, { toValue: 0, duration: 280, useNativeDriver: Platform.OS !== 'web', isInteraction: false });
     animation.start();
     return () => animation.stop();
-  }, [asset.price, asset.symbol, glow, paused, reducedMotion]);
+  }, [asset.price, asset.symbol, up, down, paused, reducedMotion]);
   const positive = asset.change >= 0;
-  return <View style={styles.hero}>
+  return <View style={[styles.hero, compact && styles.compactHero]}>
     <View style={{ flexDirection: 'row', gap: s.xs, alignItems: 'center' }}>
-      <Text accessibilityLabel={`Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, compact && { fontSize: 32, lineHeight: 40, letterSpacing: -1 }]}>{quote}</Text>
-      <Animated.View pointerEvents="none" aria-hidden style={{ opacity: glow }}>
-        <Ionicons name={move < 0 ? 'arrow-down' : 'arrow-up'} size={22} color={move < 0 ? c.down : c.up} />
-      </Animated.View>
+      <Text accessibilityLabel={am ? `የልምምድ ዋጋ ${quote}` : `Current simulated price ${quote}`} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={[styles.heroPrice, { color: c.text }, compact && { fontSize: 22, lineHeight: 28, letterSpacing: -0.4 }]}>{quote}</Text>
+      <View pointerEvents="none" aria-hidden style={{ width: 22, height: 22 }}>
+        <Animated.View style={{ opacity: up }}><Ionicons name="arrow-up" size={22} color={c.up} /></Animated.View>
+        <Animated.View style={{ position: 'absolute', opacity: down }}><Ionicons name="arrow-down" size={22} color={c.down} /></Animated.View>
+      </View>
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: s.xs, flexWrap: 'wrap' }}>
       <Text style={[styles.change, { color: positive ? c.up : c.down }]}>{positive ? '↗ +' : '↘ '}{asset.change.toFixed(2)}%</Text>
-      {paused && <Text accessibilityLiveRegion="polite" style={styles.caption}>Paused</Text>}
+      {paused && <Text accessibilityLiveRegion="polite" style={[styles.caption, { color: c.sub }, am && { fontFamily: fonts.ethiopic }]}>{am ? 'ቆሟል' : 'Paused'}</Text>}
     </View>
   </View>;
 }
 
 export function TradeChartCard({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
-  return <View style={[styles.chartCard, style]}>{children}</View>;
+  const c = useTradeColors();
+  return <View style={[styles.chartCard, { borderColor: c.border, backgroundColor: c.surface }, style]}>{children}</View>;
 }
 
 export function TradeFooter({ children, bottomSpace, leftInset, rightInset }: { children: React.ReactNode; bottomSpace: number; leftInset: number; rightInset: number }) {
-  return <View style={[styles.footer, { paddingBottom: bottomSpace + s.xs, left: leftInset, right: rightInset }]}><View style={styles.actions}>{children}</View></View>;
+  const c = useTradeColors();
+  return <View style={[styles.footer, { backgroundColor: c.bg, paddingBottom: bottomSpace + s.xs, left: leftInset, right: rightInset }]}><View style={styles.actions}>{children}</View></View>;
 }
 
-export function TradeActionButton({ direction, selected, onPress }: { selected: boolean; direction: 'buy' | 'sell'; onPress: () => void }) {
+export function TradeActionButton({ am, disabled, direction, selected, onPress }: { am?: boolean; disabled?: boolean; selected: boolean; direction: 'buy' | 'sell'; onPress: () => void }) {
+  const c = useTradeColors();
   const reducedMotion = useReducedMotion();
   const buy = direction === 'buy';
-  return <Pressable accessibilityRole="button" accessibilityLabel={buy ? 'Buy' : 'Sell'} accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [styles.action, { backgroundColor: selected ? (buy ? c.primary : c.negativeTint) : c.sell, borderColor: selected ? (buy ? c.up : c.down) : c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.98 : 1 }] }]}><Text style={[styles.actionText, selected && !buy && { color: c.down }]}>{buy ? 'Buy' : 'Sell'}</Text></Pressable>;
+  const label = am ? (buy ? 'ይግዙ' : 'ይሽጡ') : buy ? 'Buy' : 'Sell';
+  const color = buy ? c.up : c.down;
+  return <Pressable disabled={disabled} accessibilityRole="button" accessibilityLabel={label}
+    accessibilityHint={am ? 'የልምምድ ትዕዛዝ ይከፍታል' : 'Opens a virtual order ticket'}
+    accessibilityState={{ selected, disabled }} onPress={onPress}
+    style={({ pressed }) => [styles.action, { backgroundColor: c.surface, borderColor: color, borderWidth: selected ? 2 : 1,
+      opacity: disabled ? 0.5 : pressed ? 0.75 : 1, transform: [{ scale: pressed && reducedMotion === false ? 0.98 : 1 }] }]}>
+    <Text style={[styles.actionText, { color }, am && { fontFamily: fonts.ethiopic }]}>{buy ? '↗ ' : '↘ '}{label}</Text>
+  </Pressable>;
 }
 
 export function TradeSkeleton() {
+  const c = useTradeColors();
   return <View accessibilityLabel="Preparing your practice workspace" accessibilityState={{ busy: true }} style={{ padding: s.md, gap: s.md }}>
     <View style={{ flexDirection: 'row', gap: s.xs }}>{[0, 1].map(index => <View key={index} style={{ width: 144, height: 76, borderRadius: r.control, backgroundColor: c.raised }} />)}</View>
     <View style={{ height: 64, width: '75%', borderRadius: r.control, backgroundColor: c.raised }} />
@@ -94,19 +119,18 @@ export function TradeSkeleton() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: c.bg },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: s.sm, paddingHorizontal: s.md, paddingBottom: s.sm, width: '100%', maxWidth: 1160, alignSelf: 'center' },
-  caption: { color: c.sub, fontFamily: fonts.medium, fontSize: t.caption, lineHeight: 17 },
-  equity: { color: c.text, fontFamily: fonts.bold, fontSize: t.title, fontVariant: ['tabular-nums'] },
-  infoButton: { width: 44, height: 44, borderRadius: r.pill, backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' },
-  assetTile: { width: 152, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: r.control, overflow: 'hidden' },
-  selectedTile: { backgroundColor: c.positiveTint, borderColor: c.text, borderWidth: 2 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: s.sm, paddingHorizontal: s.sm, paddingBottom: 0, width: '100%', maxWidth: 1160, alignSelf: 'center' },
+  caption: { fontFamily: fonts.medium, fontSize: t.caption, lineHeight: 17 },
+  equity: { flexShrink: 1, fontFamily: fonts.bold, fontSize: 18, fontVariant: ['tabular-nums'] },
+  infoButton: { width: 48, height: 48, borderRadius: r.pill, alignItems: 'center', justifyContent: 'center' },
+  assetTile: { width: 152, borderRadius: r.control, overflow: 'hidden' },
   hero: { paddingHorizontal: s.md, paddingBottom: 12, gap: 2 },
-  heroPrice: { flexShrink: 1, color: c.text, fontFamily: fonts.extraBold, fontSize: 42, lineHeight: 52, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
+  compactHero: { paddingHorizontal: 0, paddingBottom: 0, maxWidth: '100%', flexShrink: 1, alignItems: 'flex-end' },
+  heroPrice: { flexShrink: 1, fontFamily: fonts.extraBold, fontSize: 42, lineHeight: 52, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
   change: { fontFamily: fonts.semibold, fontSize: t.body, lineHeight: 22 },
-  chartCard: { marginHorizontal: s.sm, padding: s.sm, borderWidth: 1, borderColor: c.border, borderRadius: r.card, backgroundColor: c.surface },
-  footer: { position: 'absolute', bottom: 0, paddingHorizontal: s.md, paddingTop: s.xs, backgroundColor: c.bg },
+  chartCard: { marginHorizontal: s.xs, padding: 10, borderWidth: 1, borderRadius: r.card },
+  footer: { position: 'absolute', bottom: 0, paddingHorizontal: s.md, paddingTop: s.xs },
   actions: { flexDirection: 'row', gap: s.xs, width: '100%', maxWidth: 1120, alignSelf: 'center' },
-  action: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: r.control, paddingHorizontal: s.sm, paddingVertical: s.xs },
-  actionText: { fontFamily: fonts.bold, color: c.text, fontSize: 18 },
+  action: { flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: r.control, paddingHorizontal: s.xs, paddingVertical: s.xs },
+  actionText: { fontFamily: fonts.bold, fontSize: 17, textAlign: 'center' },
 });

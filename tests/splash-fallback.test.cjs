@@ -117,7 +117,8 @@ function load(file, imports, clock) {
 
 function nativeAnimations() {
   const started = [];
-  const animation = () => ({
+  const animation = duration => ({
+    duration,
     stopped: false,
     start(callback) { this.callback = callback; started.push(this); },
     stop() { this.stopped = true; this.callback?.({ finished: false }); },
@@ -132,7 +133,11 @@ function nativeAnimations() {
         interpolate() { return this.value; }
       },
       View: 'Animated.View',
-      timing: animation, sequence: animation, parallel: animation, delay: animation, stagger: animation,
+      timing: (_value, config) => animation(config.duration),
+      sequence: parts => animation(parts.reduce((total, item) => total + item.duration, 0)),
+      parallel: parts => animation(Math.max(...parts.map(item => item.duration))),
+      delay: duration => animation(duration),
+      stagger: (delay, parts) => animation(Math.max(...parts.map((item, index) => item.duration + index * delay))),
     },
   };
 }
@@ -200,11 +205,30 @@ test('an unanswered native accessibility query releases its initial wait', () =>
   assert.equal(clock.pending, 0);
 });
 
+test('launch animation budget excludes data loading and respects reduced motion', () => {
+  for (const reducedMotion of [false, true]) {
+    const fixture = splash({ reducedMotion });
+    const [intro] = fixture.animations.started;
+    intro.finish();
+    fixture.harness.flush();
+    const exit = fixture.animations.started[1];
+    exit.finish();
+    fixture.harness.flush();
+    assert.equal(fixture.completions, 1);
+    assert.equal(fixture.clock.pending, 0);
+    assert.ok(intro.duration + exit.duration <= (reducedMotion ? 0 : 450),
+      `scheduled ${intro.duration}ms intro and ${exit.duration}ms exit`);
+    fixture.harness.unmount();
+  }
+});
+
 test('silent native animations still release a ready splash exactly once', () => {
   const fixture = splash();
-  fixture.advance(2199);
+  fixture.advance(599);
   assert.equal(fixture.completions, 0);
-  fixture.advance(401);
+  fixture.advance(400);
+  assert.equal(fixture.completions, 0);
+  fixture.advance(1);
   assert.equal(fixture.completions, 1);
   for (const animation of fixture.animations.started) animation.finish();
   fixture.advance(10000);
@@ -227,7 +251,7 @@ test('finishing the intro cannot release a splash before resources are ready', (
 test('unmount cancels both intro and exit fallback completion', () => {
   for (const phase of ['intro', 'exit']) {
     const fixture = splash();
-    if (phase === 'exit') fixture.advance(2200);
+    if (phase === 'exit') fixture.advance(600);
     fixture.harness.unmount();
     assert.equal(fixture.clock.pending, 0, `${phase} timer must be cleared`);
     assert.ok(fixture.animations.started.every(animation => animation.stopped));

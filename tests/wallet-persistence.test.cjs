@@ -10,7 +10,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const market = load('src/lib/market.ts');
-const simulator = load('src/lib/simulator.ts', { './market': market });
+const simulator = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
 const { isSavedWallet } = load('src/lib/walletPersistence.ts', { './market': market });
 const copy = value => JSON.parse(JSON.stringify(value));
 

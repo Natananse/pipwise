@@ -1,6 +1,6 @@
 # PipWise Privacy Policy
 
-Effective 13 December 2026
+Effective 31 December 2026
 
 ## Who operates PipWise
 
@@ -12,7 +12,7 @@ PipWise provides educational lessons, chart studies and a practice simulator usi
 
 You can practice locally without creating an account. When you create an email account, Neon Auth processes your full name, email address, account identifier, password and verification or recovery information. Google sign-in, when selected, is processed by Google and Neon Auth. We use this information to create, verify and secure your account and restore access.
 
-Google sign-in can supply your Google profile-photo URL, which is stored with account metadata even though PipWise uses a separately selected illustrated avatar in the app. Authentication sessions also retain session identifiers, IP address and browser or device user-agent information for account access and security. We do not use these fields to track your device GPS location.
+Google sign-in can supply your Google profile-photo URL, which is stored with account metadata even though PipWise uses the avatar or photo you select separately in the app. Authentication sessions also retain session identifiers, IP address and browser or device user-agent information for account access and security. We do not use these fields to track your device GPS location.
 
 Email registration asks for your country or region and an optional contact phone number. These details are stored privately with your account and displayed in your profile. Your phone number is not verified by SMS and is not used to sign in. You can correct your profile details in the app.
 
@@ -20,7 +20,7 @@ Our authentication and email services process the technical information needed t
 
 ## Practice information on your device
 
-Your language, learning preferences, illustrated avatar, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice records are not synced to our account database. This local practice storage is not encrypted by PipWise. Native sign-in credentials use secure device storage.
+Your language, learning preferences, avatar or selected profile photo, bookmarks, watchlist, lesson progress, chart-exercise answers, virtual wallet, trades, plans and journal reflections are saved on your device. Practice stays on this device by default. Optional backup controls are described below. This local practice storage is not encrypted by PipWise. Profile photos stay in the local record for the current learner and are excluded from practice backups and ad requests. You can replace or remove your saved photo in Edit profile. Your original image remains under your control. Native sign-in credentials use secure device storage.
 
 The Android app requests that Android exclude local app data from cloud backup and automatic device transfer. Switching devices, uninstalling the app or clearing app storage may permanently remove your practice records.
 
@@ -30,9 +30,19 @@ Signing out keeps local practice records. Demo practice and each signed-in accou
 
 You can remove a journal entry and its plan from Portfolio. The financial record stays in simulated trade history. Account deletion clears that account’s local records on the installation or browser where you confirm. To remove local records elsewhere, use the storage controls on those devices.
 
+## Optional backup and recovery
+
+Backup is optional. Lessons, answers, reflections, legacy season credits, puzzle activity, saved markets, bookmarks, replay completion, simulated trades, prices for open positions and journal notes may be included. Backup files exclude sign-in credentials, profile details, imported chart files and AI conversations.
+
+In Android demo mode you can save an encrypted file to a folder you choose. Store its separate key privately. Anyone with both can read the backup. PipWise cannot recover a lost key. A folder provider you select may store the file online. Deleting a PipWise account or the app does not remove your exported files.
+
+Where account sync is enabled, checking your copy retrieves it from our server. Confirming sync sends your selected account’s practice records over HTTPS to our Neon database, associated with your account. Cloud copies are readable by the service. The latest copy stays until you replace or delete it in Backup & restore, or delete the account. Removing a local note does not remove it from an existing backup. Sync the updated copy or delete that backup separately.
+
 ## Sharing your practice
 
 PipWise can save a public puzzle code on this device to reopen the exercise after setup or sign-in. Public puzzle cards and captions use simulated examples and omit your answers, identity, trades, notes and uploads. A PNG you save, download or prepare for sharing may remain in your chosen folder or device cache.
+
+An optional completion certificate shares the completed lesson and season counts. It omits your name, account, dates, scores, notes and wallet.
 
 If you preview and choose to share your learning report, the text includes the number of exercises completed, a comparison of first answers and one topic you answered correctly. It excludes account details, dates, balances, positions and notes. You choose a destination through your device’s share sheet. The destination’s privacy practices apply to any copy you send.
 
@@ -60,7 +70,21 @@ PipWise is free to use. This version does not offer in-app purchases or collect 
 
 Expo hosts the application and API routes. Neon provides account authentication and the account database. These hosting, database, authentication and email providers process information needed to deliver requested features and protect the service. Optional chart and AI providers process the information described above. Information may be processed outside your country, in regions used by those providers.
 
-PipWise does not display third-party advertisements in this version. No standalone advertising, crash-reporting or behavioral analytics SDK is configured in the app source. Portfolio analytics are calculated from your local practice wallet.
+PipWise calculates your portfolio statistics from your local practice wallet.
+
+## Ads and optional practice on Android
+
+All course lessons and virtual trading are free. Web, iOS and Android builds with ads off do not use Google Mobile Ads. Android test builds use Google sample ads and generate no advertising income. The following information applies to Android builds with Google AdMob enabled, including test builds.
+
+After your first Learn session, a labeled ad may appear between completed chapter summaries. After finishing a lesson you may choose to watch an ad for one extra practice problem. You can decline or close it and continue the course. This bonus is personal, has no cash value and cannot be transferred.
+
+The first Learn session and any earned bonus are recorded locally for each learner. Clearing app storage or uninstalling can erase this record. Older backups can contain season credits that are no longer needed. PipWise does not send your account ID, trades, images, notes, answers or learning results to Google for ad targeting.
+
+Google’s consent service checks which privacy choices apply when you start the app and records your choices. Where available, you can review or change them in Settings → Ad privacy options. Choosing to watch an ad is separate from your privacy choices.
+
+PipWise requests non-personalized ads. Google’s Mobile Ads SDK can still collect and share your IP address, app and ad interactions, performance data such as crash logs, and device or account identifiers. Your IP address can indicate your approximate location. Google and its advertising partners process data to deliver ads, analyze performance and prevent fraud. They may use the Android advertising ID to limit repeated ads and produce aggregate reports. Google may use the App Set ID for analytics and fraud prevention.
+
+You can reset or delete your advertising ID in Android settings. Google applies its own retention periods to data it collects. See https://policies.google.com/technologies/partner-sites and https://policies.google.com/technologies/retention for details and controls.
 
 ## Security and retention
 
@@ -78,7 +102,7 @@ PipWise is intended for adult learners aged 18 and over. It is not directed to c
 
 ## Your choices, deletion and privacy requests
 
-Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback and account-linked AI review usage from the active database.
+Request account and associated data deletion in Settings → Delete account, or use the self-service form at /delete-account in a browser without reinstalling PipWise. Sign in to verify ownership, review the account shown and confirm permanent deletion. The request removes the Neon authentication account and sessions, profile details, private feedback, optional progress backup and account-linked AI review usage from the active database.
 
 Deletion is permanent. It does not remove files you independently shared with another service. Local-only records on other devices remain under your control as explained above. Aggregate counts that do not identify an account and provider security or backup records follow the retention terms above.
 
