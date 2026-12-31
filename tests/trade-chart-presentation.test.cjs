@@ -16,7 +16,7 @@ function load(file, imports = {}) {
 }
 const tokens = load('src/lib/tradeTheme.ts');
 const { tradeColors } = tokens;
-const colors = { text: '#F4F3EF', sheetText: '#0D1011', primary: '#C8F169', border: '#2A3032', sub: '#A3AAA7', raised: '#1D2224', onPrimary: '#0D1011', up: '#C8F169', down: '#F08A82' };
+const colors = { bg: '#F6F8FC', darkBg: '#091427', text: '#F4F3EF', sheetText: '#0D1011', primary: '#C8F169', border: '#2A3032', sub: '#A3AAA7', raised: '#1D2224', onPrimary: '#0D1011', up: '#C8F169', down: '#F08A82' };
 function walk(node, predicate, ancestors = [], result = []) {
   if (Array.isArray(node)) node.forEach(child => walk(child, predicate, ancestors, result));
   else if (node && typeof node === 'object' && node.props) {
@@ -58,7 +58,7 @@ function fixture(presentation = 'trade', externalOverrides = {}) {
     'react-native': { Pressable: 'Pressable', View: 'View' },
     'expo-router': { useIsFocused: () => true },
     '../lib/market': { ...load('src/lib/market.ts'), marketData: { candles() { throw new Error('External chart must not request data'); } } },
-    '../lib/theme': { useTheme: () => ({ colors }) },
+    './AdvancedIndicators': { AdvancedIndicators: 'AdvancedIndicators' }, '../lib/theme': { useTradeColors: () => tokens.tradeColors, useTheme: () => ({ colors }) },
     '../lib/tradeTheme': tokens,
     '../lib/useReducedMotion': { useReducedMotion: () => false },
     './ContentState': { ContentState: 'ContentState' },
@@ -103,7 +103,7 @@ test('Trade adapts to measured width and switches between the candle timer and L
   assert.deepEqual(h.calls.slice(-2), ['cancelInteractions', 'latest']);
 });
 
-test('Trade chart forces its light paint over legacy terminal and asset accents without altering shared defaults', () => {
+test('Trade chart uses the selected palette over legacy terminal and asset accents without altering shared defaults', () => {
   const h = fixture();
   const tree = h.render();
   const plot = find(tree, 'InteractiveChartPlot');
@@ -140,8 +140,8 @@ test('Trade chart forces its light paint over legacy terminal and asset accents 
   assert.equal(ordinaryPlot.props.averageColor, undefined);
   assert.equal(ordinaryPlot.props.plotW, 248);
   assert.equal(ordinaryPlot.props.paint.line, '#FE80AB');
-  assert.equal(ordinaryPlot.props.paint.grid, '#29332D');
-  assert.equal(ordinaryPlot.props.paint.up, '#6EE7BE');
+  assert.equal(ordinaryPlot.props.paint.grid, '#304563');
+  assert.equal(ordinaryPlot.props.paint.up, '#5FDCAC');
   assert.equal(find(ordinary, 'ChartReadout').props.inspectionOnly, false);
   assert.equal(find(ordinary, 'ChartReadout').props.up, colors.up);
 });
@@ -255,12 +255,13 @@ test('Trade tokens keep readable text/actions and an eight-point spacing scale w
     const dark = Math.min(luminance(first), luminance(second));
     return (light + 0.05) / (dark + 0.05);
   }
-  assert.equal(tradeColors.bg, '#F7F5EF');
+  assert.equal(tradeColors.bg, '#F6F8FC');
   for (const foreground of ['text', 'sub', 'up', 'down', 'average']) {
     for (const background of ['bg', 'surface']) assert.ok(contrast(tradeColors[foreground], tradeColors[background]) >= 4.5, `${foreground}/${background}`);
   }
   assert.ok(contrast(tradeColors.onPrimary, tradeColors.primary) >= 7);
   assert.ok(contrast(tradeColors.sellText, tradeColors.sell) >= 7);
+  for (const f of ['sub','text','up','down']) for (const b of ['bg','surface']) assert.ok(contrast(tokens.darkTradeColors[f], tokens.darkTradeColors[b]) >= 4.5);
   assert.ok(Object.values(tokens.tradeSpace).every(value => value % 8 === 0));
   assert.ok(!fs.readFileSync('src/lib/tradeTheme.ts', 'utf8').includes('ThemeProvider'));
 });

@@ -3,8 +3,9 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Asset, Candle, marketData, marketTimeframes } from '../lib/market';
-import { useTheme } from '../lib/theme';
-import { tradeColors, tradeRadii, tradeSpace } from '../lib/tradeTheme';
+import { AdvancedIndicators } from './AdvancedIndicators';
+import { useTradeColors, useTheme } from '../lib/theme';
+import { tradeRadii, tradeSpace } from '../lib/tradeTheme';
 import { useReducedMotion } from '../lib/useReducedMotion';
 import { ContentState } from './ContentState';
 import { ChartReadout, InteractiveChartPlot } from './InteractiveChartPlot';
@@ -53,20 +54,21 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
   const tradePresentation = presentation === 'trade';
   const am = language === 'am';
   const chartTerminal = terminal && !tradePresentation;
-  const tone = tradePresentation || colors.text === colors.sheetText ? 'light' : 'dark';
+  const tradeColors = useTradeColors();
+  const tone = colors.bg !== colors.darkBg ? 'light' : 'dark';
   const lineColor = tradePresentation ? tradeColors.text : accentColor ?? (referenceUI ? '#456987' : colors.text);
   const priceColor = tradePresentation ? tradeColors.primary : chartTerminal ? accentColor ?? colors.primary : colors.primary;
-  const gridColor = tradePresentation ? tradeColors.grid : chartTerminal ? '#29332D' : colors.border;
-  const axisColor = tradePresentation ? tradeColors.sub : chartTerminal ? '#A0AAA2' : colors.sub;
-  const controlColor = tradePresentation ? tradeColors.text : chartTerminal ? '#F4F6EF' : colors.text;
-  const controlSurface = tradePresentation ? tradeColors.raised : chartTerminal ? '#202923' : colors.raised;
+  const gridColor = tradePresentation ? tradeColors.grid : chartTerminal ? '#304563' : colors.border;
+  const axisColor = tradePresentation ? tradeColors.sub : chartTerminal ? '#B2C2D9' : colors.sub;
+  const controlColor = tradePresentation ? tradeColors.text : chartTerminal ? '#F2F6FF' : colors.text;
+  const controlSurface = tradePresentation ? tradeColors.raised : chartTerminal ? '#1A3050' : colors.raised;
   const controlBorder = tradePresentation ? tradeColors.border : gridColor;
   const controlRadius = tradePresentation ? tradeRadii.control : 14;
   const scopedChartPaint = {
     line: lineColor, price: priceColor,
-    onPrice: tradePresentation ? tradeColors.onPrimary : chartTerminal ? '#101811' : colors.onPrimary,
+    onPrice: tradePresentation ? tradeColors.onPrimary : chartTerminal ? '#0E1E36' : colors.onPrimary,
     grid: gridColor, axis: axisColor, text: tradePresentation ? tradeColors.text : colors.text,
-    up: tradePresentation ? tradeColors.up : chartTerminal ? '#6EE7BE' : colors.up,
+    up: tradePresentation ? tradeColors.up : chartTerminal ? '#5FDCAC' : colors.up,
     down: tradePresentation ? tradeColors.down : chartTerminal ? '#FF8993' : colors.down,
   };
   const chartLevels = tradePresentation ? keyLevels.map(level => ({ ...level, color: level.label.startsWith('Support') ? tradeColors.up : tradeColors.sub })) : keyLevels;
@@ -172,25 +174,25 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
         <Label bold size={14} color={controlColor} style={{ fontVariant: ['tabular-nums'] }}>{asset.price.toFixed(asset.precision)}</Label>
       </Row>}
       <Row style={{ justifyContent: chartTerminal || clock ? 'space-between' : 'flex-end', gap: controlGap, flexWrap: 'wrap' }}>
-      {chartTerminal && <Label bold size={9} color="#A0AAA2" style={{ letterSpacing: 1.3 }}>PRICE ACTION</Label>}
+      {chartTerminal && <Label bold size={9} color="#B2C2D9" style={{ letterSpacing: 1.3 }}>PRICE ACTION</Label>}
       {clock && (controller.controls.canLater
         ? <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ወደ ወቅታዊው የልምምድ ዋጋ ተመለስ' : 'Return to latest simulated price'} onPress={() => act(controller.latest)}
             style={{ flexDirection: 'row', gap: 3, alignItems: 'center', minHeight: 48, minWidth: 48 }}>
-            <Ionicons name="play-forward" size={16} color={tradeColors.up} />
-            <Label bold color={tradeColors.up} size={12}>{am ? 'ወቅታዊ' : 'Latest'}</Label>
+            <Ionicons name="play-forward" size={16} color={tradeColors.accent} />
+            <Label bold color={tradeColors.accent} size={12}>{am ? 'ወቅታዊ' : 'Latest'}</Label>
           </Pressable>
         : <Pressable accessibilityRole="button" accessibilityLabel={am ? (clock.paused ? 'የልምምድ ገበያውን አስቀጥል' : 'የልምምድ ገበያውን አቁም') : (clock.paused ? 'Resume simulated market' : 'Pause simulated market')}
             accessibilityHint={am ? 'የውድድሩን ጨምሮ በሁሉም የልምምድ ዋጋዎች ላይ ይሠራል።' : 'Affects all simulated prices, including the virtual challenge.'}
             accessibilityValue={{ text: clock.paused ? (am ? 'ቆሟል' : 'Paused') : candleTime(clock.remaining) + (am ? ' ሻማው እስኪዘጋ' : ' until this candle closes') }}
             onPress={clock.toggle} style={{ minHeight: 48, minWidth: 48, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Ionicons name={clock.paused ? 'play-circle' : 'pause-circle'} size={19} color={tradeColors.up} />
-            <Label bold size={12} color={tradeColors.up} style={{ fontVariant: ['tabular-nums'] }}>{clock.paused ? (am ? 'ቀጥል' : 'Resume') : candleTime(clock.remaining)}</Label>
+            <Ionicons name={clock.paused ? 'play-circle' : 'pause-circle'} size={19} color={tradeColors.accent} />
+            <Label bold size={12} color={tradeColors.accent} style={{ fontVariant: ['tabular-nums'] }}>{clock.paused ? (am ? 'ቀጥል' : 'Resume') : candleTime(clock.remaining)}</Label>
           </Pressable>)}
       {showToolbarZoom && zoomButtons}
       <Row style={{ gap: controlGap, flexWrap: onFullScreenChange ? 'wrap' : undefined, flexShrink: onFullScreenChange ? 1 : undefined, justifyContent: 'flex-end' }}>
         {canChangeFrame && <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የገበታውን የጊዜ ክፍተት ቀይር' : 'Change chart timeframe'} onPress={() => act(() => setFramesOpen(true))} style={({ pressed }) => ({ minHeight: tradePresentation ? 48 : 44, minWidth: 48, justifyContent: 'center', paddingHorizontal: tradePresentation ? width < 330 ? 6 : 12 : chartTerminal ? 11 : 14, borderRadius: controlRadius, borderWidth: chartTerminal || tradePresentation ? 1 : 0, borderColor: controlBorder, backgroundColor: controlSurface, flexDirection: 'row', gap: controlGap, alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Label bold size={12} color={controlColor}>{frame}</Label><Ionicons name="chevron-down" size={12} color={controlColor} /></Pressable>}
         <Pressable accessibilityRole="button" accessibilityLabel={modeLabel} onPress={() => act(() => setMode(value => value === 'Line' ? 'Candles' : 'Line'))} style={({ pressed }) => ({ minHeight: tradePresentation ? 48 : 44, width: tradePresentation ? 48 : 44, borderRadius: controlRadius, borderWidth: chartTerminal || tradePresentation ? 1 : 0, borderColor: controlBorder, backgroundColor: controlSurface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Ionicons name={mode === 'Line' ? 'stats-chart-outline' : 'pulse-outline'} size={21} color={controlColor} /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የገበታ መለኪያዎችና መቆጣጠሪያዎች' : 'Chart indicators and controls'} onPress={() => act(() => setControlsOpen(true))} style={({ pressed }) => ({ minHeight: tradePresentation ? 48 : 44, width: tradePresentation ? 48 : 44, borderRadius: controlRadius, borderWidth: chartTerminal || tradePresentation ? 1 : 0, borderColor: controlBorder, backgroundColor: controlSurface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Ionicons name="color-wand-outline" size={21} color={tradePresentation ? average ? tradeColors.up : controlColor : average ? chartTerminal ? lineColor : colors.primary : controlColor} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የገበታ መለኪያዎችና መቆጣጠሪያዎች' : 'Chart indicators and controls'} onPress={() => act(() => setControlsOpen(true))} style={({ pressed }) => ({ minHeight: tradePresentation ? 48 : 44, width: tradePresentation ? 48 : 44, borderRadius: controlRadius, borderWidth: chartTerminal || tradePresentation ? 1 : 0, borderColor: controlBorder, backgroundColor: controlSurface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Ionicons name="color-wand-outline" size={21} color={tradePresentation ? average ? tradeColors.accent : controlColor : average ? chartTerminal ? lineColor : colors.primary : controlColor} /></Pressable>
         {!tradePresentation && <Pressable accessibilityRole="button" accessibilityLabel="Reset chart view" disabled={!chartAvailable} accessibilityState={{ disabled: !chartAvailable }} onPress={() => act(controller.reset)} style={({ pressed }) => ({ minHeight: 44, width: 44, borderRadius: 14, borderWidth: chartTerminal ? 1 : 0, borderColor: gridColor, backgroundColor: controlSurface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Ionicons name="refresh" size={19} color={controlColor} /></Pressable>}
         {onFullScreenChange && <Pressable accessibilityRole="button" accessibilityLabel={am ? (fullScreen ? 'ከሙሉ ማያ ገጽ ውጣ' : 'ገበታውን በሙሉ ማያ ገጽ ክፈት') : (fullScreen ? 'Exit full-screen chart' : 'Open full-screen chart')} accessibilityState={{ expanded: fullScreen }} onPress={() => { cancelInteractions(true); onFullScreenChange(!fullScreen); }} style={({ pressed }) => ({ minHeight: 44, width: 44, borderRadius: controlRadius, borderWidth: chartTerminal || tradePresentation ? 1 : 0, borderColor: controlBorder, backgroundColor: controlSurface, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Ionicons name={fullScreen ? 'contract-outline' : 'expand-outline'} size={20} color={controlColor} /></Pressable>}
       </Row>
@@ -230,6 +232,7 @@ export function TradingChart({ asset, small = false, plotHeight, compactControls
       <Sheet visible={framesOpen} title={am ? 'የገበታው የጊዜ ክፍተት' : 'Chart timeframe'} closeLabel={am ? 'ዝጋ' : undefined} onClose={() => setFramesOpen(false)}>{marketTimeframes.map(value => <AppButton key={value} label={value} variant={frame === value ? 'primary' : 'secondary'} onPress={() => { if (value !== frame) setFrame(value); setFramesOpen(false); }} />)}</Sheet>
       <Sheet visible={controlsOpen} title={am ? 'የገበታ መሣሪያዎች' : 'Chart tools'} closeLabel={am ? 'ዝጋ' : undefined} onClose={() => setControlsOpen(false)}>
         {tradePresentation && <>
+          {controlsOpen && <AdvancedIndicators candles={candles} precision={asset.precision} am={am} frame={frame} />}
           <Label muted size={13}>{am ? 'ሰዓቱ ይህ ሻማ እስኪዘጋ የቀረውን ጊዜ ያሳያል። ሲያቆሙት ሁሉም የልምምድ ገበያዎች ይቆማሉ።' : 'The timer shows how long until this simulated candle closes. Pausing freezes all practice markets.'}</Label>
           <Label muted size={13}>{am ? 'በሁለት ጣቶች ገበታውን ያጉሉ ወይም ያሳንሱ። የቀድሞ ዋጋዎችን ለማየት ወደ ጎን ይጎትቱ። ወደ ላይና ታች ለመጎተት አንቀሳቅስ ይጫኑ።' : 'Pinch to zoom or drag sideways for older prices. Use Move or full screen to drag vertically. Latest keeps your zoom. Reset restores the original view.'}</Label>
           {!!keyLevels.length && <AppButton label={am ? (levelsVisible ? 'የማጣቀሻ ደረጃዎችን ደብቅ' : 'የማጣቀሻ ደረጃዎችን አሳይ') : (levelsVisible ? 'Hide reference levels' : 'Show reference levels')} variant="secondary" onPress={() => setLevelsVisible(value => !value)} />}
