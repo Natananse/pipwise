@@ -102,7 +102,8 @@ function mountGuide(language = 'en') {
     '../components/CashExplainer': { CashExplainer: 'CashExplainer' },
     '../components/LessonTip': {}, '../components/PredictionChart': {},
     '../components/PracticeScreen': { PracticeAction: 'Action', PracticeScreen: 'Screen' },
-    '../components/design': { Chip: 'Chip', AppButton: 'Button', AppInput: 'Input', Label: 'Label', ErrorState: 'Error' },
+    './design': { AppInput: 'Input', IconButton: 'IconButton', Chip: 'Chip', Row: 'Row', Label: 'Label' },
+    '../components/design': { GlassCard: 'Card', Chip: 'Chip', AppButton: 'Button', AppInput: 'Input', Label: 'Label', ErrorState: 'Error' },
     '../lib/workspace': { useWorkspace: () => ({ ...work, loaded: true, update: patch => Object.assign(work, patch) }) },
     '../lib/learnerRecords': { useLearnerRecord: () => ({ ...store, value: saved }) },
     '../lib/demoMarketProvider': { useDemoMarket: () => ({
@@ -130,10 +131,12 @@ function mountGuide(language = 'en') {
 test('guided trade teaches fees and a downside scenario, rejects stale reviews and keeps all six steps on a separate balance', () => {
   const h = mountGuide();
   assert.match(h.text(), /Step 1 \/ 6/);
-  h.button('Quantity in units').onChangeText('invalid');
+  h.button('Lot size').onChangeText('invalid');
   assert.equal(h.action().disabled, true);
   assert.doesNotMatch(h.text(), /NaN/);
-  h.button('Quantity in units').onChangeText('1000');
+  h.button('Lot size').onChangeText('0.01');
+  assert.equal(h.current().quantity, '1000');
+  assert.match(h.text(), /Leverage locked at 1:1/);
   h.switch('background'); h.switch('active');
   h.action().onPress();
   const old = h.action().onPress;
@@ -170,8 +173,8 @@ test('guided trade teaches fees and a downside scenario, rejects stale reviews a
 
 test('Amharic tutorial supports decimal commas and pauses submission on a failed save or unfocused route', () => {
   const h = mountGuide('am');
-  h.button('መጠን በአሃድ').onChangeText('100,5');
-  assert.match(h.text(), /100.5 EUR/);
+  h.button('የሎት መጠን').onChangeText('0,02');
+  assert.match(h.text(), /0.02 ሎት · 2000 አሃድ/);
   assert.doesNotMatch(h.text(), /NaN|Tutorial funds/);
   h.store.error = 'offline';
   assert.equal(h.action().disabled, true);

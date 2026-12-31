@@ -4,15 +4,18 @@ import { router, useIsFocused } from 'expo-router';
 import { CashExplainer } from '../components/CashExplainer';
 import { LessonTip } from '../components/LessonTip';
 import { PredictionChart } from '../components/PredictionChart';
+import { LockedLeverage, LotControls } from '../components/LotControls';
+import { lotSize } from '../lib/contracts';
+import { positionSize, readLots } from '../lib/tradeLabels';
 import { PracticeAction, PracticeScreen } from '../components/PracticeScreen';
-import { AppButton, AppInput, Chip, ErrorState, Label, LoadingState, Row } from '../components/design';
+import { AppButton, GlassCard, Chip, ErrorState, Label, LoadingState, Row } from '../components/design';
 import { useWorkspace } from '../lib/workspace';
 import { assets, money, price } from '../lib/market';
 import { useLearnerRecord } from '../lib/learnerRecords';
 import { useDemoMarket } from '../lib/demoMarketProvider';
 import { exitBreakdown } from '../lib/simulator';
 import { tradeExplanation } from '../lib/tradeJournal';
-import { guidePreview, newGuide, nextGuide, suggestedMarket, validGuide, type Guided } from '../lib/walkthrough';
+import { guidePreview, guideSize, newGuide, nextGuide, suggestedMarket, validGuide, type Guided } from '../lib/walkthrough';
 
 const steps = {
   draft: ['Choose a market and size', 'ገበያና መጠን ይምረጡ'],
@@ -67,6 +70,8 @@ function Guide() {
     update(prev => prev.symbol === g.symbol && prev.step === g.step && (prev.step === 'draft' || prev.step === 'review')
       ? { ...prev, ...patch, step: 'draft' } : prev);
   };
+  const original = lotSize(g.symbol, guideSize(g.quantity));
+  const draft = g.lotDraft ?? (Number.isFinite(original) ? String(original) : '');
   const preview = guidePreview(g, asset);
   const act = () => {
     if (visible.current !== g || error || AppState.currentState !== 'active') return;
@@ -74,7 +79,7 @@ function Guide() {
       setMessage('');
       const current = market.getAsset(g.symbol);
       if ((g.step === 'draft' || g.step === 'review') && !guidePreview(g, current)) {
-        setMessage(am ? 'መጠኑንና ያለዎትን ሂሳብ ያረጋግጡ።' : 'Check the quantity and available balance.');
+        setMessage(am ? 'መጠኑንና ያለዎትን ሂሳብ ያረጋግጡ።' : 'Check the lot size and available balance.');
         return;
       }
       update(prev => prev === g ? nextGuide(prev, g.step, current) : prev);
@@ -94,7 +99,7 @@ function Guide() {
       <Label bold size={13}>{am ? 'ደረጃ' : 'Step'} {step} / 6</Label>
       <AppButton compact variant="ghost" label={closed ? (am ? 'ጨርስ' : 'Done') : (am ? 'ለአሁን ዝለል' : 'Skip for now')} onPress={leave} />
     </Row>
-    <Row style={{ gap: 4 }}>{Object.keys(steps).map((key, i) => <View key={key} style={{ flex: 1, height: 5, borderRadius: 4, backgroundColor: i < step ? '#18754D' : '#DDE2D7' }} />)}</Row>
+    <Row style={{ gap: 4 }}>{Object.keys(steps).map((key, i) => <View key={key} style={{ flex: 1, height: 5, borderRadius: 4, backgroundColor: i < step ? '#137249' : '#D4DDEC' }} />)}</Row>
     {warning}
     <Label bold size={23}>{steps[g.step][am ? 1 : 0]}</Label>
     <Label>{am ? `የመማሪያ ሂሳብ · ያለዎት ${money(g.wallet.cash)}። ዋናው የልምምድ ሂሳብዎ አይቀየርም።` : `Tutorial funds · ${money(g.wallet.cash)} available. Your main practice wallet stays separate.`}</Label>
@@ -111,21 +116,25 @@ function Guide() {
     {g.step === 'draft' && <>
       <Label>{am ? 'ከክፍያ በፊት ዋጋ ሲጨምር ግዢ፣ ሲቀንስ ሽያጭ ትርፍ ያስገኛል። የትኛውን መሞከር ይፈልጋሉ?' : 'Before fees, a buy gains if price rises. A sell gains if it falls. Which direction do you want to test?'}</Label>
       <Row style={wrap}>{(['buy', 'sell'] as const).map(value => <Chip key={value} label={am ? (value === 'buy' ? 'ግዢ' : 'ሽያጭ') : value.toUpperCase()} selected={value === g.side} onPress={() => edit({ side: value })} />)}</Row>
-      <AppInput label={am ? 'መጠን በአሃድ' : 'Quantity in units'} value={g.quantity} maxLength={32} keyboardType="decimal-pad" onChangeText={quantity => edit({ quantity })} />
-      <Label muted>{am ? 'መጠኑን በእጥፍ ሲጨምሩ የዋጋው ለውጥ ተፅዕኖና ክፍያዎቹም በእጥፍ ይጨምራሉ።' : 'At the same prices, doubling the quantity doubles the effect of a price move and both fees.'}</Label>
+      <LotControls symbol={g.symbol} am={am} value={draft} onChange={lotDraft => {
+        const { quantity } = readLots(g.symbol, lotDraft);
+        edit({ lotDraft, quantity: Number.isFinite(quantity) ? String(quantity) : '' });
+      }} />
+      <LockedLeverage symbol={g.symbol} am={am} />
+      <Label muted>{am ? 'መጠኑን በእጥፍ ሲጨምሩ የዋጋው ለውጥ ተፅዕኖና ክፍያዎቹም በእጥፍ ይጨምራሉ።' : 'At the same prices, doubling the lot size doubles the effect of a price move and both fees.'}</Label>
     </>}
     {drafting && <>
-      {preview ? <View style={{ gap: 8, padding: 16, backgroundColor: '#EDF5E7', borderRadius: 16 }}>
-        <Label bold size={18} color="#202622">{side} · {preview.quantity} {g.symbol}</Label>
-        <Label color="#202622">{am ? 'የሚያዝ ገንዘብ' : 'Reserved at 1:1'} {money(preview.collateral)} · {am ? 'የመክፈቻ ክፍያ' : 'Entry fee'} {money(preview.fee)}</Label>
-        <Label color="#202622">{am ? 'ከመክፈቻ በኋላ የሚቀር ገንዘብ' : 'Available after entry'} {money(preview.available)}</Label>
+      {preview ? <GlassCard style={{ gap: 8, padding: 16 }}>
+        <Label bold size={18}>{side} · {g.symbol} · {positionSize({ symbol: g.symbol, quantity: preview.quantity }, am)}</Label>
+        <Label>{am ? 'የሚያዝ ገንዘብ' : 'Reserved at 1:1'} {money(preview.collateral)} · {am ? 'የመክፈቻ ክፍያ' : 'Entry fee'} {money(preview.fee)}</Label>
+        <Label>{am ? 'ከመክፈቻ በኋላ የሚቀር ገንዘብ' : 'Available after entry'} {money(preview.available)}</Label>
         {g.step === 'review' && <>
-          <Label bold color="#225138">{am ? 'ዋጋው ባይቀየርስ?' : 'What if the price stays flat?'}</Label>
-          <Label color="#202622">{am ? `በተመሳሳይ ዋጋ ሲዘጉ የመዝጊያ ክፍያው ${money(preview.flat.exitFee)} ነው። የተጣራ ውጤቱ ${money(preview.flat.net)} ይሆናል።` : `At the entry price, the closing fee would be ${money(preview.flat.exitFee)}, leaving ${money(preview.flat.net)} after both fees.`}</Label>
+          <Label bold>{am ? 'ዋጋው ባይቀየርስ?' : 'What if the price stays flat?'}</Label>
+          <Label>{am ? `በተመሳሳይ ዋጋ ሲዘጉ የመዝጊያ ክፍያው ${money(preview.flat.exitFee)} ነው። የተጣራ ውጤቱ ${money(preview.flat.net)} ይሆናል።` : `At the entry price, the closing fee would be ${money(preview.flat.exitFee)}, leaving ${money(preview.flat.net)} after both fees.`}</Label>
           <AppButton compact variant="secondary" label={showImpact ? (am ? 'ምሳሌውን ደብቅ' : 'Hide example') : (am ? 'ዋጋው በ1% ተቃራኒ አቅጣጫ ቢሄድስ?' : 'What if it moves 1% against me?')} onPress={() => setShowImpact(!showImpact)} />
-          {showImpact && <Label color="#202622">{am ? `ምሳሌ ብቻ። በ${preview.adversePrice} ቢዘጉ ከክፍያ በኋላ ውጤቱ ${money(preview.adverse.net)} ይሆናል።` : `Example only. Closing at ${preview.adversePrice} would leave ${money(preview.adverse.net)} net. A larger move can cause a larger loss.`}</Label>}
+          {showImpact && <Label>{am ? `ምሳሌ ብቻ። በ${preview.adversePrice} ቢዘጉ ከክፍያ በኋላ ውጤቱ ${money(preview.adverse.net)} ይሆናል።` : `Example only. Closing at ${preview.adversePrice} would leave ${money(preview.adverse.net)} net. A larger move can cause a larger loss.`}</Label>}
         </>}
-      </View> : <ErrorState message={am ? 'ከዜሮ በላይ የሆነና ከክፍያ ጋር በሂሳብዎ የሚሸፈን መጠን ያስገቡ።' : 'Enter a positive quantity that fits your tutorial funds including the fee.'} />}
+      </GlassCard> : <ErrorState message={am ? 'ከዜሮ በላይ የሆነና ከክፍያ ጋር በሂሳብዎ የሚሸፈን መጠን ያስገቡ።' : 'Choose a valid lot size that fits your tutorial funds including the fee.'} />}
       {g.step === 'review' && <Label muted>{am ? 'ሲከፍቱና ሲዘጉ 0.02% ይከፍላሉ። እስኪያረጋግጡ ዋጋው ሊቀየር ይችላል። ግብይቱን እርስዎ ይዘጋሉ።' : 'Opening and closing each cost 0.02%. Prices can move until you confirm. Decide how you would exit. Every close here is manual.'}</Label>}
       {!!message && <ErrorState message={message} />}
       <PracticeAction disabled={!preview || !!error} label={g.step === 'draft' ? (am ? 'ትዕዛዙን ይመርምሩ' : 'Review tutorial order') : (am ? `የልምምድ ${side} ያረጋግጡ` : 'Confirm virtual ' + g.side)} onPress={act} />
@@ -135,7 +144,7 @@ function Guide() {
       </>}
     </>}
     {!!order && <>
-      <Label bold>{side} · {order.quantity} {am ? 'አሃድ · መክፈቻ' : 'units · Entry'} {order.entry.toFixed(asset.precision)}</Label>
+      <Label bold>{side} · {positionSize(order, am)} · {am ? 'መክፈቻ' : 'Entry'} {order.entry.toFixed(asset.precision)}</Label>
       {g.step === 'filled' && <Label>{am ? 'የተያዘው ገንዘብ ሲዘጉ ይመለሳል። የመክፈቻ ክፍያው ተከፍሏል።' : 'Reserved cash comes back when you close. The entry fee has already been paid.'}</Label>}
       <CashExplainer position={order} tutorial={g.wallet} />
       {result ? <>
@@ -149,7 +158,7 @@ function Guide() {
     </>}
     {!!closed && outcome && <>
       <Label bold size={24}>{am ? 'የተጣራ ውጤት' : 'Net result'} {money(outcome.net)}</Label>
-      <Label>{side} · {closed.quantity} {closed.symbol} · {closed.entry.toFixed(asset.precision)} → {closed.exit!.toFixed(asset.precision)}</Label>
+      <Label>{side} · {closed.symbol} · {positionSize(closed, am)} · {closed.entry.toFixed(asset.precision)} → {closed.exit!.toFixed(asset.precision)}</Label>
       <Label>{outcome.movement} {outcome.impact}</Label>
       <Label muted>{am ? 'የተያዘው ገንዘብ ተመልሷል። በዋናው የልምምድ ሂሳብዎ የተዘጉ ግብይቶችን በማስታወሻዎ ይገምግሙ።' : 'Your reserved cash is available again. On the main practice wallet, you can review each closed trade in Portfolio → Journal.'}</Label>
       <PracticeAction label={am ? 'ወደ ግብይት ተመለስ' : 'Return to Trade'} onPress={leave} />
