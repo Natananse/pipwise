@@ -2,6 +2,9 @@ import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, useWindowDimensions, View } from 'react-native';
 import { AppButton, AppInput, Chip, ConfirmationDialog, ErrorState, Label, LoadingState, Row, Sheet } from '../components/design';
+import { fixedPreview, LockedLeverage, LotControls } from '../components/LotControls';
+import { contractFor } from '../lib/contracts';
+import { positionSize, readLots } from '../lib/tradeLabels';
 import { PracticeAction, PracticeScreen } from '../components/PracticeScreen';
 import { ReferenceCard } from '../components/reference';
 import { TradingChart } from '../components/TradingChart';
@@ -14,10 +17,25 @@ import { useWorkspace } from '../lib/workspace';
 
 const wrap = { flexWrap: 'wrap', justifyContent: 'flex-start' } as const;
 const utc = (time: number) => new Date(time).toISOString().replace('T', ' ').replace('.000Z', ' UTC');
-const actionLabel = { buy: 'Buy', sell: 'Sell', wait: 'Wait', close: 'Close', hold: 'Hold', watch: 'Watch' };
+const actionLabel = (am: boolean) => am
+  ? { buy: 'ግዢ', sell: 'ሽያጭ', wait: 'ጠብቅ', close: 'ዝጋ', hold: 'ክፍት ይቆይ', watch: 'ተመልከት' }
+  : { buy: 'Buy', sell: 'Sell', wait: 'Wait', close: 'Close', hold: 'Hold', watch: 'Watch' };
+const resultsAm: Record<string, string> = {
+  'No order placed': 'ትዕዛዝ አልተሰጠም።',
+  'Kept position open': 'ግብይቱ ክፍት ነው።',
+  'Filled at revealed open': 'በታየው የመክፈቻ ዋጋ ተፈጽሟል።',
+  'Skipped at open. The new price invalidated the levels or cash check.': 'አዲሱ ዋጋ ከገደቦቹ ወይም ከሂሳቡ ጋር ስላልተስማማ ትዕዛዙ ተሰርዟል።',
+  'Ambiguous. Both levels were touched. This order and its fees are excluded.': 'ሁለቱም ዋጋዎች ስለተነኩ ቅደም ተከተሉ አልታወቀም። ትዕዛዙና ክፍያዎቹ አይቆጠሩም።',
+  'Manual exit at open': 'በመክፈቻ ዋጋ በእጅ ተዘግቷል።',
+  'Stop at open': 'በመክፈቻ ዋጋ የኪሳራ ገደቡ ደርሷል።',
+  'Target at open': 'በመክፈቻ ዋጋ የትርፍ ግቡ ደርሷል።',
+  'Stop touched': 'የኪሳራ ገደቡ ደርሷል።',
+  'Target touched': 'የትርፍ ግቡ ደርሷል።',
+};
 
 export default function Replay() {
-  const { storageScope, loaded, completedReplay, update } = useWorkspace();
+  const { storageScope, loaded, completedReplay, update, language } = useWorkspace();
+  const am = language === 'am';
   const { height } = useWindowDimensions();
   const [session, setSession] = useState<ReplaySession | null>(null);
   const [error, setError] = useState('');
@@ -105,18 +123,18 @@ export default function Replay() {
           <Row style={wrap}><Label size={12} bold>Speed</Label>{[0.5, 1, 2, 4].map(rate => <Chip key={rate} selected={rate === speed} label={rate + '×'} onPress={() => setSpeed(rate)} />)}</Row>
           <Label muted size={12}>Play and Next candle record “Watch” before each reveal. Your reason is to observe without trading.</Label>
         </>}
-        <AppButton label={position ? 'Decide to hold or close' : 'Record a decision'} variant={!position ? 'secondary' : 'primary'} disabled={busy} onPress={() => open('decide')} />
+        <AppButton label={am ? (position ? 'ክፍት ይቆይ ወይስ ይዘጋ?' : 'ውሳኔ ይመዝግቡ') : position ? 'Decide to hold or close' : 'Record a decision'} variant={!position ? 'secondary' : 'primary'} disabled={busy} onPress={() => open('decide')} />
       </>}
     </ReferenceCard>
     {!!error && !panel && <ErrorState message={error} />}
-    {latest && <ReferenceCard><DecisionSummary event={latest} /><AppButton variant="secondary" label="Decision history" onPress={() => open('log')} /></ReferenceCard>}
+    {latest && <ReferenceCard><DecisionSummary symbol={asset.symbol} am={am} event={latest} /><AppButton variant="secondary" label={am ? 'የውሳኔ ታሪክ' : 'Decision history'} onPress={() => open('log')} /></ReferenceCard>}
     <ReferenceCard>
-      <Label bold size={17}>Replay wallet · Virtual only</Label>
-      <Label bold size={24}>{money(wallet.equity)} equity</Label>
-      <Label>Available {money(wallet.cash)} · Fees {replayFee(wallet.fees)}</Label>
-      <Label>{wallet.closed} closed · Net {money(wallet.realized)} · {wallet.ambiguous} ambiguous</Label>
-      {position && <Label>{actionLabel[position.direction]} {position.quantity} units at {position.entry} · {position.automatic ? 'Automatic exits' : 'Manual exits'} · Stop {position.stopLoss ?? '—'} · Target {position.takeProfit ?? '—'}</Label>}
-      <Label muted size={12}>Starts with $10,000. The replay clock advances only when a candle is revealed. Decisions and data stay on this device for this learner.</Label>
+      <Label bold size={17}>{am ? 'የድጋሚ ልምምድ ሂሳብ · ምናባዊ ብቻ' : 'Replay wallet · Virtual only'}</Label>
+      <Label bold size={24}>{money(wallet.equity)} {am ? 'የሂሳብ ዋጋ' : 'equity'}</Label>
+      <Label>{am ? 'ያለዎት' : 'Available'} {money(wallet.cash)} · {am ? 'ክፍያዎች' : 'Fees'} {replayFee(wallet.fees)}</Label>
+      <Label>{wallet.closed} {am ? 'የተዘጉ · የተጣራ' : 'closed · Net'} {money(wallet.realized)} · {wallet.ambiguous} {am ? 'ያልተለዩ' : 'ambiguous'}</Label>
+      {position && <Label>{actionLabel(am)[position.direction]} · {positionSize(position, am)} · {am ? 'መክፈቻ' : 'Entry'} {position.entry} · {position.automatic ? (am ? 'ራስ-ሰር' : 'Automatic exits') : (am ? 'በእጅ' : 'Manual exits')} · {am ? 'ገደብ' : 'Stop'} {position.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {position.takeProfit ?? '—'}</Label>}
+      <Label muted size={12}>{am ? 'በ$10,000 ይጀምራል። ሰዓቱ የሚቀጥለው ሻማ ሲታይ ብቻ ነው። ውሳኔዎችና ውሂብ በዚህ መሣሪያ ለዚህ ተማሪ ብቻ ይቀመጣሉ።' : 'Starts with $10,000. The replay clock advances only when a candle is revealed. Decisions and data stay on this device for this learner.'}</Label>
     </ReferenceCard>
     <Row style={wrap}>
       <AppButton label="Restart" compact variant="secondary" disabled={busy} onPress={() => open('restart')} />
@@ -125,42 +143,54 @@ export default function Replay() {
     </Row>
     <ConfirmationDialog visible={panel === 'restart' || panel === 'sample'} onClose={close} title={panel === 'sample' ? 'Switch to the example?' : 'Restart replay?'}
       detail="This replaces the current replay and its decision log. Your normal wallet and learning progress stay unchanged." onConfirm={() => { const replacement = panel === 'sample'; setPanel(null); void apply(replacement ? 'sample' : 'restart'); }} />
-    <Sheet visible={panel === 'decide'} title="Before the next candle" onClose={close}>
-      {panel === 'decide' && <DecisionForm frame={frame} onSave={value => void apply(value)} busy={busy} error={error} />}
+    <Sheet visible={panel === 'decide'} title={am ? 'ከቀጣዩ ሻማ በፊት' : 'Before the next candle'} closeLabel={am ? 'ዝጋ' : undefined} onClose={close}>
+      {panel === 'decide' && <DecisionForm am={am} frame={frame} onSave={value => void apply(value)} busy={busy} error={error} />}
     </Sheet>
     <Sheet visible={panel === 'import'} title="Local replay" onClose={close}>
       {panel === 'import' && <ImportForm onSave={file => void apply(file)} busy={busy} error={error} />}
     </Sheet>
-    <Sheet visible={panel === 'log'} title="Original decisions" onClose={close}>{panel === 'log' && <History events={events} />}</Sheet>
+    <Sheet visible={panel === 'log'} title={am ? 'የመነሻ ውሳኔዎች' : 'Original decisions'} closeLabel={am ? 'ዝጋ' : undefined} onClose={close}>{panel === 'log' && <History symbol={asset.symbol} am={am} events={events} />}</Sheet>
   </PracticeScreen>;
 }
 
-function DecisionForm({ frame, onSave, busy, error }: { frame: ReplaySession['frame']; onSave: (choice: ReplayDecision) => void; busy: boolean; error: string }) {
+function DecisionForm({ frame, onSave, busy, error, am }: { am: boolean; frame: ReplaySession['frame']; onSave: (choice: ReplayDecision) => void; busy: boolean; error: string }) {
   const { asset, wallet } = frame;
   const [action, choose] = useState<ReplayAction>(wallet.position ? 'hold' : 'wait');
   const [reason, setReason] = useState('');
-  const [size, setSize] = useState(asset.category === 'Forex' ? '1000' : asset.category === 'Crypto' ? '0.01' : '1');
+  const [size, setSize] = useState(contractFor(asset.symbol).minLots.toFixed(2));
+  const { quantity } = readLots(asset.symbol, size);
   const [automatic, setAutomatic] = useState(false);
   const [stop, setStop] = useState('');
   const [target, setTarget] = useState('');
   const opening = action === 'buy' || action === 'sell';
+  const stopLoss = stop.trim() ? practiceNumber(stop) : undefined;
+  const takeProfit = target.trim() ? practiceNumber(target) : undefined;
+  const preview = opening ? fixedPreview(asset, action, quantity, wallet.cash, am, stopLoss, takeProfit) : null;
+  const missingLevel = opening && automatic && (stopLoss === undefined || takeProfit === undefined);
+  const blocked = busy || !reason.trim() || (opening && (!preview || 'error' in preview || missingLevel));
   const actions: ReplayAction[] = wallet.position ? ['hold', 'close'] : ['wait', 'buy', 'sell'];
   return <>
-    <Label bold>{asset.symbol} · Last close {asset.price}</Label>
-    {wallet.position && <Label>{actionLabel[wallet.position.direction]} {wallet.position.quantity} at {wallet.position.entry} · Stop {wallet.position.stopLoss ?? '—'} · Target {wallet.position.takeProfit ?? '—'}</Label>}
-    <Row style={wrap}>{actions.map(a => <Chip key={a} label={actionLabel[a]} selected={action === a} onPress={() => choose(a)} />)}</Row>
-    <AppInput label="Why this decision?" value={reason} onChangeText={setReason} maxLength={96} placeholder="What did you observe?" />
+    <Label bold>{asset.symbol} · {am ? 'የመጨረሻ መዝጊያ' : 'Last close'} {asset.price}</Label>
+    {wallet.position && <Label>{actionLabel(am)[wallet.position.direction]} {positionSize(wallet.position, am)} · {am ? 'መክፈቻ' : 'Entry'} {wallet.position.entry} · {am ? 'ገደብ' : 'Stop'} {wallet.position.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {wallet.position.takeProfit ?? '—'}</Label>}
+    <Row style={wrap}>{actions.map(a => <Chip key={a} label={actionLabel(am)[a]} selected={action === a} onPress={() => choose(a)} />)}</Row>
+    <AppInput label={am ? 'ለምን ይህን ወሰኑ?' : 'Why this decision?'} value={reason} onChangeText={setReason} maxLength={96} placeholder={am ? 'ምን አስተዋሉ?' : 'What did you observe?'} />
     {opening && <>
-      <AppInput label="Units" keyboardType="decimal-pad" value={size} onChangeText={setSize} />
-      <Row style={wrap}><Chip label="Manual" selected={!automatic} onPress={() => setAutomatic(false)} /><Chip label="Automatic exits" selected={automatic} onPress={() => setAutomatic(true)} /></Row>
-      <AppInput label={automatic ? 'Stop price' : 'Stop reminder (optional)'} keyboardType="decimal-pad" value={stop} onChangeText={setStop} />
-      <AppInput label={automatic ? 'Target price' : 'Target reminder (optional)'} keyboardType="decimal-pad" value={target} onChangeText={setTarget} />
+      <LotControls symbol={asset.symbol} am={am} value={size} onChange={setSize} />
+      <LockedLeverage symbol={asset.symbol} am={am} quantity={quantity} preview={preview} />
+      <Row style={wrap}><Chip label={am ? 'በእጅ' : 'Manual'} selected={!automatic} onPress={() => setAutomatic(false)} /><Chip label={am ? 'ራስ-ሰር መዝጊያ' : 'Automatic exits'} selected={automatic} onPress={() => setAutomatic(true)} /></Row>
+      <AppInput label={am ? (automatic ? 'የማቆሚያ ዋጋ' : 'የማቆሚያ ማስታወሻ (አማራጭ)') : automatic ? 'Stop price' : 'Stop reminder (optional)'} keyboardType="decimal-pad" value={stop} onChangeText={setStop} />
+      <AppInput label={am ? (automatic ? 'የግብ ዋጋ' : 'የግብ ማስታወሻ (አማራጭ)') : automatic ? 'Target price' : 'Target reminder (optional)'} keyboardType="decimal-pad" value={target} onChangeText={setTarget} />
     </>}
-    <Label size={13}>Entry and manual close use the next revealed open. A gap that invalidates the entry levels or cash check cancels the order. Each side costs 0.02%.</Label>
-    <Label size={13}>{(wallet.position?.automatic ?? (opening && automatic)) ? 'On each reveal, a gap through a level exits at the available open. A single touch exits at that level. If both levels are touched and order is unknown, the entire trade and fees are excluded as ambiguous.' : 'Manual levels are reminders. Only choosing Close schedules a manual exit.'} No fills occur while paused. Positions still open at the end remain unscored.</Label>
+    {missingLevel && <Label bold>{am ? 'ለራስ-ሰር መዝጊያ ሁለቱንም ዋጋዎች ያስገቡ።' : 'Set both levels for automatic exits.'}</Label>}
+    <Label size={13}>{am ? 'ግብይቱ በቀጣዩ ሻማ መክፈቻ ዋጋ ይከፈታል ወይም በእጅ ይዘጋል። አዲሱ ዋጋ ከገደቦቹ ወይም ከሂሳቡ ጋር ካልተስማማ ትዕዛዙ ይሰረዛል። በየወገኑ 0.02% ክፍያ አለ።' : 'Entry and manual close use the next revealed open. A gap that invalidates the entry levels or cash check cancels the order. Each side costs 0.02%.'}</Label>
+    <Label size={13}>{(wallet.position?.automatic ?? (opening && automatic))
+      ? (am ? 'ዋጋው ገደቡን አልፎ ከከፈተ በመክፈቻው ዋጋ ይዘጋል። አንዱን ገደብ ብቻ ከነካ በዚያ ዋጋ ይዘጋል። ሁለቱንም ነክቶ ቅደም ተከተሉ ካልታወቀ ግብይቱና ክፍያዎቹ አይቆጠሩም።' : 'On each reveal, a gap through a level exits at the available open. A single touch exits at that level. If both levels are touched and order is unknown, the entire trade and fees are excluded as ambiguous.')
+      : (am ? 'በእጅ ለመዝጋት የተቀመጡ ገደቦች ማስታወሻዎች ናቸው። «ዝጋ» ሲመርጡ ብቻ ይዘጋል።' : 'Manual levels are reminders. Only choosing Close schedules a manual exit.')}
+      {' '}{am ? 'ሲቆም ግብይት አይፈጸምም። መጨረሻ ላይ ክፍት የሆኑት አይቆጠሩም።' : 'No fills occur while paused. Positions still open at the end remain unscored.'}</Label>
     {!!error && <ErrorState message={error} />}
-    <PracticeAction label="Save decision and reveal" disabled={!reason.trim()} busy={busy} onPress={() => onSave({ action, reason,
-      ...(opening ? { quantity: practiceNumber(size), automatic, stopLoss: stop.trim() ? practiceNumber(stop) : undefined, takeProfit: target.trim() ? practiceNumber(target) : undefined } : {}) })} />
+    <PracticeAction label={am ? 'ውሳኔውን አስቀምጥና ሻማውን አሳይ' : 'Save decision and reveal'} disabled={blocked} busy={busy} onPress={() => {
+      if (!blocked) onSave({ action, reason, ...(opening ? { quantity, automatic, stopLoss, takeProfit } : {}) });
+    }} />
   </>;
 }
 
@@ -211,22 +241,22 @@ function ImportForm({ onSave, busy, error }: { onSave: (file: ReplayData) => voi
   </>;
 }
 
-function DecisionSummary({ event }: { event: ReplayEvent }) {
+function DecisionSummary({ event, am, symbol }: { event: ReplayEvent; am: boolean; symbol: string }) {
   return <View style={{ gap: 5 }}>
     <Label muted size={12}>{utc(event.decidedAt)}</Label>
-    <Label bold>{actionLabel[event.decision.action]} · {event.decision.reason}</Label>
-    {event.decision.action === 'watch' && <Label size={12}>{event.decision.repeat ?? 1} observed</Label>}
-    {event.decision.quantity !== undefined && <Label size={12}>{event.decision.quantity} units · {event.decision.automatic ? 'Automatic' : 'Manual'} · Stop {event.decision.stopLoss ?? '—'} · Target {event.decision.takeProfit ?? '—'}</Label>}
-    <Label>{event.message}</Label>
-    {event.entry !== undefined && <Label>Entry {event.entry} · Fee {replayFee(event.entryFee!)}</Label>}
-    {event.exit !== undefined && <Label>Exit {event.exit} · Fee {replayFee(event.exitFee!)} · Net {money(event.net!)}</Label>}
+    <Label bold>{actionLabel(am)[event.decision.action]} · {event.decision.reason}</Label>
+    {event.decision.action === 'watch' && <Label size={12}>{event.decision.repeat ?? 1} {am ? 'ታይተዋል' : 'observed'}</Label>}
+    {event.decision.quantity !== undefined && <Label size={12}>{positionSize({ symbol, quantity: event.decision.quantity }, am)} · {event.decision.automatic ? (am ? 'ራስ-ሰር' : 'Automatic') : (am ? 'በእጅ' : 'Manual')} · {am ? 'ገደብ' : 'Stop'} {event.decision.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {event.decision.takeProfit ?? '—'}</Label>}
+    <Label>{am ? resultsAm[event.message] ?? event.message : event.message}</Label>
+    {event.entry !== undefined && <Label>{am ? 'መክፈቻ' : 'Entry'} {event.entry} · {am ? 'ክፍያ' : 'Fee'} {replayFee(event.entryFee!)}</Label>}
+    {event.exit !== undefined && <Label>{am ? 'መዝጊያ' : 'Exit'} {event.exit} · {am ? 'ክፍያ' : 'Fee'} {replayFee(event.exitFee!)} · {am ? 'የተጣራ' : 'Net'} {money(event.net!)}</Label>}
   </View>;
 }
 
-function History({ events }: { events: ReplayEvent[] }) {
+function History({ events, am, symbol }: { events: ReplayEvent[]; am: boolean; symbol: string }) {
   const [offset, setOffset] = useState(0);
   return <>
-    {events.slice(Math.max(0, events.length - offset - 10), events.length - offset).reverse().map(e => <DecisionSummary key={e.decidedAt} event={e} />)}
+    {events.slice(Math.max(0, events.length - offset - 10), events.length - offset).reverse().map(e => <DecisionSummary symbol={symbol} am={am} key={e.decidedAt} event={e} />)}
     {!!offset && <AppButton label="Newer" variant="secondary" onPress={() => setOffset(offset - 10)} />}
     {offset + 10 < events.length && <AppButton label="Older" variant="secondary" onPress={() => setOffset(offset + 10)} />}
   </>;
