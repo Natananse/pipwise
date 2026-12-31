@@ -102,7 +102,7 @@ function screen({ signedIn = false, language = 'en', history = [], photoReview, 
     '../lib/marketTypes': types,
     '../lib/workspace': { useWorkspace: () => ({ language, wallet: { history } }) },
     '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
-    '../lib/theme': { useTheme: () => ({ colors: { bg:'#F6F8FC',darkBg:'#091427' } }) },
+    '../lib/theme': { ThemeSurface: 'ThemeSurface' },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
   };
   const app = load('src/app/chart-coach.tsx', imports, {
