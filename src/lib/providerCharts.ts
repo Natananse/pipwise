@@ -37,3 +37,8 @@ export function providerChartOptions(symbol: string) {
     support_host: 'https://www.tradingview.com',
   } : null;
 }
+
+// An ad-supported mobile distribution needs explicit commercial permission.
+export function providerEmbedsBlocked() {
+  return typeof process !== 'undefined' && (process.env.EXPO_PUBLIC_ADMOB_MODE === 'test' || process.env.EXPO_PUBLIC_ADMOB_MODE === 'production');
+}

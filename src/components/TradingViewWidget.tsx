@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { DOMProps } from 'expo/dom';
-import { getProviderChart, providerChartOptions } from '../lib/providerCharts';
+import { providerEmbedsBlocked, getProviderChart, providerChartOptions } from '../lib/providerCharts';
 
 type Props = { symbol: string; height: number; dom?: DOMProps };
 
@@ -14,6 +14,7 @@ export default function TradingViewWidget({ symbol, height }: Props) {
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>('loading');
 
   useEffect(() => {
+    if (providerEmbedsBlocked()) return;
     const target = container.current;
     const options = providerChartOptions(symbol);
     if (!target || !options) return;
@@ -56,6 +57,7 @@ export default function TradingViewWidget({ symbol, height }: Props) {
     };
   }, [symbol, attempt]);
 
+  if (providerEmbedsBlocked()) return null;
   if (!chart) return <div style={{ color: '#FF9DA5', padding: 20, fontFamily: 'sans-serif' }}>This market has no configured provider chart.</div>;
   return <div style={{ height, width: '100%', position: 'relative', background: '#131722', color: '#F4F6EF', fontFamily: 'sans-serif', overflow: 'hidden' }}>
     <style>{'html,body,#root{margin:0;width:100%;background:#131722}*{box-sizing:border-box}'}</style>
