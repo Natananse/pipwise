@@ -109,6 +109,16 @@ function recentNews(news: MarketNews | null | undefined, symbol: string, now: nu
 }
 
 /** Input must contain only the completed bars visible at this step. */
+/** Bollinger study on the last 20 completed closes, with population variance. */
+export function bollingerBands(closed: readonly Candle[]) {
+  if (closed.length < 20) return null;
+  const prices = closed.slice(-20).map(bar => bar.close);
+  if (!prices.every(value => Number.isFinite(value) && value > 0)) return null;
+  const middle = prices[0] + prices.reduce((sum, value) => sum + (value - prices[0]), 0) / prices.length;
+  const spread = 2 * Math.sqrt(prices.reduce((sum, value) => sum + (value - middle) ** 2, 0) / prices.length);
+  return { lower: middle - spread, middle, upper: middle + spread };
+}
+
 export function closedIndicators(closed: Candle[]): MarketIndicators | null {
   if (closed.length < 60) return null;
   const closes = closed.map(candle => candle.close);
