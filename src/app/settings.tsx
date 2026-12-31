@@ -1,11 +1,12 @@
+import { useTheme } from '../lib/theme';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { AppButton, AppInput, Icon, Label, Sheet } from '../components/design';
-import { showAdPrivacyOptions, supportsSeasonAds } from '../ads/seasonAd';
+import { showAdPrivacyOptions, supportsLearningAds } from '../ads/learningAds';
 import { BuildIdentity } from '../components/BuildIdentity';
 import { LanguageSelector } from '../components/LanguageSelector';
-import { ReferenceCard, ReferenceScreen, referenceColors as c } from '../components/reference';
+import { ReferenceCard, ReferenceScreen, useReferenceColors } from '../components/reference';
 import { languageInfo } from '../lib/languages';
 import { onboardingText } from '../lib/onboarding';
 import { useSession } from '../lib/session';
@@ -16,12 +17,15 @@ import { useUiPreferences } from '../lib/uiPreferences';
 import { retryOrientation, useOrientationStatus } from '../components/OrientationCoordinator';
 
 export default function Settings() {
+  const c = useReferenceColors();
   const { language, update, preferences, practiceReminder } = useWorkspace();
   const t = (text: string) => onboardingText(language, text);
   const rtl = languageInfo(language).rtl;
   const direction = rtl ? 'row-reverse' as const : 'row' as const;
   const { signOut, leaveDemo, session, demo, finishAccountDeletion } = useSession();
   const display = useUiPreferences();
+  const { mode, setMode } = useTheme();
+  const amharic = language === 'am';
   const orientation = useOrientationStatus();
   const [dialog, setDialog] = useState<'logout' | 'delete' | 'privacy' | 'language' | null>(null);
   const pending = useRef(false);
@@ -149,10 +153,10 @@ export default function Settings() {
       style={({ pressed }) => ({ minHeight: 52, flexDirection: direction, alignItems: 'center', gap: 16, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}>
       <View style={{ flex: 1, gap: 4 }}>
         <Label bold>{t(label)}</Label>
-        <Label size={13} color="#555F53">{t(detail)}</Label>
+        <Label size={13} color={c.muted}>{t(detail)}</Label>
       </View>
-      <View style={{ width: 48, height: 28, padding: 4, borderRadius: 14, backgroundColor: checked ? c.ink : '#CCD2CB', alignItems: checked ? 'flex-end' : 'flex-start' }}>
-        <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: checked ? '#C8F169' : '#FFFFFF', justifyContent: 'center', alignItems: 'center' }}>
+      <View style={{ width: 48, height: 28, padding: 4, borderRadius: 14, backgroundColor: checked ? c.action : '#8999AE', alignItems: checked ? 'flex-end' : 'flex-start' }}>
+        <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', justifyContent: 'center', alignItems: 'center' }}>
           {checked && <Icon name="checkmark" color={c.ink} size={16} />}
         </View>
       </View>
@@ -163,17 +167,28 @@ export default function Settings() {
     <View style={{ flexDirection: direction, alignItems: 'center', gap: 16 }}>
       <Pressable accessibilityLabel={t('Back')} accessibilityRole="button"
         onPress={() => router.canGoBack() ? router.back() : router.replace('/profile')}
-        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 16, borderColor: c.line, borderWidth: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
+        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: 16, borderColor: c.line, borderWidth: 1, backgroundColor: c.white, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.65 : 1 })}>
         <Icon name={rtl ? 'arrow-forward' : 'arrow-back'} color={c.ink} size={22} />
       </Pressable>
       <View accessibilityRole="header" style={{ flex: 1 }}>
         <Label bold size={26} color={c.ink}>{t('Settings')}</Label>
-        <Label size={13} color="#555F53">{demo ? t('Local practice profile') : session?.user.email || t('Practice explorer')}</Label>
+        <Label size={13} color={c.muted}>{demo ? t('Local practice profile') : session?.user.email || t('Practice explorer')}</Label>
       </View>
     </View>
 
     <ReferenceCard>
       {title('Display', 'phone-portrait-outline')}
+      <Label bold>{amharic ? 'ገጽታ' : 'Appearance'}</Label>
+      <View accessibilityRole="radiogroup" accessibilityLabel={amharic ? 'ገጽታ' : 'Appearance'} style={{ flexDirection: direction, flexWrap: 'wrap', gap: 8 }}>
+        {(['system', 'light', 'dark'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: mode === value }} onPress={() => setMode(value)}
+          style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, backgroundColor: mode === value ? c.selection : c.white, borderColor: mode === value ? c.blue : c.line }}>
+          <Label bold={mode === value} color={c.ink}>{amharic ? ({ system: 'እንደ ስልኩ', light: 'ብርሃን', dark: 'ጨለማ' })[value] : ({ system: 'System', light: 'Light', dark: 'Dark' })[value]}</Label>
+        </Pressable>)}
+      </View>
+      {toggle(amharic ? 'ማውጫውን ሁልጊዜ አሳይ' : 'Always show navigation',
+        amharic ? 'ሲጠፋ ከታች ያለውን መስመር ይንኩ ወይም ወደ ላይ ያንሸራትቱ።' : 'When hidden, tap the handle or swipe up to see your tabs.',
+        !!display.alwaysShowNavigation, displayDisabled,
+        () => { void display.save({ alwaysShowNavigation: !display.alwaysShowNavigation }).catch(() => undefined); })}
       <Label bold>{t('Screen rotation')}</Label>
       <View accessibilityRole="radiogroup" accessibilityLabel={t('Screen rotation')} style={{ flexDirection: direction, gap: 8, flexWrap: 'wrap' }}>
         {(['auto', 'portrait'] as const).map(value => {
@@ -185,17 +200,17 @@ export default function Settings() {
             style={({ pressed }) => ({
               flexBasis: 130, flexGrow: 1, minHeight: 48, flexDirection: direction, justifyContent: 'center',
               alignItems: 'center', padding: 12, gap: 8, borderRadius: 14, borderWidth: 1,
-              borderColor: checked ? c.ink : c.line, backgroundColor: checked ? c.ink : '#FFFFFF',
+              borderColor: checked ? c.blue : c.line, backgroundColor: checked ? c.selection : c.white,
               opacity: displayDisabled ? 0.5 : pressed ? 0.65 : 1,
             })}>
-            {checked && <Icon name="checkmark" color="#C8F169" size={17} />}
-            <Label bold size={13} color={checked ? '#FFFFFF' : c.ink} style={{ flexShrink: 1 }}>{label}</Label>
+            {checked && <Icon name="checkmark" color="#A9C9FF" size={17} />}
+            <Label bold size={13} color={checked ? c.onSelection : c.ink} style={{ flexShrink: 1 }}>{label}</Label>
           </Pressable>;
         })}
       </View>
-      <Label size={13} color="#555F53">{t('Launch and setup stay in portrait. Auto-rotate follows your device settings where supported.')}</Label>
+      <Label size={13} color={c.muted}>{t('Launch and setup stay in portrait. Auto-rotate follows your device settings where supported.')}</Label>
       <View style={{ height: 1, backgroundColor: c.line }} />
-      {toggle('Immersive mode', 'Hide the system bars and bottom tabs when Trade is idle.', display.immersive, displayDisabled,
+      {toggle('Immersive mode', amharic ? 'በልምምድ ጊዜ የስልኩን አሞሌዎች ደብቅ።' : 'Hide the system bars when Trade is idle.', display.immersive, displayDisabled,
         () => { void display.setImmersive(!display.immersive).catch(() => undefined); })}
       {!display.loaded && !display.error && <Label muted size={13}>{t('Loading display preferences…')}</Label>}
       {display.saving && <Label muted size={13}>{t('Saving display preferences…')}</Label>}
@@ -228,11 +243,11 @@ export default function Settings() {
       <View style={{ height: 1, backgroundColor: c.line }} />
       <View style={{ gap: 4 }}>
         <Label bold>{t('Your goal')}</Label>
-        <Label color="#555F53">{t(preferences.goal || 'Explore financial markets')}</Label>
+        <Label color={c.muted}>{t(preferences.goal || 'Explore financial markets')}</Label>
       </View>
       <AppButton label={t('Onboarding questions')} variant="secondary" icon="options-outline" onPress={() => review('questions')} disabled={busy} />
       <AppButton label={t('Replay onboarding')} variant="secondary" icon="refresh-outline" onPress={() => review('language')} disabled={busy} />
-      <Label size={13} color="#555F53">{t('Review your language and three setup answers. Your virtual funds and lesson progress stay on this device.')}</Label>
+      <Label size={13} color={c.muted}>{t('Review your language and three setup answers. Your virtual funds and lesson progress stay on this device.')}</Label>
       {!!error && !dialog && <View accessibilityRole="alert"><Label color={c.red}>{t(error)}</Label></View>}
     </ReferenceCard>
 
@@ -251,8 +266,8 @@ export default function Settings() {
       <AppButton label={t('Send feedback')} variant="secondary" icon="chatbubble-ellipses-outline" onPress={() => router.push('/feedback')} />
       <AppButton label={t('Trading disclaimer')} variant="secondary" icon="information-circle-outline" onPress={() => router.push('/disclaimer')} />
       <AppButton label={t('About your data')} variant="secondary" icon="shield-checkmark-outline" onPress={() => setDialog('privacy')} />
-      {supportsSeasonAds && <AppButton label={t('Ad privacy options')} icon="options-outline" variant="secondary" busy={adBusy} onPress={adPrivacy} />}
-      {!!adNotice && <View accessibilityLiveRegion="polite"><Label color="#555F53">{t(adNotice)}</Label></View>}
+      {supportsLearningAds && <AppButton label={t('Ad privacy options')} icon="options-outline" variant="secondary" busy={adBusy} onPress={adPrivacy} />}
+      {!!adNotice && <View accessibilityLiveRegion="polite"><Label color={c.muted}>{t(adNotice)}</Label></View>}
       <AppButton label={t('Privacy policy')} variant="secondary" icon="document-text-outline" onPress={() => router.push('/privacy-policy')} />
       <AppButton label={t('Account deletion instructions')} variant="secondary" icon="document-text-outline" onPress={() => router.push('/delete-account')} />
     </ReferenceCard>
@@ -267,7 +282,7 @@ export default function Settings() {
 
     {dialog === 'language' && <Sheet visible title={t('Language')} closeLabel={t('Close')} onClose={dismissDialog}>
       <LanguageSelector light value={language} onSelect={value => { update({ language: value }); dismissDialog(); }} />
-      <Label size={13} color="#555F53">{t('Setup and main tabs support 10 languages. The 83 lessons have English and draft Amharic activities. Other languages use the English course. Amharic awaits fluent review.')}</Label>
+      <Label size={13} color={c.muted}>{t('Setup and main tabs support 10 languages. The 83 lessons have English and draft Amharic activities. Other languages use the English course. Amharic awaits fluent review.')}</Label>
     </Sheet>}
 
     {dialog === 'logout' && <Sheet visible title={t('Leave your workspace?')} closeLabel={t('Close')} onClose={dismissDialog}>
@@ -303,7 +318,7 @@ export default function Settings() {
       <Label muted>{t('When you create an account, Neon Auth processes your name, email and authentication information. Your country and optional phone number are saved to the account backend. Feedback you submit includes your message, account identifier, rating, category, app version, platform and language. You can report an AI response privately without attaching the response or your input.')}</Label>
       <Label muted>{t('Provider charts can load TradingView content. Chart files are read only after you select them. Optional photo reviews send your chosen image and study notes to the displayed AI provider with your consent. For trade explanations you can approve sending just the trade side and outcome category.')}</Label>
       <Label muted>{t('Puzzle cards use public examples. An optional learning report shares your exercise count, first-answer comparison and a topic you got right. You choose what to send after previewing it.')}</Label>
-      {supportsSeasonAds && <Label muted>{t('Optional video ads unlock new lesson seasons. Google may collect your IP address, device identifiers, interactions and diagnostics. You can review available choices in Settings under Ad privacy options.')}</Label>}
+      {supportsLearningAds && <Label muted>{t('Learn may show an ad between completed chapters. You can watch one ad for a bonus exercise. All lessons are free. Google may collect your IP address, device identifiers, interactions and diagnostics. You can review available choices in Settings under Ad privacy options.')}</Label>}
       <Label muted>{t('Read the privacy policy for operator contact details, retention and account deletion instructions.')}</Label>
       <AppButton label={t('Close')} onPress={dismissDialog} />
     </Sheet>}

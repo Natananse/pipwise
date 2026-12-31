@@ -5,7 +5,7 @@ import { Manrope_700Bold } from '@expo-google-fonts/manrope/700Bold';
 import { Manrope_800ExtraBold } from '@expo-google-fonts/manrope/800ExtraBold';
 import { Ionicons } from '@expo/vector-icons';
 import { useFonts } from 'expo-font';
-import { refreshAdConsent } from '../ads/seasonAd';
+import { refreshAdConsent } from '../ads/learningAds';
 import { pendingCode, rememberCode } from '../lib/pendingPuzzle';
 import { Slot, useRouter, useSegments, useGlobalSearchParams } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -65,11 +65,11 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   }, [laidOut]);
 
   const covered = !resourcesReady || !splashFinished || !!redirect;
-  return <View style={{ flex: 1, backgroundColor: '#0C100F' }} onLayout={() => setLaidOut(true)}>
+  return <View style={{ flex: 1, backgroundColor: '#091427' }} onLayout={() => setLaidOut(true)}>
     <OrientationScope startupCovered={covered} setupComplete={onboarded && hasCurrentSetup && hasCompleteOnboardingAnswers(preferences)} onboardingPreviewActive={onboardingPreviewActive} />
     <View style={{ flex: 1 }} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}><PortraitRouteGuard required={top === 'onboarding'}><Slot /></PortraitRouteGuard></View>
     {covered && <View style={StyleSheet.absoluteFill}><ThemeSurface tone="dark" systemBars><PortraitStartupGate>
-      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#0C100F' }}>
+      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#091427' }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'center', gap: 20 }}>
           <WelcomeArtwork compact reducedMotion />
           <Label bold size={24} style={{ textAlign: 'center' }}>Let’s get you back in.</Label>
@@ -80,7 +80,7 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
             <Label muted size={12} style={{ textAlign: 'center' }}>Use this device’s demo trades and lessons. We’ll retry sign-in the next time you open the app.</Label>
           </>}
         </ScrollView>
-      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#0C100F' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
+      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#091427' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
     </PortraitStartupGate></ThemeSurface></View>}
   </View>;
 }
