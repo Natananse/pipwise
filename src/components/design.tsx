@@ -3,7 +3,7 @@ import { router, useSegments } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TextInputProps, TextStyle, View, ViewStyle, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { fonts, ThemeSurface, useTheme, type Colors } from '../lib/theme';
+import { fonts, useTheme, type Colors } from '../lib/theme';
 import { contentBottomPadding, navigationLayout } from '../lib/navigation';
 import { focusedFieldScrollOffset, responsiveLayout } from '../lib/responsiveLayout';
 import { useWorkspace } from '../lib/workspace';
@@ -12,7 +12,7 @@ import { ModalSystemBars, ScreenSystemBars } from './ScreenSystemBars';
 export { ScreenSystemBars };
 export { TradeSurface, TradeTopBar, TradeAssetTile, TradeSparkline, TradeHeroQuote, TradeChartCard, TradeFooter, TradeActionButton, TradeSkeleton } from './TradePresentation';
 // Compatibility for screens outside this restyle; new screens use colors directly.
-export const tokens = { space: 24, radius: 24, lime: '#C8F169', navy: '#0D1011', red: '#B83A33', green: '#117A4B' };
+export const tokens = { space: 24, radius: 24, lime: '#A9C9FF', navy: '#091427', red: '#B83A33', green: '#137249' };
 export function Icon({ name, size = 20, color }: { name: keyof typeof Ionicons.glyphMap; size?: number; color?: string }) {
   const { colors } = useTheme();
   return <Ionicons name={name} size={size} color={color || colors.text} />;
@@ -45,7 +45,7 @@ export function Row({ children, style }: { children: React.ReactNode; style?: Vi
 }
 export function Chip({ label, selected, onPress }: { label: string; selected?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, justifyContent: 'center', borderRadius: 24, backgroundColor: selected ? colors.text : colors.raised, opacity: pressed ? 0.65 : 1 })}><Label size={12} bold color={selected ? colors.bg : colors.sub}>{label}</Label></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 48, minWidth: 48, alignItems: 'center', paddingHorizontal: 11, paddingVertical: 8, justifyContent: 'center', borderRadius: 24, backgroundColor: selected ? colors.selection : colors.raised, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, opacity: pressed ? 0.65 : 1 })}><Label size={12} bold color={selected ? colors.onSelection : colors.sub}>{label}</Label></Pressable>;
 }
 export function Badge({ children }: { children: React.ReactNode }) {
   const { colors } = useTheme();
@@ -71,7 +71,7 @@ type SheetProps = { visible: boolean; onClose: () => void; title: string; childr
 export function Sheet({ visible, onClose, title, children, scrollKey, closeLabel, stableHeight }: SheetProps) {
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
-  const content = <ThemeSurface tone="light">{visible && <ModalSystemBars centered={width > 700} />}<SheetContent key={scrollKey} stableHeight={stableHeight} closeLabel={closeLabel} colors={colors} onClose={onClose} title={title}>{children}</SheetContent></ThemeSurface>;
+  const content = <>{visible && <ModalSystemBars centered={width > 700} />}<SheetContent key={scrollKey} stableHeight={stableHeight} closeLabel={closeLabel} colors={colors} onClose={onClose} title={title}>{children}</SheetContent></>;
   return <Modal visible={visible} transparent statusBarTranslucent navigationBarTranslucent supportedOrientations={['portrait', 'portrait-upside-down', 'landscape', 'landscape-left', 'landscape-right']} animationType="fade" onRequestClose={onClose}>
     {Platform.OS === 'web' ? content : <SafeAreaProvider>{content}</SafeAreaProvider>}
   </Modal>;

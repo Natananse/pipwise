@@ -24,7 +24,7 @@ export function Screen({
     <SafeAreaView
       style={[{ flex: 1, backgroundColor: colors.bg, padding: 24 }, style]}
     >
-      <ScreenSystemBars style={colors.bg === '#0D1011' ? 'light' : 'dark'} backgroundColor={colors.bg} />
+      <ScreenSystemBars style={colors.bg === '#091427' ? 'light' : 'dark'} backgroundColor={colors.bg} />
       {children}
     </SafeAreaView>
   );
