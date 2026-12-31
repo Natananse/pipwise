@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { initialWallet, Wallet, openOrder, closePosition, Direction, type EntryPlan, type Reflection } from './simulator';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { initialWallet, Wallet, openOrder, closePosition, settlePractice, Direction, type EntryPlan, type OrderSettings, type Reflection } from './simulator';
 import { Asset, assets } from './market';
 import { createPersistenceQueue } from './persistence';
 import { isLanguage, type Language } from './languages';
@@ -131,15 +131,27 @@ export function restoreWorkspace(scope: string, restoredAccountId?: string | nul
 }
 
 const Context = createContext<ReturnType<typeof useWorkspaceState>>(null!);
+const pendingExitMessage = 'Automatic exit pending. Prices paused while saving. Retry when storage is available.';
+const pendingExitMessageAm = 'ራስ-ሰር መዝጊያው በመጠባበቅ ላይ ነው። መረጃው እስኪቀመጥ ዋጋዎች ቆመዋል። የማከማቻ ቦታ ሲኖር እንደገና ይሞክሩ።';
+function currentMarks() {
+  const snapshot = demoMarket.getSnapshot();
+  const marks: Record<string, number> = {};
+  for (const { symbol, asOf, price } of Object.values(snapshot.quotes)) {
+    if (asOf === snapshot.asOf) marks[symbol] = price;
+  }
+  return marks;
+}
+
 function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | null) {
   const { ready: demoReady } = useDemoMarketStatus();
   const workspaceKey = storageScope ? scopedKey(storageScope, 'workspace.v2') : 'pipswise.workspace.v1';
-  const save = (value: Data) => AsyncStorage.setItem(workspaceKey, serializeWorkspace(value, storageScope));
+  const save = useCallback((value: Data) => AsyncStorage.setItem(workspaceKey, serializeWorkspace(value, storageScope)), [workspaceKey, storageScope]);
   const [data, setData] = useState<Data>(defaults);
   const [loaded, setLoaded] = useState(false);
   const [storageError, setStorageError] = useState('');
   const [initializationError, setInitializationError] = useState('');
   const [initializationAttempt, setInitializationAttempt] = useState(0);
+  const [exitState, setExitState] = useState<'saving' | 'retry' | null>(null);
   const retryInitialization = () => {
     setLoaded(false);
     setInitializationError('');
@@ -149,6 +161,7 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
   const enqueue = useRef(createPersistenceQueue(true));
   const mounted = useRef(true);
   const savingTrade = useRef(false);
+  const retryExit = useRef<(() => Promise<void>) | null>(null);
   useEffect(() => {
     if (restored === null) return;
     mounted.current = true;
@@ -166,7 +179,8 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
     }).finally(() => { if (active) setLoaded(true); });
     return () => { active = false; mounted.current = false; };
   }, [initializationAttempt, restored, workspaceKey]);
-  const writable = () => mounted.current && (!storageScope || (loaded && !initializationError && !!restored));
+  const writable = useCallback(() => mounted.current && (!storageScope || (loaded && !initializationError && !!restored)),
+    [storageScope, loaded, initializationError, restored]);
   const update = (patch: Partial<Data>) => {
     if (!writable()) return;
     const next = { ...latest.current, ...patch };
@@ -184,10 +198,12 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
   };
   // Orders must be durable before the UI confirms a fill. Keep the last
   // committed wallet visible if either write fails, so a retry is safe.
-  const commitWallet = async (wallet: Wallet) => {
+  const commitWallet = useCallback(async (wallet: Wallet, automatic = false) => {
     if (!writable() || !loaded || initializationError || !demoReady) throw new Error('Restoring your practice account. Please try again in a moment.');
+    if (!automatic && retryExit.current) throw new Error(pendingExitMessage);
     if (savingTrade.current) throw new Error('A trade is still saving. Please wait.');
     savingTrade.current = true;
+    const release = demoMarket.hold();
     try {
       const committed = await enqueue.current(async () => {
         await persistDemoMarket(storageScope);
@@ -201,12 +217,61 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
       setStorageError('');
     } catch {
       const message = 'Could not save this trade. Your positions are unchanged. Check device storage and try again.';
-      setStorageError(message);
+      if (!automatic) setStorageError(message);
       throw new Error(message);
     } finally {
       savingTrade.current = false;
+      release();
     }
-  };
+  }, [writable, loaded, initializationError, demoReady, storageScope, save]);
+
+  // Observe the shared feed synchronously, independently of React rendering.
+  // Persist the triggering quote first and never advance it during a retry.
+  // On restart the old wallet will see the same trigger, or the committed
+  // wallet will no longer contain those positions. Both paths settle once.
+  useEffect(() => {
+    if (!loaded || !demoReady || initializationError) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let release: (() => void) | undefined;
+    const evaluate = () => {
+      if (!active || savingTrade.current || retryExit.current) return;
+      const before = latest.current.wallet;
+      if (!before.positions.some(p => p.automaticExits || (p.leverage ?? 1) > 1)) return;
+      const next = settlePractice(before, currentMarks());
+      if (next === before) return;
+      release = demoMarket.hold();
+      setExitState('saving');
+      let writing: Promise<void> | undefined;
+      const retry = (): Promise<void> => {
+        if (writing) return writing;
+        clearTimeout(timer);
+        writing = commitWallet(next, true).then(() => {
+          if (!active) return;
+          release?.();
+          release = undefined;
+          retryExit.current = null;
+          setExitState(null);
+        }).catch(() => {
+          if (!active) return;
+          setExitState('retry');
+          timer = setTimeout(retry, 5000);
+        }).finally(() => { writing = undefined; });
+        return writing;
+      };
+      retryExit.current = retry;
+      void retry();
+    };
+    const unsubscribe = demoMarket.subscribe(evaluate);
+    evaluate();
+    return () => {
+      active = false;
+      unsubscribe();
+      clearTimeout(timer);
+      release?.();
+      retryExit.current = null;
+    };
+  }, [commitWallet, demoReady, initializationError, loaded]);
   const persistPatch = async (patch: Partial<Data>) => {
     if (!writable()) throw new Error('Restoring your practice account. Please try again in a moment.');
     let expired = false;
@@ -234,7 +299,7 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
   };
   // Retry the latest in-memory copy through the same queue, without reloading
   // older progress from storage or replaying a failed order.
-  const retrySave = () => persistPatch({});
+  const retrySave = () => retryExit.current?.() ?? persistPatch({});
   const persistOnboarding = (preferences: Preferences, language: Language) => persistPatch({
     preferences: { ...preferences, markets: [...preferences.markets] },
     language, onboardingDraft: null, onboardingVersion: CURRENT_ONBOARDING_VERSION,
@@ -247,15 +312,22 @@ function useWorkspaceState(storageScope?: string, restored?: RestoredLearner | n
     const list = latest.current[key];
     update({ [key]: list.includes(value) ? list.filter(x => x !== value) : [...list, value] });
   };
-  return { ...data, storageScope: storageScope ?? 'demo', loaded, initializationError, retryInitialization, storageError, retrySave, update, persistOnboarding, persistOnboardingDraft, toggle,
+  const exitError = exitState === 'retry' ? (data.language === 'am' ? pendingExitMessageAm : pendingExitMessage) : '';
+  return { ...data, storageScope: storageScope ?? 'demo', loaded, initializationError, retryInitialization,
+    automaticExitPending: exitState !== null, storageError: exitError || storageError, retrySave, update, persistOnboarding, persistOnboardingDraft, toggle,
     answerPrediction: (id: string, answer: 'up' | 'down') => {
       if (!latest.current.predictionAnswers[id]) update({ predictionAnswers: { ...latest.current.predictionAnswers, [id]: answer } });
     },
     t: (s: string) => translate(data.language, s),
-    trade: async (a: Asset, d: Direction, q: number, sl?: number, tp?: number, entryPlan?: Omit<EntryPlan, 'quantity'>) => {
+    trade: async (a: Asset, d: Direction, q: number, sl: number | undefined, tp: number | undefined,
+      entryPlan: Omit<EntryPlan, 'quantity'> | undefined, settings: OrderSettings) => {
       if (!demoReady) throw new Error('Restoring demo prices. Please try again in a moment.');
       const asset = demoMarket.getAsset(a.symbol);
-      const wallet = openOrder(latest.current.wallet, asset, d, q, sl, tp, { pricingSource: 'moving-demo-v1', entryPlan });
+      const quotes = currentMarks();
+      if (quotes[asset.symbol] !== asset.price) throw new Error('Current prices are required for all open positions.');
+      const wallet = openOrder(latest.current.wallet, asset, d, q, sl, tp, {
+        pricingSource: 'moving-demo-v1', entryPlan, quotes, lots: settings.lots, leverage: settings.leverage, automaticExits: settings.automaticExits,
+      });
       await commitWallet(wallet);
       return wallet.positions[0];
     },
