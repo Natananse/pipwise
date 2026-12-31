@@ -1,35 +1,78 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Line, Path, Text as SvgText } from 'react-native-svg';
 import { Candle } from '../lib/market';
 import { fonts } from '../lib/theme';
+import { candleSlots, ExerciseCandle } from './ExerciseCandle';
 
 /** A contained SVG chart keeps the prediction exercise identical across platforms. */
-export function PredictionChart({ candles, precision, indicators, revealed, split, current = false, height = 320 }: {
-  candles: Candle[]; precision: number; indicators: boolean; revealed: boolean; split: number; current?: boolean; height?: number;
+export function PredictionChart({ candles: source, precision, indicators, revealed, split, current = false, fullHistory = false, height = 320, am = false }: {
+  candles: Candle[]; precision: number; indicators: boolean; revealed: boolean; split: number; current?: boolean; fullHistory?: boolean; height?: number; am?: boolean;
 }) {
-  const width = 360; const right = 314; const bottom = height - 28;
-  const low = Math.min(...candles.map(item => item.low)); const high = Math.max(...candles.map(item => item.high));
-  const range = Math.max(high - low, 0.0001); const min = low - range * 0.16; const max = high + range * 0.16;
-  const x = (index: number) => 8 + index / Math.max(1, candles.length - 1) * (right - (revealed ? 10 : 54));
-  const y = (value: number) => 40 + (max - value) / (max - min) * (bottom - 40);
-  const candleWidth = Math.max(2, (right - 30) / candles.length * 0.65);
+  const [width, setWidth] = useState(0);
+  // Keep five empty slots so the reveal doesn't move the decision point.
+  // Slice off the hidden suffix before computing bounds, averages or labels.
+  const history = current || revealed ? source : source.slice(0, split);
+  if (!history.length) return null;
+  const right = Math.max(8, width - 56), bottom = height - 28, top = current ? 40 : 16;
+  const recent = Math.max(13, Math.min(32, Math.floor((right - 8) / 12) - 5));
+  const start = current || fullHistory ? 0 : Math.max(0, split - recent);
+  const candles = history.slice(start);
+  const slots = candleSlots(8, right, current ? candles.length : split - start + 5);
+  const x = slots.x;
+  const averages = indicators ? candles.map((_, index) => {
+    const n = start + index;
+    return n < 6 ? null : history.slice(n - 6, n + 1).reduce((sum, item) => sum + item.close, 0) / 7;
+  }) : [];
+  const visibleAverages = averages.filter(value => value !== null);
+  const low = Math.min(...candles.map(item => item.low), ...visibleAverages);
+  const high = Math.max(...candles.map(item => item.high), ...visibleAverages);
+  // Expand the shared price domain for volatile intervals. Never truncate individual wicks or bodies.
+  const tallest = Math.max(...candles.map(item => Math.abs(item.open - item.close)));
+  const span = Math.max((high - low) * 1.32, 4 * Math.pow(10, -precision),
+    current ? 0 : tallest * (bottom - top) / Math.max(28, slots.body * 5.5));
+  const min = (low + high - span) / 2, max = min + span;
+  const y = (value: number) => top + (max - value) / span * (bottom - top);
   const last = candles[candles.length - 1];
-  const averagePath = indicators && candles.slice(6).map((_, i) => { const n = i + 6; const value = candles.slice(n - 6, n + 1).reduce((sum, item) => sum + item.close, 0) / 7; return `${i ? 'L' : 'M'}${x(n)},${y(value)}`; }).join(' ');
+  const averagePath = averages.map((value, i) => value === null ? '' : `${!i || averages[i - 1] === null ? 'M' : 'L'}${x(i)},${y(value)}`).join(' ');
   const intraday = candles.length > 1 && candles[1].time - candles[0].time < 86400000;
-  const arrowY = y(last.close);
-  return <View accessible accessibilityRole="image" accessibilityLabel={`Simulated candlestick chart, ${candles.length} candles. ${current ? 'Latest close ' + last.close.toFixed(precision) : revealed ? 'The next five candles are now revealed.' : 'Future candles are hidden.'}`} style={{ borderRadius: 22, overflow: 'hidden', backgroundColor: '#315657' }}><Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-    {[0, 1, 2, 3, 4, 5].map(index => { const value = min + (max - min) * index / 5; return <React.Fragment key={index}><Line x1={0} x2={right} y1={y(value)} y2={y(value)} stroke="#FFFFFF0C" /><SvgText x={right + 7} y={y(value) + 3} fontSize={7} fill="#D5E0DE" fontFamily={fonts.medium}>{value.toFixed(precision)}</SvgText></React.Fragment>; })}
-    {candles.map((item, index) => <React.Fragment key={item.time}><Line x1={x(index)} x2={x(index)} y1={y(item.high)} y2={y(item.low)} stroke={item.close >= item.open ? '#60C484' : '#F18483'} strokeWidth={0.9} /><Rect x={x(index) - candleWidth / 2} y={Math.min(y(item.open), y(item.close))} height={Math.max(1.3, Math.abs(y(item.close) - y(item.open)))} width={candleWidth} fill={item.close >= item.open ? '#60C484' : '#F18483'} /></React.Fragment>)}
-    {indicators && averagePath && <Path d={averagePath} stroke="#F7D97A" strokeWidth={1.7} fill="none" />}
-    {current ? null : revealed ? <Line x1={x(split - 0.5)} x2={x(split - 0.5)} y1={28} y2={bottom} stroke="white" strokeDasharray="4 4" /> : <>
-      <Path d={`M${right - 48},${arrowY - 6} L${right - 4},${Math.max(40, arrowY - 44)} M${right - 19},${Math.max(39, arrowY - 42)} L${right - 4},${Math.max(40, arrowY - 44)} L${right - 8},${Math.max(56, arrowY - 28)}`} stroke="#62BF7F" fill="none" strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d={`M${right - 48},${arrowY + 6} L${right - 4},${Math.min(bottom, arrowY + 44)} M${right - 19},${Math.min(bottom - 2, arrowY + 42)} L${right - 4},${Math.min(bottom, arrowY + 44)} L${right - 8},${Math.min(bottom - 16, arrowY + 28)}`} stroke="#EE8683" fill="none" strokeWidth={2.7} strokeLinecap="round" strokeLinejoin="round" />
-    </>}
-    {[0, 0.5, 1].map((fraction, index) => {
-      const position = Math.floor((candles.length - 1) * fraction);
-      const iso = new Date(candles[position].time).toISOString();
-      return <SvgText key={index} x={x(position)} y={height - 10} textAnchor={index === 0 ? 'start' : index === 2 ? 'end' : 'middle'} fill="#E3F2F0" fontSize={9} fontFamily={fonts.medium}>{iso.slice(5, 10)}{intraday ? ` ${iso.slice(11, 16)}Z` : ''}</SvgText>;
-    })}
-  </Svg></View>;
+  const decision = x(split - start - 0.5);
+  const futureEdge = x(split - start + 4.5);
+  const lastIndex = candles.length - 1;
+  const timeWidth = x(lastIndex) - x(0);
+  const labelWidth = intraday ? 72 : 36;
+  const times = timeWidth >= labelWidth * 3.3 ? [0, Math.floor(lastIndex / 2), lastIndex]
+    : timeWidth >= labelWidth * 2.2 ? [0, lastIndex] : [lastIndex];
+  const ticks = bottom - top < 100 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1];
+  const description = am
+    ? `የልምምድ ገበታ፣ ${candles.length} ሻማዎች። ${revealed ? 'አምስቱ አዲስ ሻማዎች ታይተዋል።' : 'የወደፊት ሻማዎች ተደብቀዋል።'}`
+    : `Simulated candlestick chart, ${candles.length} candles. ${current ? 'Latest close ' + last.close.toFixed(precision) : revealed ? 'The next five candles are now revealed.' : 'Future candles are hidden.'}`;
+  return <View accessible accessibilityRole="image" accessibilityLabel={description}
+    onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+    style={{ height, borderRadius: 22, overflow: 'hidden', backgroundColor: current ? '#315657' : 'transparent' }}>
+    {width > 0 && <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      {ticks.map(fraction => {
+        const value = min + (max - min) * fraction;
+        return <React.Fragment key={fraction}>
+          <Line x1={8} x2={right} y1={y(value)} y2={y(value)} stroke="#DFF7EE26" />
+          <SvgText x={right + 5} y={y(value) + 3} fontSize={10} fill="#C6E4D8" fontFamily={fonts.medium}>{value.toFixed(precision)}</SvgText>
+        </React.Fragment>;
+      })}
+      {!current && <>
+        <Path d={`M${decision} ${top}H${futureEdge}V${bottom}H${decision}Z`} fill="#D5FBE91A" />
+        <Line x1={decision} x2={decision} y1={top} y2={bottom} stroke="#C6E4D8" strokeDasharray="4 4" />
+        {!revealed && <SvgText x={(decision + futureEdge) / 2} y={(top + bottom) / 2 + 6} textAnchor="middle" fontSize={17} fill="#D9F7E8" fontFamily={fonts.bold}>?</SvgText>}
+      </>}
+      {candles.map((item, index) => <ExerciseCandle key={item.time} slots={slots} index={index} y={y}
+        open={item.open} high={item.high} low={item.low} close={item.close}
+        color={item.close >= item.open ? (current ? '#60C484' : '#62E1A9') : (current ? '#F18483' : '#FF918D')} />)}
+      {indicators && averagePath && <Path d={averagePath} stroke="#F7D97A" strokeWidth={1.7} fill="none" />}
+      {times.map(position => {
+        const iso = new Date(candles[position].time).toISOString();
+        const anchor = times.length === 1 ? 'middle' : position === 0 ? 'start' : position === lastIndex ? 'end' : 'middle';
+        const labelX = times.length === 1 ? (x(0) + x(lastIndex)) / 2 : x(position);
+        return <SvgText key={position} x={labelX} y={height - 10} textAnchor={anchor} fill="#E3F2F0" fontSize={10} fontFamily={fonts.medium}>{iso.slice(5, 10)}{intraday ? ` ${iso.slice(11, 16)}Z` : ''}</SvgText>;
+      })}
+    </Svg>}
+  </View>;
 }
