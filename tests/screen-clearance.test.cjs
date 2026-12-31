@@ -87,7 +87,8 @@ function referenceHarness({ width = 390, segments = ['(tabs)', 'analyse'], foote
     '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes: {} }) },
     '../lib/navigation': navigation,
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
-    '../lib/theme': { ThemeSurface: ({ children }) => children },
+    '../lib/theme': { useTheme: () => ({ colors: { bg: '#F6F8FC', darkBg: '#091427' } }) },
+    '../lib/useNavigationVisibility': { useCollapsedNavigation: () => false },
     '../lib/workspace': { useWorkspace: () => ({ loaded: true, storageError: '', wallet: {} }) },
     './design': { ErrorState: 'ErrorState', Icon: 'Icon', Label: 'Label', LoadingState: 'LoadingState', Row: 'Row' },
     './ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
@@ -153,4 +154,12 @@ test('ReferenceScreen recalculates clearance from actual footer height for large
   const scroll = h.find(updated, element => element.type === 'ScrollView');
   assert.equal(scroll.props.contentContainerStyle.paddingBottom, 292);
   assert.equal(scroll.props.contentContainerStyle.paddingBottom - footer.props.style.bottom - 146, 20);
+});
+
+test('a collapsed phone reserves only its handle and the OS inset', () => {
+  const cfg = { bottomInset: 24, wide: false, tabRoute: true, collapsed: true };
+  assert.equal(navigation.tabBarClearance(24, false, true), 24 + navigation.navigationLayout.handleHeight);
+  assert.equal(navigation.floatingFooterBottom(cfg),24 + 44 + 10);
+  assert.equal(navigation.contentBottomPadding(cfg),24 + 44 + 20);
+  assert.equal(navigation.floatingFooterBottom({...cfg,wide:true}),24 + 10);
 });
