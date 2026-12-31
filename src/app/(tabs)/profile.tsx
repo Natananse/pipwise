@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PracticeReminder } from '../../components/PracticeReminder';
 import { useReducedMotion } from '../../lib/useReducedMotion';
@@ -8,7 +8,7 @@ import { AvatarId, AvatarPortrait } from '../../components/AvatarPortrait';
 import { RegistrationFields } from '../../components/RegistrationFields';
 import { ScreenSystemBars } from '../../components/ScreenSystemBars';
 import { AppButton, AppInput, Icon, Label, Sheet } from '../../components/design';
-import { referenceColors as c } from '../../components/reference';
+import { useReferenceColors } from '../../components/reference';
 import { lessons } from '../../lib/lessons';
 import { normalizeProfileName, profileNameMaxLength } from '../../lib/accountProfile';
 import { getAccountDetails, saveAccountDetails, syncPendingRegistrationDetails, type AccountDetails } from '../../lib/accountDetails';
@@ -22,15 +22,22 @@ import { resolveProfileIdentity } from '../../lib/profileIdentity';
 import { useSession } from '../../lib/session';
 import { withStartupTimeout } from '../../lib/startupTasks';
 import { initialWallet, pnl, Position, summary } from '../../lib/simulator';
-import { fonts, ThemeSurface } from '../../lib/theme';
+import { pickChartUpload } from '../../lib/chartUploads';
+import { learnerScope, readLearnerData, saveLearnerData } from '../../lib/learnerStorage';
+import { useCollapsedNavigation } from '../../lib/useNavigationVisibility';
+import { positionSize } from '../../lib/tradeLabels';
+import { fonts } from '../../lib/theme';
 import { useWorkspace } from '../../lib/workspace';
 import { responsiveLayout } from '../../lib/responsiveLayout';
 
 export default function Profile() {
-  return <ThemeSurface tone="light"><ProfileWorkspace /></ThemeSurface>;
+  const { session } = useSession();
+  return <ProfileWorkspace key={learnerScope(session?.user.id)} />;
 }
 
 function ProfileWorkspace() {
+  const c = useReferenceColors();
+  const styles = React.useMemo(() => profileStyles(c), [c]);
   const { session, demo, accountDetailsError, retryAccountDetails } = useSession();
   const { wallet, completed, profile, preferences, language, update, storageError, practiceReminder, t } = useWorkspace();
   const am = language === 'am';
@@ -66,6 +73,37 @@ function ProfileWorkspace() {
   const contactDetails = accountDetails?.accountId === session?.user.id ? accountDetails?.value : null;
   const contactEditable = !!session && !detailsLoading && !detailsError && accountDetails?.accountId === session.user.id;
   const accountId = session?.user.id;
+  const owner = learnerScope(accountId);
+  const [photo, setPhoto] = useState('');
+  const [draftPhoto, setDraftPhoto] = useState('');
+  const [choosing, setChoosing] = useState(false);
+  const [sources, setSources] = useState(false);
+  const photoRequest = useRef(0);
+  const invalidatePhotoRequest = () => { photoRequest.current += 1; };
+  const photoPending = useRef(false);
+  const [loadedPhoto, setLoadedPhoto] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void readLearnerData(owner, 'profile-photo.v1').then(value => {
+      if (active && value?.startsWith('data:image/jpeg;base64,') && value.length < 720000) setPhoto(value);
+    }).catch(() => undefined).finally(() => { if (active) setLoadedPhoto(true); });
+    return () => { active = false; invalidatePhotoRequest(); };
+  }, [owner]);
+  const choosePhoto = async (source: 'photos' | 'files') => {
+    if (photoPending.current || submitting.current) return;
+    const id = ++photoRequest.current;
+    photoPending.current = true;
+    setChoosing(true); setSaveError('');
+    try {
+      const chosen = await pickChartUpload({ source, profile: true });
+      if (id === photoRequest.current && chosen) { setDraftPhoto(chosen.uri); setSources(false); }
+    } catch (error) {
+      if (id === photoRequest.current) setSaveError(am ? 'ምስል መክፈት አልተቻለም። በፋይሎች ይሞክሩ።' : error instanceof Error ? error.message : 'Unable to read this photo. Try Files.');
+    } finally {
+      photoPending.current = false;
+      if (id === photoRequest.current) setChoosing(false);
+    }
+  };
   const accountEmail = session?.user.email;
   const needsQuotes = wallet.positions.some(position => position.pricingSource === 'moving-demo-v1');
   const { quotes, ready: demoQuotesReady } = useDemoMarket({ active: needsQuotes, observe: needsQuotes });
@@ -77,8 +115,9 @@ function ProfileWorkspace() {
   const nickname = !identity.editableName && am ? (demo ? 'የልምምድ ነጋዴ' : 'የPipWise አባል') : identity.displayName;
   const wide = width > navigationLayout.wideBreakpoint;
   const heroHeight = (compact ? 144 : 176) + insets.top;
-  const clearance = { bottomInset: insets.bottom, wide, tabRoute: true };
-  const dock = wide ? 0 : tabBarClearance(insets.bottom, width > height);
+  const collapsed = useCollapsedNavigation();
+  const clearance = { collapsed, bottomInset: insets.bottom, wide, tabRoute: true };
+  const dock = wide ? 0 : tabBarClearance(insets.bottom, width > height, collapsed);
   const footerSpace = contentBottomPadding({ ...clearance, contentGap: wide ? 40 : 22 });
   const [heroEnd, setHeroEnd] = useState(heroHeight);
   const [bodyAtTop, setBodyAtTop] = useState(false);
@@ -115,12 +154,13 @@ function ProfileWorkspace() {
   const openEditor = () => {
     editingAccount.current = session?.user.id;
     contactDraftTouched.current = false;
+    setDraftPhoto(photo); setSources(false); setChoosing(false);
     setDraftName(identity.editableName); setDraftAvatar(identity.avatarId);
     setDraftCountryCode(contactDetails?.countryCode || ''); setDraftPhoneNumber(contactDetails?.phoneNumber || '');
     setSaveError(''); setEditor(true);
   };
   const saveProfile = async () => {
-    if (submitting.current) return;
+    if (submitting.current || photoPending.current) return;
     submitting.current = true;
     setSaveError('');
     setSaving(true);
@@ -140,10 +180,15 @@ function ProfileWorkspace() {
         }
         update({ profile: { displayName: account.user.name || displayName, avatarId: draftAvatar, accountId: account.user.id } });
       } else update({ profile: { displayName, avatarId: draftAvatar } });
-      setEditor(false);
+      if (loadedPhoto && draftPhoto !== photo) {
+        if (currentAccount.current !== accountId) return;
+        await saveLearnerData(owner, 'profile-photo.v1', draftPhoto);
+        setPhoto(draftPhoto);
+      }
+      setEditor(false); setDraftPhoto('');
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Could not save your profile. Please try again.';
-      setSaveError(nameSaved && currentAccount.current === session?.user.id ? `Your name was saved, but your contact details were not. ${detail}` : detail);
+      setSaveError(nameSaved && currentAccount.current === session?.user.id ? `Your name was saved, but some details could not be saved. ${detail}` : detail);
     } finally {
       submitting.current = false;
       setSaving(false);
@@ -151,7 +196,7 @@ function ProfileWorkspace() {
   };
 
   return <View style={{ flex: 1, backgroundColor: c.bg }}>
-    <ScreenSystemBars style={bodyAtTop ? 'dark' : 'light'} navigationStyle="dark" backgroundColor={c.bg} />
+    <ScreenSystemBars style={bodyAtTop && c.bg === '#F6F8FC' ? 'dark' : 'light'} navigationStyle={c.bg === '#F6F8FC' ? 'dark' : 'light'} backgroundColor={c.bg} />
     <ScrollView ref={scroll} style={{ marginBottom: dock }} showsVerticalScrollIndicator={false} scrollEventThrottle={16} onScroll={event => {
       scrollOffset.current = event.nativeEvent.contentOffset.y;
       updateTopSurface(scrollOffset.current);
@@ -165,17 +210,17 @@ function ProfileWorkspace() {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: compact ? 4 : 8 }}>
             <Label size={16} color="white" bold>{t('Profile')}</Label>
             <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የመገለጫ ቅንብሮች' : 'Profile settings'} onPress={() => router.push('/settings')} style={({ pressed }) => [styles.heroButton, { opacity: pressed ? 0.65 : 1 }]}>
-              <Icon name="settings-outline" size={19} color="#C8F169" />
+              <Icon name="settings-outline" size={19} color="#A9C9FF" />
               <Label bold size={13} color="white">{am ? 'ቅንብሮች' : 'Settings'}</Label>
             </Pressable>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={am ? 'መገለጫና ምስልዎን ያስተካክሉ' : 'Edit your profile and avatar'} onPress={openEditor} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 16, paddingTop: 8, opacity: pressed ? 0.8 : 1 })}>
-            <View><AvatarPortrait avatar={identity.avatarId} size={compact ? 60 : 76} />
+            <View>{photo ? <Image accessibilityLabel={am ? 'የእኔ ፎቶ' : 'Your profile photo'} source={{ uri: photo }} style={{ width: compact ? 60 : 76, height: compact ? 60 : 76, borderRadius: 38 }} /> : <AvatarPortrait avatar={identity.avatarId} size={compact ? 60 : 76} />}
               <View style={styles.editBadge}><Icon name="pencil-outline" size={15} color={c.charcoal} /></View>
             </View>
             <View style={{ flex: 1, gap: 4 }}>
               <Label bold color="white" size={compact || width < 360 ? 20 : 23}>{nickname}</Label>
-              <Label color="#D4DCD4" size={12}>{identity.email || (demo ? (am ? 'የልምምድ ሂሳብ · ምናባዊ ገንዘብ' : 'Demo account · Virtual funds') : (am ? 'የልምምድ ሂሳብ' : 'Practice account'))}</Label>
+              <Label color="#D4DDEC" size={12}>{identity.email || (demo ? (am ? 'የልምምድ ሂሳብ · ምናባዊ ገንዘብ' : 'Demo account · Virtual funds') : (am ? 'የልምምድ ሂሳብ' : 'Practice account'))}</Label>
             </View>
           </Pressable>
         </SafeAreaView>
@@ -197,7 +242,7 @@ function ProfileWorkspace() {
           <View style={{ flexDirection: 'row', justifyContent: 'center', borderTopColor: c.line, borderTopWidth: 1 }}>
             {[0, 1].map(index => <Pressable key={index} accessibilityRole="button" accessibilityLabel={am ? `የመገለጫ ስታቲስቲክስ ገጽ ${index + 1}` : `Profile statistics page ${index + 1}`} accessibilityState={{ selected: page === index }}
               onPress={() => { selectedPage.current = index; carousel.current?.scrollTo({ x: index * cardWidth, animated: motionAllowed }); setPage(index); }}
-              style={{ flex: 1, minHeight: 48, padding: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: page === index ? '#EDF7DB' : 'white' }}>
+              style={{ flex: 1, minHeight: 48, padding: 8, alignItems: 'center', justifyContent: 'center', backgroundColor: page === index ? c.selection : c.white, borderWidth: 1, borderColor: page === index ? c.blue : c.line }}>
               <Label bold={page === index} size={12} style={{ textAlign: 'center' }}>{page === index ? '✓ ' : ''}{index === 0 ? (am ? 'አጠቃላይ እይታ' : 'Overview') : (am ? 'እንቅስቃሴ' : 'Activity')}</Label>
             </Pressable>)}
           </View>
@@ -209,22 +254,22 @@ function ProfileWorkspace() {
             <Label bold size={15} style={{ flex: 1 }}>{am ? 'የትምህርት ሂደት' : 'Learning progress'}</Label>
             <Label bold>{complete}/{lessons.length}</Label>
           </View>
-          <View style={{ height: 8, backgroundColor: '#E9EEE4', borderRadius: 4 }}>
-            <View style={{ height: 8, width: `${100 * complete / Math.max(1, lessons.length)}%`, backgroundColor: '#18754D', borderRadius: 4 }} />
+          <View style={{ height: 8, backgroundColor: c.line, borderRadius: 4 }}>
+            <View style={{ height: 8, width: `${100 * complete / Math.max(1, lessons.length)}%`, backgroundColor: c.action, borderRadius: 4 }} />
           </View>
-          <Label size={13} bold color="#18754D">{!complete ? (am ? 'ትምህርት 1 ይጀምሩ' : 'Start lesson 1') : complete === lessons.length ? (am ? 'ትምህርቶችን ይከልሱ' : 'Review lessons') : (am ? 'መማርዎን ይቀጥሉ' : 'Continue learning')} →</Label>
+          <Label size={13} bold color={c.blue}>{!complete ? (am ? 'ትምህርት 1 ይጀምሩ' : 'Start lesson 1') : complete === lessons.length ? (am ? 'ትምህርቶችን ይከልሱ' : 'Review lessons') : (am ? 'መማርዎን ይቀጥሉ' : 'Continue learning')} →</Label>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro'}
           accessibilityHint={am ? 'ሳምንታዊ ግምገማዎን በነጻ ይመልከቱ' : 'See your weekly review for free'}
           onPress={() => router.push('/pro')} style={({ pressed }) => [styles.brokerBanner, { backgroundColor: c.charcoal, borderColor: c.charcoal, opacity: pressed ? 0.8 : 1 }]}>
-          <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#C8F169' }}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#A9C9FF' }}>
             <Icon name="stats-chart" size={22} color={c.charcoal} />
           </View>
           <View style={{ flex: 1, gap: 4 }}>
             <Label bold size={15} color="white">{am ? 'የPipWise Pro ቅድመ እይታ' : 'Preview PipWise Pro'}</Label>
-            <Label size={12} color="#D4DFD7">{am ? 'ሳምንታዊ ግምገማዎን በነጻ ይመልከቱ።' : 'See your weekly review for free.'}</Label>
+            <Label size={12} color="#D4DDEC">{am ? 'ሳምንታዊ ግምገማዎን በነጻ ይመልከቱ።' : 'See your weekly review for free.'}</Label>
           </View>
-          <Icon name="chevron-forward" size={20} color="#C8F169" />
+          <Icon name="chevron-forward" size={20} color="#A9C9FF" />
         </Pressable>
         {!!storageError && <View accessibilityRole="alert"><Label size={12} color={c.red}>{storageError}</Label></View>}
         <View style={styles.informationCard}>
@@ -246,14 +291,14 @@ function ProfileWorkspace() {
           <InformationRow label={am ? 'ቋንቋ' : 'Language'} value={languageInfo(language).nativeName} />
           <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የትምህርት ምርጫዎችን ያስተካክሉ' : 'Edit learning preferences in settings'} onPress={() => router.push('/settings')} style={({ pressed }) => ({ alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Label bold size={12} color={c.blue}>{am ? 'ምርጫዎችን ያስተካክሉ →' : 'Manage preferences →'}</Label></Pressable>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የግራፍ አሰልጣኝን ይክፈቱ' : 'Open Chart coach'} onPress={() => router.push('/chart-coach')} style={({ pressed }) => [styles.brokerBanner, { backgroundColor: '#EAF5EC', borderColor: '#CDE3D2', opacity: pressed ? 0.7 : 1 }]}>
-          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: '#D8ECD9', alignItems: 'center', justifyContent: 'center' }}><Icon name="scan-outline" size={25} color="#2C5837" /></View>
+        <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የግራፍ አሰልጣኝን ይክፈቱ' : 'Open Chart coach'} onPress={() => router.push('/chart-coach')} style={({ pressed }) => [styles.brokerBanner, { backgroundColor: '#EAF1FF', borderColor: '#D4DDEC', opacity: pressed ? 0.7 : 1 }]}>
+          <View style={{ width: 44, height: 44, borderRadius: 14, backgroundColor: '#EAF1FF', alignItems: 'center', justifyContent: 'center' }}><Icon name="scan-outline" size={25} color="#415C81" /></View>
           <View style={{ flex: 1, gap: 4 }}><Label bold size={15} color={c.ink}>{am ? 'የግራፍ አሰልጣኝ' : 'Chart coach'}</Label><Label size={11} color={c.muted}>{am ? 'የሻማ ግራፍ ፋይሎችን ያጥኑ እና ጥያቄዎችን ያዘጋጁ።' : 'Study candle files and prepare your own chart questions.'}</Label></View>
-          <Icon name="chevron-forward" size={21} color="#527B5E" />
+          <Icon name="chevron-forward" size={21} color="#5477AC" />
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={am ? 'የደላላ ማነጻጸሪያ መመሪያ' : 'Explore the broker comparison guide'} onPress={() => setBrokerGuide(true)} style={({ pressed }) => [styles.brokerBanner, { opacity: pressed ? 0.7 : 1 }]}>
           <View style={{ width: 76, height: 38, flexDirection: 'row', alignItems: 'center' }}>
-            {([{ icon: 'swap-horizontal-outline', color: '#70EDAB' }, { icon: 'flash-outline', color: '#D3F94B' }, { icon: 'shield-checkmark-outline', color: '#FFFFFF' }] as const).map((badge, index) => <View key={badge.icon} style={{ position: 'absolute', left: index * 22, width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: badge.color, alignItems: 'center', justifyContent: 'center' }}><Icon name={badge.icon} size={18} color={c.ink} /></View>)}
+            {([{ icon: 'swap-horizontal-outline', color: '#A9C9FF' }, { icon: 'flash-outline', color: '#A9C9FF' }, { icon: 'shield-checkmark-outline', color: '#FFFFFF' }] as const).map((badge, index) => <View key={badge.icon} style={{ position: 'absolute', left: index * 22, width: 34, height: 34, borderRadius: 17, borderWidth: 3, borderColor: '#FFFFFF', backgroundColor: badge.color, alignItems: 'center', justifyContent: 'center' }}><Icon name={badge.icon} size={18} color={c.charcoal} /></View>)}
           </View>
           <View style={{ flex: 1, gap: 4 }}><Text style={{ fontFamily: fonts.extraBold, color: c.ink, fontSize: 14 }}>{am ? 'ደላላዎችን ማወዳደር' : 'Find your broker fit'}</Text><Text style={{ fontFamily: fonts.medium, color: c.muted, fontSize: 11, lineHeight: 17 }}>{am ? 'ደላላ ከመምረጥዎ በፊት ማነጻጸር ያለብዎትን ይወቁ።' : 'Know what to compare before you choose a broker.'}</Text></View>
           <Icon name="chevron-forward" size={22} color="#BFC8D2" />
@@ -261,29 +306,35 @@ function ProfileWorkspace() {
         <View style={styles.tradesCard}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
             <Text style={{ fontFamily: fonts.extraBold, color: c.ink, fontSize: 18 }}>{am ? 'ግብይቶቼ' : 'My trades'}</Text>
-            <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, backgroundColor: '#E9EDF3', borderRadius: 24 }}>
-              {(['Open', 'Closed'] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityLabel={am ? (value === 'Open' ? 'ክፍት ግብይቶች' : 'የተዘጉ ግብይቶች') : `${value} trades`} accessibilityState={{ selected: trades === value }} onPress={() => setTrades(value)} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: width < 360 ? 11 : 15, justifyContent: 'center', borderRadius: 20, backgroundColor: trades === value ? '#FFFFFF' : 'transparent', opacity: pressed ? 0.7 : 1 })}><Text style={{ fontFamily: fonts.bold, color: trades === value ? c.ink : '#5D6877', fontSize: 12 }}>{am ? (value === 'Open' ? 'ክፍት' : 'የተዘጉ') : value}</Text></Pressable>)}
+            <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 3, backgroundColor: c.bg, borderRadius: 24 }}>
+              {(['Open', 'Closed'] as const).map(value => <Pressable key={value} accessibilityRole="tab" accessibilityLabel={am ? (value === 'Open' ? 'ክፍት ግብይቶች' : 'የተዘጉ ግብይቶች') : `${value} trades`} accessibilityState={{ selected: trades === value }} onPress={() => setTrades(value)} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: width < 360 ? 11 : 15, justifyContent: 'center', borderRadius: 20, backgroundColor: trades === value ? c.selection : 'transparent', opacity: pressed ? 0.7 : 1 })}><Text style={{ fontFamily: fonts.bold, color: trades === value ? c.onSelection : c.muted, fontSize: 12 }}>{am ? (value === 'Open' ? 'ክፍት' : 'የተዘጉ') : value}</Text></Pressable>)}
             </View>
           </View>
           {!positions.length ? <View style={{ minHeight: 94, justifyContent: 'center', alignItems: 'center', paddingTop: 18, gap: 3 }}>
             <Text style={{ fontFamily: fonts.medium, color: c.muted, fontSize: 12, textAlign: 'center' }}>{am ? (trades === 'Open' ? 'ክፍት ግብይት የለም' : 'የተዘጋ ግብይት የለም') : `No ${trades.toLowerCase()} trades yet`}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={am ? 'አዲስ የልምምድ ግብይት ይክፈቱ' : 'Open a new practice trade'} onPress={() => router.push({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.semibold, color: '#18754D', textDecorationLine: 'underline', fontSize: 13 }}>{am ? 'ልምምድ ይጀምሩ' : 'Open practice'}</Text></Pressable>
-          </View> : <View style={{ paddingTop: 18, gap: 12 }}>{positions.slice(0, 5).map(position => <ProfileTrade key={position.id} position={position} closed={trades === 'Closed'} quote={position.pricingSource === 'moving-demo-v1' ? quotes[position.symbol] : undefined} quotesReady={demoQuotesReady} />)}<Pressable accessibilityRole="button" accessibilityLabel={am ? 'ፖርትፎሊዮና ውጤትን ይመልከቱ' : 'View portfolio and performance'} onPress={() => openTradeList(trades === 'Closed')} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.blue }}>{am ? 'ሙሉ ፖርትፎሊዮውን ይመልከቱ →' : 'View full portfolio →'}</Text></Pressable></View>}
+            <Pressable accessibilityRole="button" accessibilityLabel={am ? 'አዲስ የልምምድ ግብይት ይክፈቱ' : 'Open a new practice trade'} onPress={() => router.push({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.semibold, color: c.blue, textDecorationLine: 'underline', fontSize: 13 }}>{am ? 'ልምምድ ይጀምሩ' : 'Open practice'}</Text></Pressable>
+          </View> : <View style={{ paddingTop: 18, gap: 12 }}>{positions.slice(0, 5).map(position => <ProfileTrade am={am} key={position.id} position={position} closed={trades === 'Closed'} quote={position.pricingSource === 'moving-demo-v1' ? quotes[position.symbol] : undefined} quotesReady={demoQuotesReady} />)}<Pressable accessibilityRole="button" accessibilityLabel={am ? 'ፖርትፎሊዮና ውጤትን ይመልከቱ' : 'View portfolio and performance'} onPress={() => openTradeList(trades === 'Closed')} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', alignItems: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, fontSize: 12, color: c.blue }}>{am ? 'ሙሉ ፖርትፎሊዮውን ይመልከቱ →' : 'View full portfolio →'}</Text></Pressable></View>}
         </View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, gap: 10 }}><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10, flex: 1 }}>{am ? 'ምናባዊ ገንዘብ · የልምምድ ዋጋዎች' : 'Practice money · Simulated market quotes'}</Text><Pressable accessibilityRole="button" accessibilityLabel={am ? 'የመገለጫ ቅንብሮችን ይክፈቱ' : 'Open profile settings'} onPress={() => router.push('/settings')} style={({ pressed }) => ({ minHeight: 48, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Text style={{ fontFamily: fonts.bold, color: c.blue, fontSize: 11 }}>{am ? 'ቅንብሮች' : 'Settings'}</Text></Pressable></View>
       </View>
     </ScrollView>
-    {bodyAtTop && <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ወደ መገለጫው መጀመሪያ ይመለሱ' : 'Scroll profile to top'} onPress={() => scroll.current?.scrollTo({ y: 0, animated: motionAllowed })} style={({ pressed }) => ({ position: 'absolute', right: insets.right + 16, bottom: floatingFooterBottom({ ...clearance, gap: wide ? 20 : 10 }), width: 48, height: 48, borderRadius: 24, backgroundColor: c.ink, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1, borderWidth: 2, borderColor: '#FFFFFF' })}><Icon name="arrow-up" size={21} color="#FFFFFF" /></Pressable>}
-    <Sheet visible={editor} title={am ? 'መገለጫዎን ያስተካክሉ' : 'Edit your profile'} onClose={() => { if (!submitting.current) setEditor(false); }}>
-      <View style={{ alignItems: 'center', paddingVertical: 8 }}><AvatarPortrait avatar={draftAvatar} size={100} /></View>
+    {bodyAtTop && <Pressable accessibilityRole="button" accessibilityLabel={am ? 'ወደ መገለጫው መጀመሪያ ይመለሱ' : 'Scroll profile to top'} onPress={() => scroll.current?.scrollTo({ y: 0, animated: motionAllowed })} style={({ pressed }) => ({ position: 'absolute', right: insets.right + 16, bottom: floatingFooterBottom({ ...clearance, gap: wide ? 20 : 10 }), width: 48, height: 48, borderRadius: 24, backgroundColor: c.charcoal, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.7 : 1, borderWidth: 2, borderColor: '#FFFFFF' })}><Icon name="arrow-up" size={21} color="#FFFFFF" /></Pressable>}
+    <Sheet visible={editor} title={am ? 'መገለጫዎን ያስተካክሉ' : 'Edit your profile'} onClose={() => { if (!submitting.current) { photoRequest.current++; setEditor(false); setDraftPhoto(''); } }}>
+      <View style={{ alignItems: 'center', paddingVertical: 8 }}>{draftPhoto ? <Image source={{ uri: draftPhoto }} accessibilityLabel={am ? 'የፎቶ ቅድመ እይታ' : 'Profile photo preview'} style={{ width: 100, height: 100, borderRadius: 50 }} /> : <AvatarPortrait avatar={draftAvatar} size={100} />}</View>
+      <AppButton icon="image-outline" variant="secondary" disabled={saving || !loadedPhoto || choosing} label={draftPhoto ? (am ? 'ፎቶ ቀይር' : 'Replace profile photo') : (am ? 'የመገለጫ ፎቶ ይምረጡ' : 'Choose profile photo')} onPress={() => setSources(!sources)} />
+      {sources && <View style={{ gap: 10, flexDirection: 'row', flexWrap: 'wrap' }}>
+        <AppButton compact variant="secondary" label={am ? 'ፎቶዎች' : 'Photos'} disabled={choosing || saving} onPress={() => { void choosePhoto('photos'); }} />
+        <AppButton compact variant="secondary" label={am ? 'ፋይሎች' : 'Files'} disabled={choosing || saving} onPress={() => { void choosePhoto('files'); }} />
+      </View>}
+      {!!draftPhoto && <AppButton compact variant="ghost" label={am ? 'ፎቶ አስወግድ' : 'Remove profile photo'} disabled={choosing || saving} onPress={() => { setDraftPhoto(''); setSources(false); }} />}
       <AppInput label={am ? 'ሙሉ ስም' : 'Full name'} value={draftName} onChangeText={setDraftName} maxLength={profileNameMaxLength} autoCapitalize="words" autoComplete="name" textContentType="name" autoCorrect={false} editable={!saving} placeholder={am ? 'ስምዎ' : 'Your name'} onSubmitEditing={() => { void saveProfile(); }} returnKeyType="done" />
       {!!session && <RegistrationFields countryCode={draftCountryCode} phoneNumber={draftPhoneNumber} onCountryChange={value => { contactDraftTouched.current = true; setDraftCountryCode(value); }} onPhoneChange={value => { contactDraftTouched.current = true; setDraftPhoneNumber(value); }} required={false} disabled={saving || !contactEditable} />}
       {!!session && !contactEditable && <View accessibilityRole="alert" style={{ gap: 6 }}><Label size={12} color={c.muted}>{detailsLoading ? 'Loading your country and phone details… You can still update your name and avatar.' : 'Your contact details could not be loaded. You can still update your name and avatar; your saved country and phone will be preserved.'}</Label>{!!detailsError && <AppButton label="Retry loading contact details" variant="secondary" disabled={saving} onPress={() => setDetailsAttempt(value => value + 1)} />}</View>}
       <Label muted size={11}>{session ? 'Your name, country and optional phone are saved to your account. Your avatar is saved on this device.' : 'Your demo profile is saved on this device.'}</Label>
       <Label bold size={13}>{am ? 'የመገለጫ ምስል ይምረጡ' : 'Choose an avatar'}</Label>
-      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center' }}>{(['trader', 'bull', 'owl'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={`${value} avatar`} accessibilityState={{ checked: draftAvatar === value, disabled: saving }} disabled={saving} onPress={() => setDraftAvatar(value)} style={{ borderWidth: 2, borderColor: draftAvatar === value ? c.blue : 'transparent', borderRadius: 44, padding: 4, opacity: saving ? 0.5 : 1 }}><AvatarPortrait avatar={value} size={66} /></Pressable>)}</View>
+      <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, justifyContent: 'center' }}>{(['trader', 'bull', 'owl'] as const).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={`${value} avatar`} accessibilityState={{ checked: !draftPhoto && draftAvatar === value, disabled: saving }} disabled={saving || choosing} onPress={() => { setDraftPhoto(''); setDraftAvatar(value); }} style={{ borderWidth: 2, borderColor: !draftPhoto && draftAvatar === value ? c.blue : 'transparent', borderRadius: 44, padding: 4, opacity: saving ? 0.5 : 1 }}><AvatarPortrait avatar={value} size={66} /></Pressable>)}</View>
       {!!saveError && <View accessibilityRole="alert"><Label color={c.red} size={12}>{saveError}</Label></View>}
-      <AppButton label={saving ? (am ? 'እየተቀመጠ ነው…' : 'Saving profile…') : (am ? 'መገለጫዬን አስቀምጥ' : 'Save profile')} busy={saving} disabled={saving} onPress={() => { void saveProfile(); }} />
+      <AppButton label={saving ? (am ? 'እየተቀመጠ ነው…' : 'Saving profile…') : (am ? 'መገለጫዬን አስቀምጥ' : 'Save profile')} busy={saving} disabled={saving || choosing || !loadedPhoto} onPress={() => { void saveProfile(); }} />
     </Sheet>
     <Sheet visible={brokerGuide} title={am ? 'ደላላዎችን ማወዳደር' : 'Find your broker fit'} onClose={() => setBrokerGuide(false)}>
       <Label muted>Use these questions when comparing services available in your country. This guide does not recommend or match you with a broker.</Label>
@@ -296,9 +347,10 @@ function ProfileWorkspace() {
 function StatCell({ icon, value, caption, action, onPress, divided = false }: {
   icon: React.ComponentProps<typeof Icon>['name']; value?: string; caption: string; action?: string; onPress: () => void; divided?: boolean;
 }) {
+  const c = useReferenceColors();
   return <Pressable accessibilityRole="button" accessibilityLabel={`${caption}${value ? ` ${value}` : ''}`} onPress={onPress} style={({ pressed }) => ({ flex: 1, minWidth: 0, paddingHorizontal: 8, alignItems: 'center', gap: 6, minHeight: 80, borderLeftWidth: divided ? 1 : 0, borderColor: '#E8ECF0', opacity: pressed ? 0.65 : 1 })}>
     <Icon name={icon} size={21} color={c.ink} />
-    {action ? <View style={{ backgroundColor: c.blue, paddingVertical: 3, paddingHorizontal: 13, borderRadius: 15, marginTop: 3 }}><Text style={{ color: '#FFFFFF', fontFamily: fonts.extraBold, fontSize: 11 }}>{action}</Text></View> : <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: c.ink, fontFamily: fonts.extraBold, fontSize: 20, marginTop: 2 }}>{value}</Text>}
+    {action ? <View style={{ backgroundColor: c.action, paddingVertical: 3, paddingHorizontal: 13, borderRadius: 15, marginTop: 3 }}><Text style={{ color: '#FFFFFF', fontFamily: fonts.extraBold, fontSize: 11 }}>{action}</Text></View> : <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ color: c.ink, fontFamily: fonts.extraBold, fontSize: 20, marginTop: 2 }}>{value}</Text>}
     <Text numberOfLines={2} style={{ color: c.muted, fontFamily: /[\u1200-\u139f]/.test(caption) ? fonts.ethiopic : fonts.semibold, fontSize: 11, textAlign: 'center' }}>{caption}</Text>
   </Pressable>;
 }
@@ -307,25 +359,27 @@ function openTradeList(closed: boolean) {
   router.push(closed ? { pathname: '/portfolio', params: { view: 'history' } } : '/portfolio');
 }
 
-function ProfileTrade({ position, closed, quote, quotesReady }: { position: Position; closed: boolean; quote?: number; quotesReady: boolean }) {
+function ProfileTrade({ am, position, closed, quote, quotesReady }: { am: boolean; position: Position; closed: boolean; quote?: number; quotesReady: boolean }) {
+  const c = useReferenceColors();
   const result = closed ? position.pnl ?? null : pnl(position, quote);
   return <Pressable accessibilityRole="button" accessibilityLabel={`View ${position.symbol} ${position.direction} trade`} onPress={() => openTradeList(closed)} style={({ pressed }) => ({ paddingVertical: 10, borderTopWidth: 1, borderColor: '#EBEFF4', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}>
-    <View style={{ width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: position.direction === 'buy' ? '#E5F7EC' : '#FDEBEC' }}><Icon name={position.direction === 'buy' ? 'arrow-up' : 'arrow-down'} color={position.direction === 'buy' ? c.green : c.red} size={16} /></View>
-    <View style={{ flex: 1 }}><Text style={{ fontFamily: fonts.bold, color: c.ink, fontSize: 12 }}>{position.symbol}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10 }}>{position.direction.toUpperCase()} · {position.quantity} units</Text></View>
+    <View style={{ width: 32, height: 32, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: position.direction === 'buy' ? '#EAF1FF' : '#FDEBEC' }}><Icon name={position.direction === 'buy' ? 'arrow-up' : 'arrow-down'} color={position.direction === 'buy' ? c.green : c.red} size={16} /></View>
+    <View style={{ flex: 1 }}><Text style={{ fontFamily: fonts.bold, color: c.ink, fontSize: 12 }}>{position.symbol}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 10 }}>{position.direction.toUpperCase()} · {positionSize(position, am)}</Text></View>
     <View style={{ alignItems: 'flex-end' }}><Text style={{ color: result === null ? c.muted : result < 0 ? c.red : c.green, fontFamily: fonts.bold, fontSize: 12 }}>{!closed && !quotesReady ? '…' : result === null ? 'Price unavailable' : `${result > 0 ? '+' : result < 0 ? '−' : ''}${money(Math.abs(result))}`}</Text><Text style={{ color: c.muted, fontFamily: fonts.medium, fontSize: 9 }}>{closed ? 'NET RESULT' : 'OPEN P&L'}</Text></View>
   </Pressable>;
 }
 
 function InformationRow({ label, value }: { label: string; value: string }) {
+  const c = useReferenceColors();
   return <View style={{ gap: 4 }}><Label size={11} color={c.muted}>{label}</Label><Text selectable style={{ fontSize: 13, fontFamily: /[\u1200-\u139f]/.test(value) ? fonts.ethiopic : fonts.medium, color: c.ink }}>{value}</Text></View>;
 }
 
-const styles = StyleSheet.create({
+const profileStyles = (c: ReturnType<typeof useReferenceColors>) => StyleSheet.create({
   heroButton: { minHeight: 48, paddingHorizontal: 16, gap: 8, flexDirection: 'row', borderRadius: 24, borderWidth: 1, borderColor: `${c.mint}40`, backgroundColor: `${c.mint}0F`, alignItems: 'center', justifyContent: 'center' },
-  editBadge: { position: 'absolute', bottom: 0, right: -3, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: c.charcoal, backgroundColor: '#C8F169', alignItems: 'center', justifyContent: 'center' },
-  statsCard: { backgroundColor: '#FFFFFF', borderRadius: 22, paddingTop: 16, shadowColor: '#213B67', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4, overflow: 'hidden' },
+  editBadge: { position: 'absolute', bottom: 0, right: -3, width: 28, height: 28, borderRadius: 14, borderWidth: 3, borderColor: c.charcoal, backgroundColor: '#A9C9FF', alignItems: 'center', justifyContent: 'center' },
+  statsCard: { backgroundColor: c.white, borderRadius: 22, paddingTop: 16, shadowColor: '#213B67', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.08, shadowRadius: 20, elevation: 4, overflow: 'hidden' },
   statPage: { flexDirection: 'row', alignItems: 'stretch', paddingHorizontal: 7, paddingBottom: 12 },
-  brokerBanner: { minHeight: 84, borderRadius: 21, borderWidth: 1, borderColor: c.line, backgroundColor: '#F5F7FB', paddingHorizontal: 14, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tradesCard: { borderWidth: 1, borderColor: c.line, borderRadius: 24, backgroundColor: '#FFFFFF', padding: 18 },
-  informationCard: { borderWidth: 1, borderColor: c.line, borderRadius: 24, backgroundColor: '#FFFFFF', padding: 18, gap: 14 },
+  brokerBanner: { minHeight: 84, borderRadius: 21, borderWidth: 1, borderColor: c.line, backgroundColor: c.bg, paddingHorizontal: 14, paddingVertical: 16, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tradesCard: { borderWidth: 1, borderColor: c.line, borderRadius: 24, backgroundColor: c.white, padding: 18 },
+  informationCard: { borderWidth: 1, borderColor: c.line, borderRadius: 24, backgroundColor: c.white, padding: 18, gap: 14 },
 });
