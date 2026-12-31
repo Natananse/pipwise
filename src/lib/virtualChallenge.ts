@@ -185,7 +185,8 @@ export function validChallenge(run: ChallengeRun): boolean {
       const asset = assets.find(a => a.symbol === p.symbol)!;
       const opened = Date.parse(p.opened);
       if (opened < run.created || opened > run.latest.at || (p.closed && (Date.parse(p.closed) < opened || Date.parse(p.closed) > run.latest.at))) return false;
-      if (p.pricingSource !== 'moving-demo-v1' || !equalMoney(p.fee, orderCost({ ...asset, price: p.entry }, p.quantity).fee)) return false;
+      if (p.pricingSource !== 'moving-demo-v1' || (p.leverage ?? 1) !== 1 || p.automaticExits
+        || !equalMoney(p.fee, orderCost({ ...asset, price: p.entry }, p.quantity).fee)) return false;
       if (p.closed) {
         const { net, exitFee } = exitBreakdown(p, p.exit!);
         if (!equalMoney(p.pnl!, net) || !equalMoney(p.exitFee!, exitFee)) return false;
