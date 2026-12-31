@@ -2,15 +2,15 @@
 
 ## Before sending the app for review
 
-Use the [Android 1.1.0 rewarded ads checklist](REWARDED_RELEASE.md) for this candidate. PipWise is free and includes optional rewarded ads on Android. It offers no paid upgrades or cash rewards. Confirm the final build and Play declarations before submitting.
+Use the [Android AdMob checklist](REWARDED_RELEASE.md). The checked-in 1.2.0 production profile has ads off. The Android preview uses Google test ads only. All 83 lessons and practice trading stay free. Confirm the actual bundle and all published versions before submitting declarations.
 
-The checks below from 13 December 2026 apply to the previous version. Publish and check the revised policy before rolling out Android 1.1.0.
+The checks below from 13 December 2026 apply to the previous version. Publish and check the revised policy before rolling out Android 1.2.0.
 
 - Compare the [public policy](https://pipwise--beta.expo.app/privacy-policy) with the [in-app text](../src/lib/legal.ts) and [Markdown copy](PRIVACY_POLICY_DRAFT.md). Check the Android ads section without signing in.
 - The [account deletion page](https://pipwise--beta.expo.app/delete-account) offers email assistance and sign-in for self-service deletion. It explains local data, account deletion and retention without referring to subscriptions. A live disposable account passed email verification, sign-in, password recovery and self-service deletion on this page. The verification email arrived in Gmail Spam. Check the latest message for each step. This account had no saved feedback or usage.
 - Production access is available according to the owner. Confirm the current Play Console declarations, reviewer credentials and any release notices before submission. No Console settings were changed.
 
-- Build a new signed Android 1.1.0 AAB. Confirm the upload certificate, a version code above all previous uploads and the Play-delivered installation. The [build 14 evidence](FINAL_RELEASE_STATUS.md) predates this integration.
+- Build a new signed Android 1.2.0 AAB. Confirm the upload certificate, a version code above all previous uploads and the Play-delivered installation. The [build 14 evidence](FINAL_RELEASE_STATUS.md) predates this integration.
 - In **App content → App access**, supply [review instructions and working credentials](https://support.google.com/googleplay/android-developer/answer/15748846?hl=en) for restricted features. Provide an already verified reviewer-only account with disposable content. Validate access without personal devices, one-time codes or payments. Keep credentials in the Console. Include a separate disposable account for deletion testing if needed.
 - Confirm the final [privacy policy and Data safety entries](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) match all active builds and enabled SDKs. Keep the hosted policy in sync with future releases. Test **Profile → Profile settings → Delete account** and the [external deletion flow](https://support.google.com/googleplay/android-developer/answer/13327111?hl=en) using only disposable accounts. Verify removal of account-linked reports and usage. Check retention jobs, other processors and any legal exceptions.
 - When an AI provider is enabled, test **Report AI response** directly below a chart photo review and a trade explanation. Confirm authenticated receipt, retry, cancellation and account deletion. Assign a reviewer to process these private reports and use them to improve safeguards. Test generated output against [Google Play’s AI content rules](https://support.google.com/googleplay/android-developer/answer/13985936?hl=en) before enabling the service.
@@ -48,7 +48,7 @@ Learn how markets work with chart exercises and a virtual trading simulator
 A price moves in your favor. Did you still lose money after fees? In PipWise, you can work through the numbers, try a different decision and see how the result changes.
 
 Learn one concept at a time
-Explore 83 lessons across nine chapters. Learn to read candlesticks, compare position sizes and understand risk. Answer quizzes, bookmark lessons and try a daily puzzle. On Android, start with 10 free lessons. After each group of 10, you can choose to watch two video ads to unlock the next group on this device. The last group has three lessons. You can skip the ads and continue using unlocked lessons and practice tools. To try the fee exercise, open Analyse, choose More & codes and enter PW21.
+Explore 83 lessons across nine chapters. Learn to read candlesticks, compare position sizes and understand risk. Answer quizzes, bookmark lessons and try a daily puzzle. All lessons and trading practice are free. To try the fee exercise, open Analyse, choose More & codes and enter PW21.
 
 Practice with virtual funds
 Start with a guided example or practice in seven simulated markets. Check the cost of an order before confirming it. Close a position manually in Portfolio and see how the entry and exit fees affected your result. Record your plan and review it in your journal.
@@ -66,7 +66,7 @@ You can practice without creating an account. Sign in to manage a profile and se
 PipWise is for adults aged 18 and over. It provides education and simulation only. It does not accept deposits, execute brokerage orders or provide personalized financial advice. Virtual funds have no cash value. Simulated performance does not predict real results.
 ```
 
-Use the [English and Amharic release notes](REWARDED_RELEASE.md#release-notes) for Android 1.1.0.
+Use the [English and Amharic release notes](REWARDED_RELEASE.md#release-notes) for Android 1.2.0.
 
 [Google’s listing fields](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en) allow 30 characters for the name, 80 for the short description and 4,000 for the full description. Check every active translation and screenshot against the final app. Leave out profit promises, real-money trading, broker matching, referral payments, guaranteed real-time prices and connected AI reviews. The [coach status endpoint](https://pipwise--beta.expo.app/api/chart-coach) returned `available: false` on 13 December 2026.
 
@@ -77,13 +77,13 @@ Choose **Some or all functionality is restricted** in **App content → App acce
 **Additional instructions in English**
 
 ```text
-Choose English, complete setup and accept Before you practice. Sign in with the supplied account. From demo, use Profile → gear → Leave demo mode → Confirm. Profile settings include feedback, privacy and account deletion. In Learn, finish lessons 1–10, then select lesson 11. Choose each of two rewarded videos separately to unlock lessons 11–20 on this device. Decline to return to unlocked content. All trades use virtual funds.
+Choose English, complete setup and accept Before you practice. Sign in with the supplied account. From demo, use Profile → gear → Leave demo mode → Confirm. Profile settings include feedback, privacy and account deletion. In Learn, complete the lessons in order. You can also open Lesson library and choose Practice without credit for any lesson. No ad is required to progress. All trades use virtual funds.
 ```
 
 Test these paths from a clean installation before supplying the credentials.
 
 - **Demo** — After setup, read **Before you practice**, tap **I understand · Continue** and select **Practice with $10,000 virtual funds**. Return through **Profile → gear → Leave demo mode → Confirm** to test email sign-in.
-- **Learn** — Use the [rewarded lesson review steps](REWARDED_RELEASE.md#review-steps). Include the unlock conditions in the Play reviewer instructions.
+- **Learn** — [Review the placements](REWARDED_RELEASE.md#review-steps) in the Android test build. If submitting an ad-enabled release, mention one labeled ad between completed chapters and one optional ad for a bonus exercise after a lesson. Leave those placements out of the listing when ads are off.
 - **Exercises** — Open **Analyse → More & codes**, enter `PW21` and tap **Open code**. For a sample chart, choose **More & codes → Five-candle practice → Market desk chart studies**. With no configured Android market feed, check that the chart displays **SAMPLE DATA**.
 - **In-app deletion** — With a disposable account, open **Profile → gear → Delete account**. Review the identity, confirm and re-authenticate if prompted. Confirm the original account can no longer sign in. Reopen the app and verify the demo and other accounts retain their records.
 - **Web deletion** — On a browser with no prior session, open the public deletion link. Sign in with a second disposable account, check the identity, type `DELETE` and choose **Permanently delete account**. Check the email fallback and verify the removal of account-linked records. Local files on other devices need separate cleanup.
@@ -96,13 +96,13 @@ Use **App content → Data safety**. These are draft answers for the current fre
 
 | Question | Answer to review |
 | --- | --- |
-| Does the app collect or share any listed data types? | **Yes.** Account, feedback and Google advertising services process data off the device. |
+| Does the app collect or share any listed data types? | **Yes.** Account and feedback services process data off the device. Include Google advertising services for ad-enabled builds. |
 | Encryption in transit | The client uses HTTPS. Confirm all transfers, including hosted charts and provider integrations, before answering **Yes**. Local practice storage is unencrypted. |
 | Account creation | Email and password with email verification for new accounts. Select the username and password option and **OAuth** if Google sign-in is offered. No phone login or SMS. |
 | Account and data deletion | Use the public deletion link above. The web flow was verified with a disposable account. Check in-app deletion and the email fallback before confirming support. |
 | Deleting some data without deleting the account | On a disposable account, open **Profile → Edit**, clear the optional phone number, tap **Save profile** and verify the number stays blank after signing in again. Confirm the scope of any separate request path for collected data before answering. Deleting a local journal entry alone cannot verify this. |
 | Independent security review | No independent validation was established. Leave the certification unclaimed. |
-| Advertising or marketing | **Yes.** Review collection and sharing by Google Mobile Ads, including non-personalized ads. |
+| Advertising or marketing | Review every active build. The default store profile excludes Google Mobile Ads. For ad-enabled builds include applicable Google collection and sharing, including non-personalized ads. |
 
 ### Account and feedback data
 
@@ -121,13 +121,13 @@ See [sign-in](../src/lib/neonAuth.ts), [account details](../src/server/accountDe
 
 ### Android advertising services
 
-Review [Google’s SDK disclosure](https://developers.google.com/admob/android/privacy/play-data-disclosure) against the exact release dependencies, consent configuration and signed app. Include applicable **Collected** and **Shared** answers for approximate location inferred from IP, app interactions, crash logs and diagnostics, and device or other IDs. Check account identifiers where applicable. Map the actual purposes to advertising or marketing, analytics and fraud prevention or security. Verify which data is sent at startup, before an ad loads and when the learner declines. Optional ads alone do not make every collection optional.
+For ad-enabled builds review [Google’s SDK disclosure](https://developers.google.com/admob/android/privacy/play-data-disclosure) against the exact release dependencies, consent configuration and signed app. Include applicable **Collected** and **Shared** answers for approximate location inferred from IP, app interactions, crash logs and diagnostics, and device or other IDs. Check account identifiers where applicable. Map the actual purposes to advertising or marketing, analytics and fraud prevention or security. Verify which data is sent at startup, before an ad loads and when the learner declines. The native ad can load without a rewarded opt-in. Launch-time consent checks and SDK collection need separate review.
 
 ### Provider and data classification checks
 
 | Check | How to decide |
 | --- | --- |
-| Photos and videos → Photos | Google sign-in can provide a profile image URL retained by Neon Auth. Verify the photo data processed by Google and the Auth service. If photo data is collected, disclose optional account management and app functionality. The illustrated avatar stays on-device. |
+| Photos and videos → Photos | Google sign-in can provide a profile image URL retained by Neon Auth. Verify the photo data processed by Google and the Auth service. If photo data is collected, disclose optional account management and app functionality. The separately selected profile photo or illustrated avatar stays on-device. Verify that profile photos are excluded from backup and advertising flows. |
 | Device or other IDs and location | Authentication sessions include identifiers, IP addresses and user-agent information. Check whether any values identify an app installation, device or browser. Declare identifiers used that way and any location inferred from IP addresses. The app does not request GPS access. |
 | App info and performance → Diagnostics | Review the actual technical context saved with support reports. Declare collected performance diagnostics used for support or analytics. Include SDK crash and performance data as described above. |
 | App activity → App interactions | The user can open a [TradingView chart](../src/components/TradingViewWidget.tsx). Its [widget FAQ](https://www.tradingview.com/widget-docs/faq/general/) lists the embedding URL, widget type, symbol and IP address. Assess chart requests, coach availability checks and server logs for retained or pseudonymous interactions. Use the actual purposes and retention for each. Short-term retention alone does not qualify as ephemeral processing. |
@@ -142,7 +142,7 @@ Review [Google’s SDK disclosure](https://developers.google.com/admob/android/p
 - Puzzle cards contain simulated scenarios. A learning report can include an exercise count, a first-answer comparison and one correctly answered topic. Preview the text before sharing. Test cancellation and PNG export, and check what remains in device cache. The [invitation link](../src/components/ReferralCard.tsx) opens `pipwise://onboarding` without an account or device identifier.
 - Users can share a feedback report with a destination they select. It contains their message, rating, category, app version, platform and language. This is separate from sending private feedback to PipWise while signed in.
 - A manual [ChatGPT prompt](../src/lib/chartCoachHandoff.ts) can include the user’s notes, chart observations and up to 60 completed candles. Opening ChatGPT does not attach the prompt or image. Check the preview and any deliberate transfer to another app.
-- Reward credits and unlocked seasons stay in the learner’s local records. Distinguish them from ad impressions and interactions processed by Google. Check Android advertising ID access in the merged manifest.
+- The first Learn session marker and earned extra exercise stay local to the learner. Old backup files can contain unused season credits. Distinguish them from ad impressions and interactions processed by Google. Check Android advertising ID access in the merged manifest.
 
 ### Review before enabling connected AI
 
@@ -169,7 +169,7 @@ Choose the category for a general educational app in the [IARC questionnaire](ht
 
 **Audience.** Select **18 and over** only, consistent with the course and in-app disclaimer. Avoid child-directed artwork or copy. Check the [audience settings](https://support.google.com/googleplay/android-developer/answer/9867159?hl=en) and [Google's minor access rules](https://support.google.com/googleplay/android-developer/answer/16302250). The introductory acknowledgement does not verify age.
 
-**Ads.** For Android 1.1.0 select **Yes, my app contains ads**. Check the Advertising ID declaration against the signed bundle and SDK usage. Include advertising or marketing and other applicable purposes if the ID is used. Review the [Ads and App access forms](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en) and [Advertising ID guidance](https://support.google.com/googleplay/android-developer/answer/6048248?hl=en).
+**Ads.** Select **Yes, my app contains ads** when distributing a build with ads. For the current ads-off production profile, confirm that the final artifact and other distributed versions are ad-free before choosing No. Check the Advertising ID declaration against the signed bundle and SDK usage. Include advertising or marketing and other applicable purposes if the ID is used. Review the [Ads and App access forms](https://support.google.com/googleplay/android-developer/answer/9859455?hl=en) and [Advertising ID guidance](https://support.google.com/googleplay/android-developer/answer/6048248?hl=en).
 
 ## Financial features declaration
 
