@@ -110,3 +110,23 @@ The updated browser beta is deployed at https://pipwise--beta.expo.app. Live che
 The optional TradingView display was previously checked visually for all seven mapped instruments. SP:SPX and TVC:SPX rejected embedding; FOREXCOM:SPX500 is used with an explicit CFD reference label. Sign-up, profile and Chart coach actions have mocked-account regression coverage. These checks do not replace physical-device widget, picker, order gesture and real-account verification checks.
 
 The moving demo, account details, free local studies, manual ChatGPT handoff and disabled optional photo-review adapters are documented in [ACCOUNT_AND_CHART_COACH.md](ACCOUNT_AND_CHART_COACH.md). Install the newly rebuilt Android APK for the file picker's native module and updated SDK dependencies; Metro reload alone does not update an installed native app.
+## Mobile distribution and commercial use
+
+PipWise generates its own practice candles and quotes on the device. Order fills, the sizing calculator, fees, automatic settlement, journal feedback, RSI, MACD and Bollinger studies use simulation data. The study panel excludes the developing candle. User-selected CSV and JSON files stay on the local study and replay paths. No external price API or volume series was added.
+
+We could not establish permission to distribute TradingView market data in an ad-supported mobile product under the [TradingView policies](https://www.tradingview.com/policies/). Both test and production ad modes block the provider screen, chart links and script initialization, including direct route entry. Keep those guards unless the owner obtains applicable written rights. With ads off, the existing isolated provider display is available separately from the simulator. It never supplies order prices.
+
+The [OANDA lot reference](https://help.oanda.com/us/en/faqs/micro-lots.htm) describes forex unit conventions. The other contracts and risk thresholds are PipWise-specific simulation rules in [the simulator guide](SIMULATOR_RULES.md). The [public Go Forex listing](https://apps.apple.com/gb/app/forex-trading-for-beginners/id915926888) informed the feature scope. PipWise uses independent exercises and calculations.
+
+## Libraries used in the mobile upgrade
+
+Versions and licenses below come from the installed package manifests. Retain the applicable license, copyright and notice files with distributed copies.
+
+| Package | Version | License | Purpose |
+|---|---|---|---|
+| [expo-image-picker](https://docs.expo.dev/versions/v58.0.0/sdk/imagepicker/) | 58.0.10 | MIT | New system photo picker |
+| [expo-image-manipulator](https://docs.expo.dev/versions/v58.0.0/sdk/imagemanipulator/) | 58.0.16 | MIT | New local resizing and conversion |
+| [expo-document-picker](https://docs.expo.dev/versions/v58.0.0/sdk/document-picker/) | 58.0.5 | MIT | Existing file selector |
+| [react-native-google-mobile-ads](https://github.com/invertase/react-native-google-mobile-ads/tree/v17.6.1) | 17.6.1 | Apache-2.0 | Existing Android SDK wrapper for Learn ads and consent |
+
+The wrapper license covers the wrapper itself. Review the separate [Google SDK terms, publisher requirements and privacy steps](REWARDED_RELEASE.md) before distribution. Local image processing and simulated studies require no paid service.
