@@ -12,7 +12,7 @@ import { fonts } from '../lib/theme';
 import { useWorkspace } from '../lib/workspace';
 import { responsiveLayout } from '../lib/responsiveLayout';
 
-const lime = '#A9C9FF';
+const lime = '#C8F169';
 const categoryLabels = { bug: 'Report a bug', idea: 'Suggest an idea', other: 'Other feedback' };
 
 export default function Feedback() {
@@ -95,15 +95,15 @@ export default function Feedback() {
         <ReferenceCard>
           <Label bold size={17} color={c.ink}>How was your experience?</Label>
           <View accessibilityRole="radiogroup" accessibilityLabel="Experience rating" style={{ flexDirection: 'row', gap: 6 }}>
-            {[1, 2, 3, 4, 5].map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={`${value} out of 5 stars`} accessibilityState={{ checked: rating === value, disabled: busy }} disabled={busy} onPress={() => { setRating(value); setError(''); }} style={({ pressed }) => ({ flex: 1, minWidth: 36, minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: rating === value ? '#6499F6' : c.line, backgroundColor: value <= rating ? lime : '#F6F8FC', opacity: pressed ? 0.65 : 1 })}><Icon name={value <= rating ? 'star' : 'star-outline'} color={c.ink} size={23} /></Pressable>)}
+            {[1, 2, 3, 4, 5].map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={`${value} out of 5 stars`} accessibilityState={{ checked: rating === value, disabled: busy }} disabled={busy} onPress={() => { setRating(value); setError(''); }} style={({ pressed }) => ({ flex: 1, minWidth: 36, minHeight: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: rating === value ? '#9FC34A' : c.line, backgroundColor: value <= rating ? lime : '#F4F3EF', opacity: pressed ? 0.65 : 1 })}><Icon name={value <= rating ? 'star' : 'star-outline'} color={c.ink} size={23} /></Pressable>)}
           </View>
           <Label bold color={c.ink}>What would you like to share?</Label>
           <View accessibilityRole="radiogroup" accessibilityLabel="Feedback category" style={{ gap: 8 }}>
-            {feedbackCategories.map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{ checked: category === value, disabled: busy }} disabled={busy} onPress={() => { setCategory(value); setError(''); }} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, borderWidth: 1, borderRadius: 16, borderColor: category === value ? '#6499F6' : c.line, backgroundColor: category === value ? '#EAF1FF' : 'white', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}><Icon name={value === 'bug' ? 'bug-outline' : value === 'idea' ? 'bulb-outline' : 'chatbubble-outline'} color={c.ink} size={19} /><Label bold size={13} color={c.ink} style={{ flex: 1 }}>{categoryLabels[value]}</Label><Icon name={category === value ? 'radio-button-on' : 'radio-button-off'} size={18} color={c.ink} /></Pressable>)}
+            {feedbackCategories.map(value => <Pressable key={value} accessibilityRole="radio" accessibilityLabel={categoryLabels[value]} accessibilityState={{ checked: category === value, disabled: busy }} disabled={busy} onPress={() => { setCategory(value); setError(''); }} style={({ pressed }) => ({ minHeight: 48, paddingHorizontal: 14, borderWidth: 1, borderRadius: 16, borderColor: category === value ? '#9FC34A' : c.line, backgroundColor: category === value ? '#EDF6DB' : 'white', flexDirection: 'row', alignItems: 'center', gap: 10, opacity: pressed ? 0.65 : 1 })}><Icon name={value === 'bug' ? 'bug-outline' : value === 'idea' ? 'bulb-outline' : 'chatbubble-outline'} color={c.ink} size={19} /><Label bold size={13} color={c.ink} style={{ flex: 1 }}>{categoryLabels[value]}</Label><Icon name={category === value ? 'radio-button-on' : 'radio-button-off'} size={18} color={c.ink} /></Pressable>)}
           </View>
           <View style={{ gap: 8 }}>
             <Label bold color={c.ink}>Your review</Label>
-            <TextInput accessibilityLabel="Your review" value={message} onChangeText={value => { setMessage(value); setError(''); setNotice(''); setReport(''); }} editable={!busy} multiline maxLength={2000} placeholder="What happened? What did you expect? Which screen were you using?" placeholderTextColor={c.muted} textAlignVertical="top" style={{ minHeight: compact ? 96 : 150, padding: 15, borderRadius: 18, borderWidth: 1, borderColor: c.line, backgroundColor: '#F6F8FC', color: c.ink, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21 }} />
+            <TextInput accessibilityLabel="Your review" value={message} onChangeText={value => { setMessage(value); setError(''); setNotice(''); setReport(''); }} editable={!busy} multiline maxLength={2000} placeholder="What happened? What did you expect? Which screen were you using?" placeholderTextColor={c.muted} textAlignVertical="top" style={{ minHeight: compact ? 96 : 150, padding: 15, borderRadius: 18, borderWidth: 1, borderColor: c.line, backgroundColor: '#F4F3EF', color: c.ink, fontFamily: fonts.medium, fontSize: 14, lineHeight: 21 }} />
             <Label size={10} color={c.muted} style={{ textAlign: 'right' }}>{message.length} / 2,000</Label>
           </View>
           {!!error && <View accessibilityRole="alert"><Label size={12} color={c.red}>{error}</Label></View>}
