@@ -11,7 +11,7 @@ import { usePracticeDay } from '../lib/usePracticeDay';
 import { weeklyInsights } from '../lib/weeklyInsights';
 import { useWorkspace } from '../lib/workspace';
 
-const lime = '#C8F169';
+const lime = '#A9C9FF';
 
 export default function ProPreview() {
   const { language } = useWorkspace();
@@ -87,7 +87,7 @@ function WeeklyReview() {
   const days = am ? 'የተማሩባቸው ቀናት' : 'active days';
   const periods = [
     { label: am ? 'ያለፉት 7 ቀናት' : 'Last 7 days', count: current.active, color: lime },
-    { label: am ? 'ከዚያ በፊት ያሉት 7 ቀናት' : 'Previous 7 days', count: previous.active, color: '#B2C7BF' },
+    { label: am ? 'ከዚያ በፊት ያሉት 7 ቀናት' : 'Previous 7 days', count: previous.active, color: '#AFC3E3' },
   ];
   const start = !current.answered && !previous.answered;
   const exercise = () => {
@@ -109,19 +109,19 @@ function WeeklyReview() {
         <Label bold size={13} color={color}>{count}/7 {days}</Label>
       </View>
       <View style={{ flexDirection: 'row', gap: 4 }}>
-        {Array.from({ length: 7 }, (_, i) => <View key={i} style={{ height: 8, borderRadius: 4, flex: 1, backgroundColor: i < count ? color : '#404A43' }} />)}
+        {Array.from({ length: 7 }, (_, i) => <View key={i} style={{ height: 8, borderRadius: 4, flex: 1, backgroundColor: i < count ? color : '#233F69' }} />)}
       </View>
     </View>)}
-    <Label size={12} color="#C8D3CB">{am ? 'በዚህ መሣሪያ ላይ የተመዘገቡ የትምህርትና የእንቆቅልሽ መልሶች ወይም የግብይት ግምገማዎች። በዩቲሲ አንድ ቀን አንድ ጊዜ ይቆጠራል።'
+    <Label size={12} color="#D4DDEC">{am ? 'በዚህ መሣሪያ ላይ የተመዘገቡ የትምህርትና የእንቆቅልሽ መልሶች ወይም የግብይት ግምገማዎች። በዩቲሲ አንድ ቀን አንድ ጊዜ ይቆጠራል።'
       : 'Lesson answers, puzzles and trade reflections saved on this device count once per UTC day.'}</Label>
     <View style={styles.metrics}>
       <View style={styles.metric}>
         <Label bold size={21} color="white">{current.answered ? `${current.correct}/${current.answered}` : '—'}</Label>
-        <Label size={12} color="#D4DFD7">{am ? 'በመጀመሪያ ሙከራ ትክክል የሆኑ መልሶች · 7 ቀናት' : 'Puzzles right on first try · 7 days'}</Label>
+        <Label size={12} color="#D4DDEC">{am ? 'በመጀመሪያ ሙከራ ትክክል የሆኑ መልሶች · 7 ቀናት' : 'Puzzles right on first try · 7 days'}</Label>
       </View>
       <View style={styles.metric}>
         <Label bold size={21} color="white">{current.reviews}</Label>
-        <Label size={12} color="#D4DFD7">{am ? 'የግብይት ግምገማዎች · 7 ቀናት' : 'Trade reflections · 7 days'}</Label>
+        <Label size={12} color="#D4DDEC">{am ? 'የግብይት ግምገማዎች · 7 ቀናት' : 'Trade reflections · 7 days'}</Label>
       </View>
     </View>
     <Label size={14} color="white">{reviewKey
@@ -139,8 +139,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10 },
   badge: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: lime },
   option: { minHeight: 72, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 16, borderColor: c.line },
-  selected: { backgroundColor: '#F1F9E4', borderColor: c.green },
+  selected: { backgroundColor: '#EAF1FF', borderColor: c.green },
   free: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingHorizontal: 4 },
-  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, borderTopColor: '#404A43', borderBottomColor: '#404A43', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12 },
+  metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, borderTopColor: '#233F69', borderBottomColor: '#233F69', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12 },
   metric: { flexGrow: 1, flexBasis: 112, gap: 4 },
 });
