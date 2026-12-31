@@ -16,7 +16,7 @@ import { assets, type Candle } from '../lib/market';
 import { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from '../lib/marketTypes';
 import { useSession } from '../lib/session';
 import { useWorkspace } from '../lib/workspace';
-import { ThemeSurface } from '../lib/theme';
+import { useTheme } from '../lib/theme';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 8 });
@@ -28,7 +28,7 @@ type Study = {
 
 export default function ChartCoach() {
   const { session } = useSession();
-  return <ThemeSurface tone="light"><CoachScreen key={session?.user.id ?? 'demo'} /></ThemeSurface>;
+  return <CoachScreen key={session ? 'user:' + session.user.id : 'demo'} />;
 }
 
 function CoachScreen() {
@@ -52,6 +52,9 @@ function CoachScreen() {
   const setError = (value: string) => storeError({ key: studyKey, value });
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [sourcesOpen, setSourcesOpen] = useState(false);
+  const { colors } = useTheme();
+  const pickerLock = useRef(false);
   const request = useRef<AbortController | null>(null);
   const [consent, setConsent] = useState<object | null>(null);
   const approved = useRef<object | null>(null);
@@ -93,19 +96,26 @@ function CoachScreen() {
     revision.current++;
     setPhotoReport(null);
     setReport(null);
+    setCandles([]);
+    setSourcesOpen(false);
     setHandoff(null);
     setStudyInput(previous => ({ ...previous, ...patch, revision: previous.revision + 1 }));
   };
 
-  const choose = async () => {
-    if (picking) return;
+  const choose = async (source: 'photos' | 'files' | 'data') => {
+    if (pickerLock.current || request.current || studyKey !== revision.current) return;
+    pickerLock.current = true;
     setPicking(true); setError('');
     try {
-      const selected = await pickChartUpload({ allowImages: connectedPhotoAccess });
-      if (!selected || !mounted.current) return;
+      const selected = await pickChartUpload({ source, allowImages: source !== 'data' });
+      if (!selected || !mounted.current || revision.current !== studyKey) return;
       editStudy({ upload: selected, text: selected.text || '', example: false, paste: false });
-    } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'The file could not be opened.'); }
-    finally { if (mounted.current) setPicking(false); }
+    } catch (error) {
+      if (mounted.current && revision.current === studyKey) setError(am ? 'ፋይሉን መክፈት አልተቻለም። PNG፣ JPEG ወይም WebP እስከ 3 MB፣ CSV ወይም JSON እስከ 1 MB ይምረጡ። ፈቃዱን ያረጋግጡ ወይም በፋይሎች ይሞክሩ።' : error instanceof Error ? error.message : 'The file could not be opened.');
+    } finally {
+      pickerLock.current = false;
+      if (mounted.current) setPicking(false);
+    }
   };
   const sample = (market: string, frame: MarketTimeframe) => {
     const series = demoMarket.getSeries(market, frame);
@@ -183,8 +193,8 @@ function CoachScreen() {
     }
   };
 
-  return <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F7FA' }} edges={['top', 'left', 'right', 'bottom']}>
-    <ScreenSystemBars style="dark" backgroundColor="#F5F7FA" />
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'left', 'right', 'bottom']}>
+    <ScreenSystemBars style={colors.bg === colors.darkBg ? 'light' : 'dark'} backgroundColor={colors.bg} />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ padding: layout.compactHeight ? 12 : 20, paddingBottom: 50, gap: layout.compactHeight ? 12 : 18, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
       <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label={am ? 'ተመለስ' : 'Back'} icon="arrow-back" onPress={() => router.back()} /><Badge>{am ? 'የገበታ አሰልጣኝ · ነጻ ልምምድ' : 'CHART COACH · FREE LOCAL STUDIES'}</Badge></Row>
@@ -201,11 +211,25 @@ function CoachScreen() {
       </View>
       <GlassCard>
         <Row><Icon name="scan-outline" size={25} /><Label bold style={{ flex: 1 }}>{am ? 'የገበታ ጥናትዎ' : 'Your chart study'}</Label></Row>
-        <Label muted size={13}>{am ? 'የCSV እና JSON ፋይሎችን በስልክዎ ላይ በነጻ መመርመር ይችላሉ። ግምገማው በእንግሊዝኛ ይቀርባል።' : 'CSV and JSON studies run on your device for free.'}{connectedPhotoAccess && (am ? ' ከመላክዎ በፊት ፎቶውን ማየት ይችላሉ።' : ' You can also preview a photo before deciding whether to send it for review.')}</Label>
-        <AppButton label={picking ? (am ? 'ፋይሎችን በመክፈት ላይ…' : 'Opening files…') : connectedPhotoAccess ? (am ? 'የገበታ ምስል ወይም የሻማ ፋይል ይምረጡ' : 'Choose chart photo or candle file') : (am ? 'የሻማ ፋይል ይምረጡ' : 'Choose candle file')} icon="attach-outline" variant="secondary" disabled={busy || picking} onPress={() => { void choose(); }} />
+        <Label muted size={13}>{am ? 'ምስሉ በስልክዎ ላይ ብቻ ይታያል። CSV እና JSON በነጻ ይተነተናሉ።' : 'Preview images privately on this device. CSV and JSON studies run locally for free.'}</Label>
+        <AppButton label={image ? (am ? 'ምስሉን ቀይር' : 'Replace image') : (am ? 'የገበታ ምስል ይምረጡ' : 'Choose chart image')} icon="image-outline" disabled={busy || picking} onPress={() => setSourcesOpen(open => !open)} />
+        {sourcesOpen && <>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <AppButton compact variant="secondary" icon="images-outline" disabled={picking} label={am ? 'ፎቶዎች' : 'Photos'} onPress={() => { void choose('photos'); }} />
+            <AppButton compact variant="secondary" icon="folder-outline" disabled={picking} label={am ? 'ፋይሎች' : 'Files'} onPress={() => { void choose('files'); }} />
+          </Row>
+          <Label muted size={12}>{am ? 'PNG፣ JPEG ወይም WebP እስከ 3 MB። ትልቅ ምስል በስልክዎ ላይ ሊቀነስ ይችላል።' : 'PNG, JPEG or WebP · 3 MiB maximum. Larger images may be resized on this device.'}</Label>
+        </>}
+        <AppButton variant="secondary" label={am ? 'CSV ወይም JSON ያስገቡ' : 'Import CSV or JSON'} icon="document-outline" disabled={busy || picking} onPress={() => { void choose('data'); }} />
+        {picking && <Label muted>{am ? 'ፋይል በመክፈት ላይ…' : 'Opening file…'}</Label>}
         <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label={am ? 'CSV / JSON ይለጥፉ' : 'Paste CSV / JSON'} onPress={() => editStudy({ upload: null, text: '', example: false, paste: true })} /><AppButton compact variant="ghost" label={am ? 'የልምምድ ምሳሌ ይሞክሩ' : 'Try a simulated example'} onPress={() => sample(symbol, timeframe)} /></Row>
         {!!upload && <Row><Label size={12} style={{ flex: 1 }}>{upload.name} · {(upload.size / 1024).toFixed(0)} KB</Label><AppButton compact variant="ghost" label={am ? 'አስወግድ' : 'Remove'} onPress={() => editStudy({ upload: null, text: '' })} /></Row>}
-        {image && <Image source={{ uri: upload!.uri }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
+        {image && <Image source={{ uri: upload!.uri }} onError={() => {
+          if (revision.current !== studyKey) return;
+          editStudy({ upload: null });
+          storeError({ key: revision.current, value: am ? 'ምስሉን ማንበብ አልተቻለም። ሌላ ይምረጡ።' : 'Unreadable image. Choose another PNG, JPEG or WebP.' });
+        }} accessibilityLabel="Selected chart preview" resizeMode="contain" style={{ width: '100%', height: layout.compactHeight ? fitChartHeight(Math.max(100, layout.usableHeight - 160), 180, 100) : 220, backgroundColor: '#E8EDF3', borderRadius: 12 }} />}
+        {image && <Label size={13} muted>{am ? (connectedPhotoAccess ? 'የግል ቅድመ እይታ። ለግምገማ ከታች ፈቃድዎን ይስጡ።' : 'ቅድመ እይታ ብቻ። የመስመር ላይ ግምገማ አይገኝም። ለChatGPT ምስሉን በተለየ ያያይዙ።') : (connectedPhotoAccess ? 'Local preview. Connected review requires your permission below.' : 'Local preview only. Connected review is unavailable. Prepare the prompt below and attach the image separately in ChatGPT.')}</Label>}
         {paste && <><AppInput label="OHLC candles" multiline style={{ minHeight: layout.compactHeight ? 96 : 150, textAlignVertical: 'top' }} maxLength={1048576} value={text} onChangeText={value => editStudy({ text: value })} placeholder={'time,open,high,low,close\n2026-11-01T00:00:00Z,1.08,1.09,1.07,1.085'} /><Label muted size={11}>60–5,000 candles · CSV or JSON · under 1 MB. UTC ISO time or Unix seconds. Choose the timeframe used by your data.</Label></>}
         {example && <Label bold size={12} color="#836200">{am ? 'ለልምምድ የተዘጋጁ ሻማዎችን መርጠዋል።' : 'Simulated example selected. These candles are generated practice data.'}</Label>}
         <Label bold size={12}>{am ? 'በፋይልዎ ላይ የሚታየው ገበያ' : 'Market shown in your file'}</Label>

@@ -102,7 +102,7 @@ function screen({ signedIn = false, language = 'en', history = [], photoReview, 
     '../lib/marketTypes': types,
     '../lib/workspace': { useWorkspace: () => ({ language, wallet: { history } }) },
     '../lib/session': { useSession: () => ({ session: signedIn ? { user: { id: 'verified-free-account' } } : null }) },
-    '../lib/theme': { ThemeSurface: 'ThemeSurface' },
+    '../lib/theme': { useTheme: () => ({ colors: { bg:'#F6F8FC',darkBg:'#091427' } }) },
     '../lib/responsiveLayout': load('src/lib/responsiveLayout.ts'),
   };
   const app = load('src/app/chart-coach.tsx', imports, {
@@ -158,7 +158,8 @@ test('free users share text only and open the official ChatGPT root through sepa
   const app = screen({ signedIn: true, coachStatus: freeProvider });
   await app.flush();
   assert.equal(app.calls.length, 0, 'nothing is shared or opened on mount');
-  await app.press('Choose chart photo or candle file');
+  await app.press('Choose chart image');
+  await app.press('Photos');
   await app.press('Prepare ChatGPT prompt');
   assert.equal(app.calls.length, 0, 'preparing a prompt stays on-device');
   assert.equal(app.prompt().props.selectable, true);
@@ -175,7 +176,8 @@ test('free users share text only and open the official ChatGPT root through sepa
 test('a configured owner-funded OpenAI review is accessible to verified free accounts only after consent', async () => {
   const app = screen({ signedIn: true, coachStatus: freeProvider });
   await app.flush();
-  await app.press('Choose chart photo or candle file');
+  await app.press('Choose chart image');
+  await app.press('Photos');
   assert.equal(app.calls.length, 0);
   assert.equal(app.report(), null);
   app.consent();
@@ -190,7 +192,7 @@ test('a configured owner-funded OpenAI review is accessible to verified free acc
   assert.equal(app.report(), null, 'undo cannot revive a stale response');
 });
 
-test('demo, disabled and ineligible accounts keep local studies and text-only sharing without a photo picker', async () => {
+test('demo, disabled and ineligible accounts keep local studies and text-only sharing with local previews and no remote review', async () => {
   for (const options of [
     {}, { signedIn: true }, { coachStatus: freeProvider },
     { signedIn: true, coachStatus: { ...freeProvider, provider: 'gemini' } },
@@ -198,13 +200,17 @@ test('demo, disabled and ineligible accounts keep local studies and text-only sh
   ]) {
     const app = screen(options);
     await app.flush();
-    assert.equal(app.hasButton('Choose chart photo or candle file'), false);
+    assert.equal(app.hasButton('Choose chart image'), true);
+    await app.press('Choose chart image'); await app.press('Files');
+    assert.equal(app.hasButton('Replace image'), true);
+    assert.equal(app.calls.length, 0);
     assert.equal(app.hasButton('Request connected photo review'), false);
     await app.press('Prepare ChatGPT prompt');
-    assert.match(app.prompt().props.children[0], /attach a chart image or OHLC file separately/);
+    assert.match(app.prompt().props.children[0], /attach the original chart image separately/);
     await app.press('Share text prompt');
     assert.deepEqual(Object.keys(app.calls[0].share).sort(), ['message', 'title']);
-    await app.press('Choose candle file');
+    await app.press('Remove');
+    await app.press('Import CSV or JSON');
     await app.press('Analyze candle file · free');
     assert.ok(app.chart());
     assert.equal(app.calls.length, 1);
@@ -216,7 +222,8 @@ test('changing and restoring the study clears consent and discards late replies 
   const app = screen({ signedIn: true, coachStatus: freeProvider,
     photoReview: signal => new Promise(resolve => pending.push({ signal, resolve })) });
   await app.flush();
-  await app.press('Choose chart photo or candle file');
+  await app.press('Choose chart image');
+  await app.press('Photos');
   app.consent();
   app.changeNotes('Changed notes');
   app.changeNotes('');
@@ -247,7 +254,8 @@ test('cancel and timeout release the photo review even if the request ignores it
   const app = screen({ signedIn: true, coachStatus: freeProvider,
     photoReview: signal => new Promise(resolve => pending.push({ signal, resolve })) });
   await app.flush();
-  await app.press('Choose chart photo or candle file');
+  await app.press('Choose chart image');
+  await app.press('Photos');
   app.consent();
   await app.press('Request connected photo review');
   await app.press('Cancel review');
@@ -292,7 +300,8 @@ test('coach links to a separate tutorial or the local journal without sharing de
 test('a queued photo review cannot reuse consent after editing, declining, returning or sending', async () => {
   const app = screen({ signedIn: true, coachStatus: freeProvider });
   await app.flush();
-  await app.press('Choose chart photo or candle file');
+  await app.press('Choose chart image');
+  await app.press('Photos');
   const label = 'Request connected photo review';
   app.consent();
   const previous = app.queued(label);
