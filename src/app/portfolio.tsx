@@ -11,8 +11,9 @@ import { closedTradeAnalytics, portfolioAnalytics } from '../lib/analytics';
 import { assets, money, usdNotional } from '../lib/market';
 import { contentBottomPadding, navigationLayout } from '../lib/navigation';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
-import { exitBreakdown, initialWallet, pnl, Position } from '../lib/simulator';
-import { fonts, ThemeSurface, useTheme } from '../lib/theme';
+import { exitBreakdown, initialWallet, pnl, Position, reservedMargin } from '../lib/simulator';
+import { automaticRule, exitLabel, marginRule, positionSize } from '../lib/tradeLabels';
+import { fonts, useTheme } from '../lib/theme';
 import { useWorkspace } from '../lib/workspace';
 import { useDemoMarket } from '../lib/demoMarketProvider';
 
@@ -22,11 +23,11 @@ const signedMoney = (value: number) => `${value > 0 ? '+' : value < 0 ? '−' : 
 const optionalMoney = (value: number | null) => value === null ? '—' : signedMoney(value);
 
 export default function Portfolio() {
-  return <ThemeSurface tone="light"><AnalyticsDashboard /></ThemeSurface>;
+  return <AnalyticsDashboard />;
 }
 
 function AnalyticsDashboard() {
-  const { wallet, loaded, storageError, close, language } = useWorkspace();
+  const { wallet, loaded, storageError, automaticExitPending, retrySave, close, language } = useWorkspace();
   const focused = useIsFocused();
   const am = language === 'am';
   const { colors } = useTheme();
@@ -55,10 +56,10 @@ function AnalyticsDashboard() {
   const closeAsset = assets.find(item => item.symbol === closing?.symbol);
   const exit = closing?.pricingSource === 'moving-demo-v1' ? quotes[closing.symbol] : closeAsset?.price;
   const preview = closing && exit && Number.isFinite(exit) && exit > 0 ? exitBreakdown(closing, exit) : null;
-  const canConfirm = !!preview && pricesReady && focused && section === 'Open positions';
+  const canConfirm = !automaticExitPending && !!preview && pricesReady && focused && section === 'Open positions';
   const review = useMemo(() => closing && canConfirm ? { position: closing } : null, [closing, canConfirm]);
   const approval = useRef<typeof review>(null);
-  if (closing && !saving && (!focused || section !== 'Open positions' || !wallet.positions.some(p => p.id === closing.id))) {
+  if (closing && !saving && (automaticExitPending || !focused || section !== 'Open positions' || !wallet.positions.some(p => p.id === closing.id))) {
     setClosing(null);
   }
   // The same position can be reviewed more than once. Each sheet owns one
@@ -111,11 +112,11 @@ function AnalyticsDashboard() {
     { label: (am ? 'የትርፍና ኪሳራ ጥምርታ' : 'Profit factor'), value: stats.profitFactor === null ? '—' : stats.profitFactor.toFixed(2), detail: stats.grossLoss ? (am ? 'ጠቅላላ ትርፍ / ጠቅላላ ኪሳራ' : 'Gross profit / gross loss') : (am ? 'የኪሳራ ግብይት አልተመዘገበም' : 'Needs a losing trade'), color: colors.text },
   ];
   return <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
-    <ScreenSystemBars style="dark" backgroundColor={colors.bg} />
+    <ScreenSystemBars style={colors.bg === colors.darkBg ? 'light' : 'dark'} backgroundColor={colors.bg} />
     {!loaded || (!pricesReady && section !== 'Journal') ? <LoadingState /> : <ScrollView ref={content} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: wide ? 32 : 16, paddingBottom: contentBottomPadding({ bottomInset: insets.bottom, wide, tabRoute: false, contentGap: wide ? 40 : 22 }), gap: 24, maxWidth: 1440, width: '100%', alignSelf: 'center' }}>
       <AppButton label={am ? 'ተመለስ' : 'Back'} variant="ghost" icon="arrow-back" onPress={() => router.canGoBack() ? router.back() : router.replace('/practice')} /><WorkspaceHeader title={am ? 'የፖርትፎሊዮ ትንታኔ' : 'Portfolio analytics'} subtitle={am ? 'ፖርትፎሊዮና ውጤት' : 'PORTFOLIO & PERFORMANCE'} />
       {am ? <Label muted size={12}>የልምምድ ገበያና ገንዘብ ብቻ</Label> : <PracticeLabel />}
-      {!!storageError && <ErrorState message={storageError} />}
+      {!!storageError && <ErrorState message={storageError} retry={retrySave} />}
       {!!priceError && <ErrorState message={priceError} />}
       <SegmentedControl tone="light" labels={am ? sectionsAm : undefined} options={['Open positions', 'Trade history', 'Journal']} value={section}
         onChange={value => { setSection(value); setReviewId(null); setLimit(10); }} />
@@ -132,7 +133,7 @@ function AnalyticsDashboard() {
             : (am ? 'ግብይቱን ሲዘጉ ከክፍያ በኋላ ያለው ውጤት እዚህ ይታያል። ሌላ ማጣሪያ ይሞክሩ።' : 'Closed trades appear here with their results after fees. Try another filter or close a practice position.')} />
           : positions.slice(0, limit).map(position => <PositionRow key={position.id} am={am} position={position} quote={quotes[position.symbol]}
             closed={section === 'Trade history'} onReview={() => selectReview(position.id)}
-            onClose={() => { setCloseError(''); setClosing({ ...position }); }} />)}
+            blocked={!!automaticExitPending} onClose={() => { setCloseError(''); setClosing({ ...position }); }} />)}
         {positions.length > limit && <AppButton variant="secondary" label={am ? `ተጨማሪ ያሳዩ (${positions.length - limit} ቀርቷል)` : `Show more (${positions.length - limit} remaining)`} onPress={() => setLimit(value => value + 10)} />}
         <AppButton variant="secondary" label={am ? 'ወደ ግብይት ይሂዱ' : 'Go to trading'} icon="arrow-forward" onPress={() => router.navigate({ pathname: '/(tabs)/practice', params: { mode: 'sample' } })} />
       </GlassCard>
@@ -142,7 +143,13 @@ function AnalyticsDashboard() {
           <Label size={width < 360 ? 32 : 40} bold style={{ fontFamily: fonts.extraBold, letterSpacing: -1.5 }}>{money(stats.equity)}</Label>
           {gain === null ? <Label muted>{am ? 'ዋጋ አልተገኘም። የክፍት ግብይቶች ውጤትና የሂሳብ ዋጋ ስሌት ለጊዜው ቆሟል።' : 'Price unavailable · open P&L and equity paused'}</Label> : <Row style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}><Label bold size={13} color={gain < 0 ? colors.down : colors.up}>{signedMoney(gain)} ({(gain / initialWallet.cash * 100).toFixed(2)}%)</Label><Label muted size={12}>{am ? 'ከመጀመሪያ እስካሁን' : 'all time'}</Label></Row>}
           <Row style={{ flexWrap: 'wrap' }}><Label muted>{am ? 'ከመክፈቻ ክፍያ በኋላ ያለ ቀሪ ሂሳብ' : 'Balance after entry fees'}</Label><Label bold>{money(stats.balance)}</Label></Row>
-          <Row style={{ flexWrap: 'wrap', borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}><View><Label muted size={12}>{am ? 'ያለዎት ገንዘብ' : 'Available cash'}</Label><Label bold>{money(stats.available)}</Label></View><View><Label muted size={12}>{am ? 'የተያዘ ገንዘብ' : 'Reserved capital'}</Label><Label bold>{money(stats.reserved)}</Label></View></Row>
+          <Row style={{ flexWrap: 'wrap', borderTopWidth: 1, borderColor: colors.border, paddingTop: 16 }}><View><Label muted size={12}>{am ? 'ያለዎት ገንዘብ' : 'Available cash'}</Label><Label bold>{money(stats.available)}</Label></View><View><Label muted size={12}>{am ? 'የተያዘ ማርጂን' : 'Used margin'}</Label><Label bold>{money(stats.usedMargin)}</Label></View></Row>
+          <Row style={{ flexWrap: 'wrap', gap: 12 }}>
+            <View><Label muted size={12}>{am ? 'ነጻ ማርጂን' : 'Free margin'}</Label><Label bold>{money(stats.freeMargin)}</Label></View>
+            <View><Label muted size={12}>{am ? 'የማርጂን ደረጃ' : 'Margin level'}</Label><Label bold>{stats.marginLevel === null ? '—' : stats.marginLevel.toFixed(1) + '%'}</Label></View>
+          </Row>
+          {stats.marginWarning && <View accessibilityRole="alert"><Label bold color={colors.down}>{am ? 'የማርጂን ማስጠንቀቂያ' : 'Margin warning'}</Label></View>}
+          {wallet.positions.some(p => (p.leverage ?? 1) > 1) && <Label muted size={12}>{marginRule(am)}</Label>}
         </GlassCard>
         <View style={{ flex: wide ? 1.6 : undefined, flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
           {metrics.map(metric => <GlassCard key={metric.label} style={{ flexBasis: width < 360 ? '100%' : '46%', flexGrow: 1, padding: 18, gap: 8 }}><Label muted size={12}>{metric.label}</Label><Label bold size={24} color={metric.color}>{metric.value}</Label><Label muted size={12}>{metric.detail}</Label></GlassCard>)}
@@ -183,7 +190,7 @@ function AnalyticsDashboard() {
     <Sheet visible={!!closing} title={am ? 'የልምምድ ግብይቱ ይዘጋ?' : 'Close virtual position?'} closeLabel={am ? 'ተመለስ' : undefined} onClose={dismissClose}>
       {closing && !preview && <Label>{am ? 'ዋጋው አልተገኘም። ለመዝጋት የልምምድ ዋጋውን ይጠብቁ።' : 'Price unavailable. Wait for a valid simulated quote to close.'}</Label>}
       {closing && preview && closeAsset && exit && <>
-        <Label bold>{closing.symbol} · {am ? (closing.direction === 'buy' ? 'ግዢ' : 'ሽያጭ') : closing.direction.toUpperCase()} · {closing.quantity} {am ? 'አሃድ' : 'units'}</Label>
+        <Label bold>{closing.symbol} · {am ? (closing.direction === 'buy' ? 'ግዢ' : 'ሽያጭ') : closing.direction.toUpperCase()} · {positionSize(closing, am)}</Label>
         <Label>{am ? 'መክፈቻ' : 'Entry'} {closing.entry.toFixed(closeAsset.precision)} · {am ? 'መዝጊያ' : 'Exit'} {exit.toFixed(closeAsset.precision)}</Label>
         <Label muted>{closing.pricingSource === 'moving-demo-v1'
           ? (am ? 'እስኪያረጋግጡ ድረስ ዋጋው ሊለወጥ ይችላል።' : 'The price can move until you confirm.')
@@ -199,21 +206,23 @@ function AnalyticsDashboard() {
   </SafeAreaView>;
 }
 
-function PositionRow({ am, position: p, quote, closed, onClose, onReview }: { am: boolean; position: Position; onReview: () => void; quote: number; closed: boolean; onClose: () => void }) {
+function PositionRow({ am, position: p, quote, closed, onClose, onReview, blocked }: { am: boolean; blocked: boolean; position: Position; onReview: () => void; quote: number; closed: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const asset = assets.find(a => a.symbol === p.symbol);
   const mark = p.pricingSource === 'moving-demo-v1' ? quote : undefined;
   const result = closed ? p.pnl ?? null : pnl(p, mark);
   const date = new Date((closed ? p.closed : p.opened) || p.opened);
   return <View style={{ paddingVertical: 16, gap: 10, borderTopWidth: 1, borderColor: colors.border }}>
-    <Row style={{ flexWrap: 'wrap' }}><Row style={{ flexShrink: 1 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={p.direction === 'buy' ? 'arrow-up' : 'arrow-down'} size={18} color={p.direction === 'buy' ? colors.up : colors.down} /></View><View style={{ flexShrink: 1 }}><Label bold>{p.symbol}</Label><Label muted size={12}>{am ? (p.direction === 'buy' ? 'ግዢ' : 'ሽያጭ') : (p.direction === 'buy' ? 'BUY / LONG' : 'SELL / SHORT')} · {p.quantity} {am ? 'አሃድ' : 'units'} · {p.pricingSource === 'moving-demo-v1' ? (am ? 'የልምምድ ዋጋ' : 'MOVING DEMO') : (am ? 'ቋሚ ዋጋ' : 'LEGACY FIXED')}</Label></View></Row><View><Label bold color={result === null ? colors.sub : result < 0 ? colors.down : result > 0 ? colors.up : colors.sub}>{result === null ? (am ? 'ዋጋ አልተገኘም' : 'Price unavailable') : signedMoney(result)}</Label><Label muted size={12} style={{ textAlign: 'right' }}>{result === null ? '—' : closed ? result > 0 ? (am ? 'የተጣራ ትርፍ' : 'WIN · NET P&L') : result < 0 ? (am ? 'የተጣራ ኪሳራ' : 'LOSS · NET P&L') : (am ? 'እኩል' : 'BREAKEVEN') : (am ? 'ከክፍያ በፊት' : 'UNREALIZED · BEFORE FEES')}</Label></View></Row>
+    <Row style={{ flexWrap: 'wrap' }}><Row style={{ flexShrink: 1 }}><View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.raised, alignItems: 'center', justifyContent: 'center' }}><Icon name={p.direction === 'buy' ? 'arrow-up' : 'arrow-down'} size={18} color={p.direction === 'buy' ? colors.up : colors.down} /></View><View style={{ flexShrink: 1 }}><Label bold>{p.symbol}</Label><Label muted size={12}>{am ? (p.direction === 'buy' ? 'ግዢ' : 'ሽያጭ') : (p.direction === 'buy' ? 'BUY / LONG' : 'SELL / SHORT')} · {positionSize(p, am)} · {p.pricingSource === 'moving-demo-v1' ? (am ? 'የልምምድ ዋጋ' : 'MOVING DEMO') : (am ? 'ቋሚ ዋጋ' : 'LEGACY FIXED')}</Label></View></Row><View><Label bold color={result === null ? colors.sub : result < 0 ? colors.down : result > 0 ? colors.up : colors.sub}>{result === null ? (am ? 'ዋጋ አልተገኘም' : 'Price unavailable') : signedMoney(result)}</Label><Label muted size={12} style={{ textAlign: 'right' }}>{result === null ? '—' : closed ? result > 0 ? (am ? 'የተጣራ ትርፍ' : 'WIN · NET P&L') : result < 0 ? (am ? 'የተጣራ ኪሳራ' : 'LOSS · NET P&L') : (am ? 'እኩል' : 'BREAKEVEN') : (am ? 'ከክፍያ በፊት' : 'UNREALIZED · BEFORE FEES')}</Label></View></Row>
     <Row style={{ flexWrap: 'wrap' }}><Label muted size={12}>{am ? 'መክፈቻ' : 'Entry'} {p.entry.toFixed(asset?.precision ?? 2)}{!closed && asset && result !== null ? ` · ${am ? 'ዋጋ' : 'Mark'} ${(mark ?? asset.price).toFixed(asset.precision)}` : ''}</Label><Label muted size={12}>{am ? (closed ? 'የተዘጋበት' : 'የተከፈተበት') : closed ? 'Closed' : 'Opened'} {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</Label></Row>
-    {closed && <Label muted size={12}>{am ? 'የኪሳራ ገደብ' : 'Planned manual stop'} {p.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {p.takeProfit ?? '—'}{p.exit === undefined ? (am ? ' · የመዝጊያ ዋጋ አልተመዘገበም' : ' · Exit not recorded') : ''}</Label>}
+    {closed && <Label bold size={13}>{exitLabel(p, am)}</Label>}
+    <Label muted size={12}>{am ? 'የኪሳራ ገደብ' : 'Stop'} {p.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {p.takeProfit ?? '—'}{closed && p.exit === undefined ? (am ? ' · የመዝጊያ ዋጋ አልተመዘገበም' : ' · Exit not recorded') : ''}</Label>
     {closed && p.exit !== undefined && <Label muted size={12}>{am ? 'መዝጊያ ' : 'Exit '}{p.exit.toFixed(asset?.precision ?? 2)}{p.exitFee !== undefined ? ` · ${am ? 'ክፍያዎች' : 'Fees'} ${money(p.fee + p.exitFee)}` : ''}</Label>}
     {closed && <AppButton label={am ? 'የግብይቴን ማብራሪያ አሳይ' : 'Explain my trade'} variant="secondary" compact onPress={onReview} />}
-    {!closed && <><Label muted size={12}>{am ? 'የተያዘ' : 'Reserved'} {money(asset ? usdNotional({ ...asset, price: p.entry }, p.quantity) : p.entry * p.quantity)} · {am ? 'የኪሳራ ገደብ' : 'Manual stop'} {p.stopLoss ?? '—'} · {am ? 'ግብ' : 'Target'} {p.takeProfit ?? '—'}</Label>
+    <Label muted size={12}>{am ? 'የመግቢያ ማርጂን' : 'Entry margin'} {money(reservedMargin(p))} · {am ? 'ጠቅላላ የመግቢያ ዋጋ' : 'Entry exposure'} {money(asset ? usdNotional({ ...asset, price: p.entry }, p.quantity) : null)}</Label>
+    {!closed && <>
       {!!p.entryPlan?.plannedExit && <Label muted size={12}>{am ? 'የመውጫ ዕቅድ' : 'Planned exit'} · {p.entryPlan.plannedExit}</Label>}
-      <Label muted size={12}>{am ? 'ግቦቹ ለማስታወሻ ብቻ ናቸው። «ግብይቱን ዝጋ» ይምረጡ፣ የመዝጊያ ዋጋውንና ክፍያዎቹን ይመርምሩና ያረጋግጡ።' : 'Targets are reminders. Choose Close position, check the exit price and fees, then confirm to finish.'}</Label>
-      <AppButton label={am ? 'ግብይቱን ዝጋ' : 'Close position'} disabled={result === null} variant="secondary" onPress={onClose} /></>}
+      <Label muted size={12}>{p.automaticExits ? automaticRule(am) : am ? 'ግቦቹ ለማስታወሻ ብቻ ናቸው። «ግብይቱን ዝጋ» ይምረጡ፣ የመዝጊያ ዋጋውንና ክፍያዎቹን ይመርምሩና ያረጋግጡ።' : 'Targets are reminders. Choose Close position, check the exit price and fees, then confirm to finish.'}</Label>
+      <AppButton label={am ? 'ግብይቱን ዝጋ' : 'Close position'} disabled={blocked || result === null} variant="secondary" onPress={onClose} /></>}
   </View>;
 }

@@ -16,7 +16,7 @@ function load(file, imports = {}) {
   return module.exports;
 }
 const market = load('src/lib/market.ts');
-const sim = load('src/lib/simulator.ts', { './market': market });
+const sim = load('src/lib/simulator.ts', { './market': market, './contracts': load('src/lib/contracts.ts') });
 const analytics = load('src/lib/analytics.ts', { './simulator': sim });
 const asset = { ...market.assets[0], price: 1.1 };
 const order = wallet => sim.openOrder(wallet, asset, 'sell', 1000, undefined, undefined, { pricingSource: 'moving-demo-v1' });
@@ -71,6 +71,7 @@ function mount(wallet, view, section) {
   const layout = load('src/lib/responsiveLayout.ts');
   const Portfolio = load('src/app/portfolio.tsx', {
     ...common, '../lib/theme': { useTheme: () => ({ colors: {} }), fonts: {} },
+    '../lib/tradeLabels': require('./support/local.cjs').local()('src/lib/tradeLabels'),
     '../lib/market': market, '../lib/simulator': sim, '../lib/analytics': analytics,
     '../lib/navigation': load('src/lib/navigation.ts'), '../lib/responsiveLayout': layout,
     '../lib/workspace': context, '../lib/demoMarketProvider': { useDemoMarket: () => ({ quotes, ready: true }) },
@@ -114,6 +115,25 @@ test('closing preview follows the quote and applies exactly the shown fees on co
   h.render().find(n => n.type === 'Tabs').onChange('Trade history');
   const row = h.render().find(n => n.type === 'Label' && n.children[0] === 'Exit ');
   assert.equal(row.children.join(''), 'Exit 1.11000 · Fees $0.44');
+});
+
+test('portfolio distinguishes entry margin from exposure and labels automatic risk on open and closed trades', () => {
+  const opened = sim.openOrder(sim.initialWallet, asset, 'buy', 10000, 1.08, undefined, {
+    pricingSource: 'moving-demo-v1', leverage: 10, lots: 0.10, automaticExits: true, quotes: {},
+  });
+  const h = mount(opened);
+  const labels = () => h.render().filter(n => n.type === 'Label').map(n => n.children.join('')).join(' ');
+  assert.match(labels(), /0.1 lots · 10000 units · 1:10/);
+  assert.match(labels(), /Entry margin \$1,100\.00 · Entry exposure \$11,000\.00/);
+  assert.match(labels(), /Free margin \$8,797\.80/);
+  assert.match(labels(), /first simulated quote/);
+  assert.doesNotMatch(labels(), /Targets are reminders/);
+  h.quotes[asset.symbol] = 0.2;
+  assert.match(labels(), /Margin warning/);
+  const closed = sim.closePosition(opened, opened.positions[0].id, 1.079);
+  closed.history[0].exitReason = 'stop-loss';
+  const history = mount(closed,'history');
+  assert.ok(history.render().some(n => n.type === 'Label' && n.children.includes('Automatic stop loss')));
 });
 
 test('history and winners links open the right view, Back restores origin and direct links have a fallback', () => {
