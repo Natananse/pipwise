@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
+import adConfig from '../plugins/adConfig.cjs';
 
 const profiles = {
   // Hosting keeps server credentials in preview; mobile builds use public-only production.
@@ -12,7 +13,7 @@ const profiles = {
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const nonempty = value => typeof value === 'string' && value.trim().length > 0;
 
-function checkAndroidRelease(app, build, profile, errors) {
+function checkAndroidRelease(app, build, profile, env, errors) {
   if (profile === 'testflight') {
     errors.push('Use the preview or production profile for Android. TestFlight is for iOS only.');
     return;
@@ -22,15 +23,18 @@ function checkAndroidRelease(app, build, profile, errors) {
     errors.push('Restore the PipWise expo.extra.eas.projectId before using its remote version counter.');
   }
   const plugin = 'react-native-google-mobile-ads';
-  const entries = Array.isArray(app.plugins) ? app.plugins.filter(item => (Array.isArray(item) ? item[0] : item) === plugin) : [];
-  const ads = entries.length === 1 && Array.isArray(entries[0]) ? entries[0][1] : undefined;
-  if (ads?.androidAppId !== 'ca-app-pub-3677004432811896~1103366397' || ads?.delayAppMeasurementInit !== true) {
-    errors.push('Configure one react-native-google-mobile-ads plugin with the PipWise androidAppId and delayAppMeasurementInit set to true.');
-  }
   const preview = profile === 'preview';
-  const live = preview ? '0' : '1';
-  if (build.env.EXPO_PUBLIC_ADMOB_LIVE !== live) {
-    errors.push(`Set EXPO_PUBLIC_ADMOB_LIVE to "${live}" in the ${profile} Android build profile. Check platform overrides in eas.json.`);
+  const mode = build.env.EXPO_PUBLIC_ADMOB_MODE;
+  const resolved = adConfig.withAndroidAds({ ...app, plugins: Array.isArray(app.plugins) ? app.plugins : [] }, {
+    ...env, ...build.env, EAS_BUILD_PLATFORM: 'android', EAS_BUILD_PROFILE: profile,
+  });
+  const entries = resolved.plugins.filter(item => (Array.isArray(item) ? item[0] : item) === plugin);
+  if ((preview ? mode !== 'test' : !['off', 'production'].includes(mode)) || resolved.extra.ads.mode !== mode) {
+    errors.push('Check EXPO_PUBLIC_ADMOB_MODE. Preview uses test. Store builds default to off. Production requires owner approval and separate valid app, native and rewarded IDs.');
+  }
+  if (resolved.extra.ads.mode === 'off' ? entries.length !== 0 :
+    entries.length !== 1 || !entries[0]?.[1]?.androidAppId || entries[0][1].delayAppMeasurementInit !== true) {
+    errors.push('Remove static AdMob plugins from app.json. The dynamic config must supply the androidAppId and delayAppMeasurementInit only in ad-enabled builds.');
   }
   if (build.autoIncrement !== true && build.android?.autoIncrement !== 'versionCode') {
     errors.push(`Enable autoIncrement for build.${profile} so Android increments the remote versionCode.`);
@@ -98,7 +102,7 @@ export function checkBetaConfig({ appConfig, easConfig, env = {}, profile = 'pre
     if (build.environment !== expected.environment) errors.push(`Set build.${profile}.environment to ${expected.environment} in eas.json.`);
     if (build.developmentClient !== false) errors.push(`Set build.${profile}.developmentClient to false so testers receive a standalone app.`);
     if (build.env?.EXPO_PUBLIC_PREVIEW_ONBOARDING !== '0') errors.push(`Set build.${profile}.env.EXPO_PUBLIC_PREVIEW_ONBOARDING to "0" for returning-user navigation.`);
-    if (targetPlatform === 'android') checkAndroidRelease(app, build, profile, errors);
+    if (targetPlatform === 'android') checkAndroidRelease(app, build, profile, env, errors);
     if (targetPlatform === 'ios' && profile !== 'preview' && build.ios?.simulator === true) errors.push(`Disable build.${profile}.ios.simulator to distribute to physical iPhones.`);
   }
   const effective = { ...env, ...build.env };

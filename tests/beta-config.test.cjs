@@ -12,26 +12,24 @@ const app = {
     name: 'PipWise', slug: 'pipwise', version: '1.2.0', scheme: 'pipwise',
     android: { package: 'io.pipwise.app' }, ios: { bundleIdentifier: 'io.pipwise.app' },
     extra: { eas: { projectId: '65b6f1aa-e283-46bd-8c3c-ad8ba7205c4b' } },
-    plugins: [['react-native-google-mobile-ads', {
-      androidAppId: 'ca-app-pub-3677004432811896~1103366397', delayAppMeasurementInit: true,
-    }]],
+    plugins: [],
   },
 };
 const releaseProfile = (distribution, environment) => ({
   distribution, environment, developmentClient: false, autoIncrement: true,
   env: { EXPO_PUBLIC_PREVIEW_ONBOARDING: '0' },
 });
-const androidProfile = (distribution, buildType, live) => {
+const androidProfile = (distribution, buildType, mode) => {
   const profile = releaseProfile(distribution, 'production');
-  profile.env.EXPO_PUBLIC_ADMOB_LIVE = live;
+  profile.env.EXPO_PUBLIC_ADMOB_MODE = mode;
   return { ...profile, android: { buildType } };
 };
 const easFixture = () => ({
   cli: { appVersionSource: 'remote' },
   build: {
-    preview: androidProfile('internal', 'apk', '0'),
+    preview: androidProfile('internal', 'apk', 'test'),
     testflight: releaseProfile('store', 'production'),
-    production: androidProfile('store', 'app-bundle', '1'),
+    production: androidProfile('store', 'app-bundle', 'off'),
   },
 });
 
@@ -51,19 +49,19 @@ test('Android preflight requires an explicit ad mode and catches platform overri
   for (const profile of ['preview', 'production']) {
     const easConfig = easFixture();
     const build = easConfig.build[profile];
-    const expected = profile === 'preview' ? '0' : '1';
-    const wrong = expected === '0' ? '1' : '0';
-    const env = { ...publicEnv, EXPO_PUBLIC_ADMOB_LIVE: expected };
+    const expected = profile === 'preview' ? 'test' : 'off';
+    const wrong = expected === 'test' ? 'production' : 'test';
+    const env = { ...publicEnv, EXPO_PUBLIC_ADMOB_MODE: expected };
     const check = platform => checkBetaConfig({ appConfig: app, easConfig, env, profile, platform }).errors.join('\n');
     for (const value of [undefined, wrong, true, Number(expected), '']) {
-      build.env.EXPO_PUBLIC_ADMOB_LIVE = value;
-      assert.match(check('android'), /EXPO_PUBLIC_ADMOB_LIVE/);
+      build.env.EXPO_PUBLIC_ADMOB_MODE = value;
+      assert.match(check('android'), /EXPO_PUBLIC_ADMOB_MODE/);
     }
-    build.env.EXPO_PUBLIC_ADMOB_LIVE = expected;
-    build.android.env = { EXPO_PUBLIC_ADMOB_LIVE: wrong };
-    assert.match(check('all'), /EXPO_PUBLIC_ADMOB_LIVE/);
+    build.env.EXPO_PUBLIC_ADMOB_MODE = expected;
+    build.android.env = { EXPO_PUBLIC_ADMOB_MODE: wrong };
+    assert.match(check('all'), /EXPO_PUBLIC_ADMOB_MODE/);
     assert.equal(check('ios'), '');
-    build.android.env = { EXPO_PUBLIC_ADMOB_LIVE: expected, EXPO_PUBLIC_SMTP_PASSWORD: 'hidden-value' };
+    build.android.env = { EXPO_PUBLIC_ADMOB_MODE: expected, EXPO_PUBLIC_SMTP_PASSWORD: 'hidden-value' };
     const errors = check('android');
     assert.match(errors, /EXPO_PUBLIC_SMTP_PASSWORD/);
     assert.doesNotMatch(errors, /hidden-value/);
@@ -78,8 +76,9 @@ test('Android preflight protects the installed app, remote version counter and d
   changed.expo.extra.eas.projectId = '12345678-1234-4234-8234-123456789abc';
   assert.match(check(changed), /android.package/);
   assert.match(check(changed), /projectId/);
-  const [[plugin, settings]] = app.expo.plugins;
-  for (const plugins of [undefined, [plugin], [...app.expo.plugins, plugin],
+  const plugin = 'react-native-google-mobile-ads';
+  const settings = { delayAppMeasurementInit: true };
+  for (const plugins of [[plugin], [plugin, plugin],
     [[plugin, { ...settings, androidAppId: 'unexpected-value' }]],
     [[plugin, { ...settings, delayAppMeasurementInit: false }]]]) {
     const errors = check({ expo: { ...app.expo, plugins } });

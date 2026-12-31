@@ -1,11 +1,19 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { local } = require('./support/local.cjs');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
+// Use names from the installed SDK specs so a misspelled native guard
+// cannot silently disable every ad in an otherwise compatible build.
+const specs = path.resolve('node_modules/react-native-google-mobile-ads/src/specs/modules');
+const nativeModules = new Set(fs.readdirSync(specs).filter(file => file.endsWith('.ts')).flatMap(file =>
+  Array.from(fs.readFileSync(path.join(specs, file), 'utf8').matchAll(/['"](RN(?:GoogleMobileAds|App)\w*Module)['"]/g), match => match[1])));
+
 // Drive the real controller with fake native events. Never request actual ads.
-function setup({ live = false, dev = false, expoGo = false, missingSdk = false } = {}) {
+function setup({ mode = 'test', manifest = { mode }, dev = false, expoGo = false, missingSdk = false } = {}) {
   const events = [];
   const timers = new Map();
   const info = { canRequestAds: true, privacyOptionsRequirementStatus: 'REQUIRED' };
@@ -34,7 +42,17 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
     },
     AdEventType: { ERROR: 'error', CLOSED: 'closed' },
     RewardedAdEventType: { LOADED: 'loaded', EARNED_REWARD: 'earned' },
-    TestIds: { REWARDED: 'test-unit' },
+    TestIds: { REWARDED: 'test-unit', NATIVE: 'native-test-unit' },
+    NativeAdChoicesPlacement: { TOP_RIGHT: 1 },
+    NativeAd: {
+      async createForAdRequest(id, options) {
+        assert.equal(options.requestNonPersonalizedAdsOnly, true);
+        assert.equal(options.adChoicesPlacement, 1);
+        assert.equal(options.startVideoMuted, true);
+        events.push(id);
+        return { destroy() { events.push('destroy'); } };
+      },
+    },
     RewardedAd: {
       createForAdRequest(id, options) {
         events.push(id);
@@ -49,10 +67,10 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
     },
   };
   const api = local({
+    'expo-constants': { __esModule: true, default: { expoConfig: { extra: { ads: manifest } } } },
     expo: { isRunningInExpoGo: () => expoGo },
     'react-native': { AppState: appState, TurboModuleRegistry: { get(name) {
-      assert.equal(name, 'RNGoogleMobileAdsModule');
-      return missingSdk ? null : {};
+      return missingSdk || !nativeModules.has(name) ? null : {};
     } } },
     get 'react-native-google-mobile-ads'() {
       if (missingSdk) events.push('unsafe SDK evaluation');
@@ -60,11 +78,11 @@ function setup({ live = false, dev = false, expoGo = false, missingSdk = false }
     },
   }, {
     __DEV__: dev, AbortController,
-    process: { env: { EXPO_PUBLIC_ADMOB_LIVE: live ? '1' : undefined } },
+    process: { env: { EXPO_PUBLIC_ADMOB_MODE: mode } },
     setTimeout(fn, ms) { timers.set(ms, fn); return ms; },
     clearTimeout(ms) { timers.delete(ms); },
-  })('src/ads/seasonAd.android');
-  const show = signal => api.showSeasonAd(() => events.push('credit'), signal);
+  })('src/ads/learningAds.android');
+  const show = signal => api.showBonusAd(() => events.push('credit'), signal);
   return { api, appState, events, info, listeners, sdk, show, timers };
 }
 
@@ -160,9 +178,9 @@ test('an Android full-screen ad can outlive the timeout in another Activity and 
   assert.equal(timers.size, 0);
 });
 
-test('only a production release selects the live unit and no build rewards a failed show', async () => {
+test('both debug and release preview select test inventory and never reward a failed show', async () => {
   for (const dev of [true, false]) {
-    const { events, listeners, sdk, show } = setup({ live: true, dev });
+    const { events, listeners, sdk, show } = setup({ dev });
     const create = sdk.RewardedAd.createForAdRequest;
     sdk.RewardedAd.createForAdRequest = (...args) => ({
       ...create(...args), show: async () => { throw new Error('Unable to present'); },
@@ -171,7 +189,7 @@ test('only a production release selects the live unit and no build rewards a fai
     await tick();
     listeners.loaded();
     assert.equal(await result, 'unavailable');
-    assert.equal(events[3], dev ? 'test-unit' : 'ca-app-pub-3677004432811896/2224876374');
+    assert.equal(events[3], 'test-unit');
     assert.equal(events.includes('credit'), false);
   }
 });
@@ -210,7 +228,7 @@ test('a stalled SDK initialization can be retried without reviving the old ad re
   assert.equal(timers.size, 0);
   const retry = show();
   await tick();
-  assert.equal(attempts, 2);
+  assert.equal(attempts, 1);
   first.resolve();
   await tick();
   assert.equal(events.filter(x => x === 'load').length, 1);
@@ -282,31 +300,96 @@ test('timing out or cancelling a UMP form never stacks forms or starts an ad aft
   }
 });
 
-test('missing native SDK keeps the Android gate enabled, Expo Go skips it', async () => {
+test('missing native SDK and Expo Go skip all initialization', async () => {
   for (const expoGo of [true, false]) {
     const { api, show, events } = setup({ expoGo, missingSdk: true });
     await api.refreshAdConsent();
-    assert.equal(api.supportsSeasonAds, !expoGo);
+    assert.equal(api.supportsLearningAds, false);
     assert.equal(await show(), 'unavailable');
-    assert.equal(await api.showAdPrivacyOptions(), expoGo ? 'not-required' : 'unavailable');
+    assert.equal(await api.showAdPrivacyOptions(), 'not-required');
     assert.deepEqual(events, []);
   }
 });
 
 test('web and iOS neither load the native SDK nor issue rewards', async () => {
-  const api = local()('src/ads/seasonAd');
-  assert.equal(api.supportsSeasonAds, false);
-  assert.equal(await api.showSeasonAd(() => assert.fail('Unexpected reward')), 'unavailable');
+  const api = local()('src/ads/learningAds');
+  assert.equal(api.supportsLearningAds, false);
+  assert.equal(await api.showBonusAd(() => assert.fail('Unexpected reward')), 'unavailable');
   assert.equal(await api.showAdPrivacyOptions(), 'not-required');
+  assert.equal(await api.loadLearnAd(new AbortController().signal), null);
 });
 
-test('Pipwise production enables the live unit and defers measurement, preview stays on test ads', () => {
+test('native placement shares consent and initialization, invalidates on privacy changes and checks every request', async () => {
+  const { api, events, info, listeners, show } = setup();
+  const signal = new AbortController().signal;
+  const result = await api.loadLearnAd(signal);
+  assert.deepEqual(events, ['update', 'consent', 'initialize', 'native-test-unit']);
+  const unsubscribe = api.onPrivacyChange(() => result.ad.destroy());
+  assert.equal(await api.showAdPrivacyOptions(), 'shown');
+  unsubscribe();
+  assert.deepEqual(events.slice(-2), ['destroy', 'privacy']);
+  info.canRequestAds = false;
+  assert.equal(await api.loadLearnAd(signal), null);
+  assert.equal(events.filter(x => x === 'native-test-unit').length, 1);
+  info.canRequestAds = true;
+  const watching = show();
+  await tick();
+  listeners.error();
+  assert.equal(await watching, 'unavailable');
+  assert.equal(events.filter(x => x === 'initialize').length, 1);
+});
+
+test('native no fill and offline return no placement, aborted and expired loads release late ads', async () => {
+  for (const reason of ['no fill', 'offline', 'abort', 'timeout']) {
+    const { api, sdk, timers, events } = setup();
+    const owner = new AbortController();
+    const delayed = Promise.withResolvers();
+    sdk.NativeAd.createForAdRequest = () => delayed.promise;
+    const result = api.loadLearnAd(owner.signal);
+    await tick();
+    if (reason === 'timeout') timers.get(20000)();
+    else if (reason === 'abort') owner.abort();
+    else delayed.reject(new Error(reason));
+    assert.equal(await result, null);
+    delayed.resolve({ destroy() { events.push('destroy'); } });
+    await tick();
+    assert.equal(events.includes('destroy'), ['abort', 'timeout'].includes(reason));
+    assert.equal(timers.size, 0);
+  }
+});
+
+test('off, missing, inconsistent and development production configurations do not import the SDK', async () => {
+  for (const options of [
+    { mode: 'off' }, { mode: 'invalid' }, { mode: 'production' }, { manifest: {} },
+    { mode: 'production', dev: true, manifest: { mode: 'production', nativeUnit: 'ignored', rewardedUnit: 'ignored' } },
+    { mode: 'test', manifest: { mode: 'production' } }, { expoGo: true },
+  ]) {
+    const { api, events, show } = setup(options);
+    await api.refreshAdConsent();
+    assert.equal(api.supportsLearningAds, false);
+    assert.equal(await api.loadLearnAd(new AbortController().signal), null);
+    assert.equal(await show(), 'unavailable');
+    assert.deepEqual(events, []);
+  }
+});
+
+test('test ads have a sample app ID, automatic measurement is delayed and store builds ship without the SDK', () => {
   const { expo } = require('../app.json');
   const { build } = require('../eas.json');
-  const [, plugin] = expo.plugins.find(entry => entry[0] === 'react-native-google-mobile-ads');
-  assert.equal(expo.android.package, 'io.pipwise.app');
-  assert.equal(plugin.androidAppId, 'ca-app-pub-3677004432811896~1103366397');
-  assert.equal(plugin.delayAppMeasurementInit, true);
-  assert.equal(build.production.env.EXPO_PUBLIC_ADMOB_LIVE, '1');
-  assert.equal(build.preview.env.EXPO_PUBLIC_ADMOB_LIVE, '0');
+  const { withAndroidAds, androidAds } = require('../plugins/adConfig.cjs');
+  const google = 'react-native-google-mobile-ads';
+  const plugin = config => config.plugins.find(entry => entry[0] === google);
+  const preview = withAndroidAds(expo, build.preview.env);
+  assert.deepEqual(plugin(preview), [google, { androidAppId: 'ca-app-pub-3940256099942544~3347511713', delayAppMeasurementInit: true }]);
+  assert.equal(preview.extra.ads.mode, 'test');
+  assert.equal(build.production.env.EXPO_PUBLIC_ADMOB_MODE, 'off');
+  assert.equal(build.testflight.env.EXPO_PUBLIC_ADMOB_MODE, 'off');
+  for (const env of [{}, build.production.env, build.testflight.env, { ...build.preview.env, EAS_BUILD_PLATFORM: 'ios' }]) {
+    assert.equal(plugin(withAndroidAds(expo, env)), undefined);
+    assert.equal(androidAds(env).mode, 'off');
+  }
+  const invalid = { EXPO_PUBLIC_ADMOB_MODE: 'production', ADMOB_PRODUCTION_ENABLED: '1', EAS_BUILD_PROFILE: 'production' };
+  assert.equal(androidAds(invalid).mode, 'off');
+  assert.equal(androidAds({ ...invalid, ADMOB_ANDROID_APP_ID: plugin(preview)[1].androidAppId }).mode, 'off');
+  assert.equal(androidAds({ ...build.preview.env, EAS_BUILD_PROFILE: 'production' }).mode, 'off');
 });
