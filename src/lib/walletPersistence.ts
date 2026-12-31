@@ -1,5 +1,6 @@
 import { assets, usdNotional } from './market';
-import type { Position, Wallet } from './simulator';
+import { automaticReason, exitBreakdown, orderCost, type Position, type Wallet } from './simulator';
+import { contractFor, lotQuantity } from './contracts';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -7,6 +8,32 @@ const positive = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0;
 const timestamp = (value: unknown): value is string =>
   typeof value === 'string' && value.length > 0 && Number.isFinite(Date.parse(value));
+
+function validContract(p: Position, closed: boolean) {
+  if (p.contractVersion === undefined) {
+    // No inference from the old target fields. Legacy positions never opt in.
+    return p.lots === undefined && p.leverage === undefined && p.entryMargin === undefined
+      && p.automaticExits === undefined && p.exitReason === undefined;
+  }
+  if (p.contractVersion !== 1 || p.pricingSource !== 'moving-demo-v1' ||
+    !positive(p.lots) || !positive(p.leverage) || !positive(p.entryMargin) ||
+    !contractFor(p.symbol).leverages.includes(p.leverage) || typeof p.automaticExits !== 'boolean' ||
+    (p.automaticExits && p.stopLoss === undefined && p.takeProfit === undefined) ||
+    (p.stopLoss !== undefined && (p.direction === 'buy' ? p.stopLoss >= p.entry : p.stopLoss <= p.entry)) ||
+    (p.takeProfit !== undefined && (p.direction === 'buy' ? p.takeProfit <= p.entry : p.takeProfit >= p.entry))) return false;
+  try {
+    if (p.quantity !== lotQuantity(p.symbol, p.lots)) return false;
+    const asset = assets.find(a => a.symbol === p.symbol)!;
+    const { margin, fee } = orderCost({ ...asset, price: p.entry }, p.quantity, p.leverage);
+    if (p.entryMargin !== margin || p.fee !== fee || fee <= 0) return false;
+    if (!closed) return p.exitReason === undefined;
+    if (!positive(p.exit) || !positive(p.exitFee)) return false;
+    const trigger = automaticReason(p, p.exit);
+    if (trigger ? p.exitReason !== trigger : p.exitReason !== 'manual' && !(p.exitReason === 'stop-out' && p.leverage > 1)) return false;
+    const { exitFee, net } = exitBreakdown(p, p.exit);
+    return p.exitFee === exitFee && p.pnl === net;
+  } catch { return false; }
+}
 
 /** Validate saved trades before portfolio arithmetic or date formatting uses them. */
 function isSavedPosition(value: unknown, closed: boolean): value is Position {
@@ -37,7 +64,8 @@ function isSavedPosition(value: unknown, closed: boolean): value is Position {
   } else if (value.closed !== undefined || value.pnl !== undefined || value.exit !== undefined) return false;
   const asset = assets.find(asset => asset.symbol === value.symbol)!;
   // A finite dollar collateral alone does not rule out an overflowing FX gain.
-  return positive(usdNotional({ ...asset, price: value.entry }, value.quantity))
+  return validContract(value as Position, closed)
+    && positive(usdNotional({ ...asset, price: value.entry }, value.quantity))
     && Number.isFinite(value.quantity * Math.max(value.entry, asset.price * 1.5));
 }
 
@@ -50,6 +78,7 @@ export function isSavedWallet(value: unknown): value is Wallet {
   const history = value.history as Position[];
   const ids = [...positions, ...history].map(position => position.id);
   const reserved = positions.reduce((sum, position) => {
+    if (position.entryMargin !== undefined) return sum + position.entryMargin;
     const asset = assets.find(asset => asset.symbol === position.symbol)!;
     return sum + usdNotional({ ...asset, price: position.entry }, position.quantity);
   }, 0);

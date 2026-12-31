@@ -57,7 +57,8 @@ export function validSnapshot(value: unknown): value is ProgressSnapshot {
     }
     const trades = [...v.wallet.positions, ...v.wallet.history];
     if (new Set(trades.map(p => p.id)).size !== trades.length || trades.some(p =>
-      !only(p, ['id','symbol','direction','quantity','entry','fee','opened','stopLoss','takeProfit','closed','pnl','pricingSource','exit','exitFee','entryPlan','journal'])
+      !only(p, ['id','symbol','direction','quantity','entry','fee','opened','stopLoss','takeProfit','closed','pnl','pricingSource','exit','exitFee','entryPlan','journal',
+        'contractVersion','lots','leverage','entryMargin','automaticExits','exitReason'])
       || (p.entryPlan && !only(p.entryPlan, ['quantity','reason','plannedExit','lossLimit']))
       || (p.journal && !only(p.journal, ['reviewedAt','answer','note','emotion'])))) return false;
     const moving = v.wallet.positions.some(p => p.pricingSource === 'moving-demo-v1');
@@ -94,8 +95,10 @@ function preservesTrades(previous: Wallet, next: Wallet) {
       && saved.opened === trade.opened && saved.entry === trade.entry && saved.quantity === trade.quantity
       && saved.fee === trade.fee && saved.pricingSource === trade.pricingSource
       && saved.stopLoss === trade.stopLoss && saved.takeProfit === trade.takeProfit
+      && saved.contractVersion === trade.contractVersion && saved.lots === trade.lots && saved.leverage === trade.leverage
+      && saved.entryMargin === trade.entryMargin && saved.automaticExits === trade.automaticExits
       && (!trade.closed || (saved.closed === trade.closed && saved.exit === trade.exit
-        && saved.exitFee === trade.exitFee && saved.pnl === trade.pnl));
+        && saved.exitFee === trade.exitFee && saved.pnl === trade.pnl && saved.exitReason === trade.exitReason));
   };
   // Closing a trade or editing/removing private notes is allowed.
   return previous.positions.every(retained) && previous.history.every(retained);
