@@ -2,7 +2,7 @@
 export type ChartViewport = { start: number; count: number };
 export type ChartPlotRect = { left: number; top: number; width: number; height: number };
 export type ChartCandle = { time: number; open: number; high: number; low: number; close: number };
-export type ChartLayout = { left: number; top: number; width: number; height: number; precision: number };
+export type ChartLayout = { left: number; top: number; width: number; height: number; precision: number; replay?: boolean };
 
 /** A cached, contiguous OHLC interval, including ordered line/average extrema. */
 export type ChartBucket = {
@@ -266,7 +266,8 @@ export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartV
   const bucketCount = Math.min(renderLength, limit);
   const rawSpacing = layout.width / Math.max(1, current.count - 1);
   result.spacing = rawSpacing * Math.max(1, Math.floor(renderLength / bucketCount));
-  result.candleWidth = Math.min(16, result.spacing * 0.62);
+  // Replay uses filled bodies without an outline. Leave Trade and its gesture projection unchanged.
+  result.candleWidth = Math.min(inputLayout.replay ? 10 : 16, result.spacing * 0.62);
   result.renderedBars = bucketCount;
   let firstLineX = 0;
   let lastLineX = 0;
@@ -283,7 +284,7 @@ export function buildChartGeometry(prepared: PreparedChartData, viewport: ChartV
       const left = coordinate(x - result.candleWidth / 2);
       const right = coordinate(x + result.candleWidth / 2);
       // Thin bodies and dojis straddle their actual price instead of extending below it.
-      const half = Math.max(Math.min(0.65, layout.height / 2), Math.abs(openY - closeY) / 2);
+      const half = Math.max(Math.min(inputLayout.replay ? 0.5 : 0.65, layout.height / 2), Math.abs(openY - closeY) / 2);
       const top = coordinate((openY + closeY) / 2 - half);
       const bottom = coordinate((openY + closeY) / 2 + half);
       const body = `M${left},${top}L${right},${top}L${right},${bottom}L${left},${bottom}Z`;

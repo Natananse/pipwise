@@ -256,6 +256,25 @@ test('SMA7 uses completed closes only while the forming candle stays visible', (
   near(prepareChartData(fixture).averages[8], 858 / 7);
 });
 
+test('replay caps zoomed bodies and centers one-dp dojis without changing the Trade projection', () => {
+  const flat = Array.from({ length: 40 }, (_, i) => ({ time: i, open: 11, close: 11, low: 10, high: 12 }));
+  const prepared = prepareChartData(flat);
+  for (const count of [12, 20.5, 40]) {
+    const view = initialViewport(flat.length, count);
+    const trade = buildChartGeometry(prepared, view, layout, true);
+    const replay = buildChartGeometry(prepared, view, { ...layout, replay: true }, true);
+    assert.equal(trade.candleWidth, Math.min(16, trade.spacing * 0.62));
+    assert.equal(replay.candleWidth, Math.min(10, trade.spacing * 0.62));
+    for (const key of ['upWickPath', 'averagePath', 'linePath', 'lastX', 'lastY', 'lastIndex', 'spacing'])
+      assert.equal(replay[key], trade[key]);
+    const body = points(replay.upBodyPath);
+    const wick = points(replay.upWickPath);
+    near(body[2].y - body[0].y, 1, 0.001);
+    near((body[0].x + body[1].x) / 2, wick[0].x, 0.001);
+    near((body[0].y + body[2].y) / 2, (wick[0].y + wick[1].y) / 2, 0.001);
+  }
+});
+
 test('vertical panning keeps the last price on the shared scale and doji bodies centered', () => {
   const flat = Array.from({length:28},(_,i)=>({time:i, open:11, close:11, low:11, high:11}));
   const prepared = prepareChartData(flat);
