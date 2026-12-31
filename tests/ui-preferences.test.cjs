@@ -106,11 +106,26 @@ test('a timed-out read cannot commit its late value after a newer successful ret
   assert.equal(h.store.getSnapshot().rotation, 'auto'); assert.equal(h.store.getSnapshot().immersive, false);
 });
 
-test('an explicit immersive choice survives an upgrade, while the default keeps tabs visible', async () => {
+test('an explicit immersive choice survives an upgrade, independently of auto-hidden app navigation', async () => {
   for (const immersive of [true, false]) {
     const h = fixture({ raw: JSON.stringify({ version: 1, rotation: 'auto', immersive }) });
     await h.store.load();
     assert.equal(h.store.getSnapshot().immersive, immersive);
     assert.equal(h.writes.length, 0);
   }
+});
+
+test('always visible navigation and the first hint survive rotation changes and relaunch', async () => {
+  const h = fixture();
+  await h.store.load();
+  assert.ok(!h.store.getSnapshot().alwaysShowNavigation);
+  await h.store.save({ navigationHintSeen: true, alwaysShowNavigation: true });
+  await h.store.setRotation('portrait');
+  const next = fixture({ raw: h.saved });
+  await next.store.load();
+  assert.equal(next.store.getSnapshot().navigationHintSeen,true);
+  assert.equal(next.store.getSnapshot().alwaysShowNavigation,true);
+  await next.store.save({ alwaysShowNavigation:false });
+  assert.equal(JSON.parse(next.saved).alwaysShowNavigation,false);
+  await assert.rejects(next.store.save({ alwaysShowNavigation:'yes' }));
 });
