@@ -4,6 +4,16 @@ Educational markets app with provider charts and a separate virtual trading simu
 
 The current Android work is **1.2.0**. The [1.1 release report](docs/PIPWISE_1_1_RELEASE.md), [bug register](docs/PIPWISE_1_1_AUDIT.md) and [emulator screenshots](docs/evidence/1.1/README.md) document the previous candidate.
 
+For this build, see the [mobile upgrade report](docs/MOBILE_UPGRADE.md), [screenshot gallery](docs/evidence/mobile-upgrade/index.html), [simulator rules](docs/SIMULATOR_RULES.md) and [owner release checklist](docs/MOBILE_RELEASE_CHECKLIST.md).
+
+## Test ads in Learn
+
+All 83 lessons and trading practice are free. Store builds currently ship with ads **off**. The Android preview APK uses **Google test ads** with no earnings. Web, iOS and Expo Go skip the ads SDK.
+
+For an Android phone with USB debugging and a local Android toolchain, use a clean generated native project. In PowerShell run `$env:EXPO_PUBLIC_ADMOB_MODE = "test"`, then `pnpm exec expo run:android --device` from that same shell. Keep Metro in the same mode. Regenerate native configuration and rebuild when switching modes. A JavaScript reload alone cannot change the installed native library or app ID.
+
+Open Learn, then fully quit and relaunch. Finish a lesson to try **Watch ad** or **No thanks** for the optional trading-fees exercise. Complete two chapters and scroll below the learning path for the native placement. Check **Settings → Ad privacy options** where required. See [AdMob setup, device checks and launch checklist](docs/REWARDED_RELEASE.md) for consent, reporting and activation requirements. Test configuration and automated checks alone do not establish a verified impression on a physical device.
+
 ## Try backup and restore
 
 Open **Profile → Settings → Backup & restore**.
