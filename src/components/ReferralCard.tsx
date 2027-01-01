@@ -33,7 +33,7 @@ export function ReferralCard({ compact = false }: { compact?: boolean }) {
       <Text selectable accessibilityLabel="PipWise invitation link" style={{ fontFamily: fonts.medium, fontSize: 12, color: c.muted, minHeight: 40, paddingVertical: 11 }}>{inviteLink}</Text>
     </View>
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: sharing, busy: sharing }} disabled={sharing} onPress={() => { void share(); }} style={({ pressed }) => ({ minHeight: 55, borderRadius: 20, backgroundColor: c.green, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 9, opacity: pressed ? 0.75 : 1 })}>
-      {sharing ? <ActivityIndicator color="#233F69" /> : <><Icon name={Platform.OS === 'web' ? 'copy-outline' : 'share-social-outline'} size={19} color="#233F69" /><Label bold size={15} color="#233F69">{Platform.OS === 'web' ? 'Copy invite link' : 'Share invite link'}</Label></>}
+      {sharing ? <ActivityIndicator color="#0F4731" /> : <><Icon name={Platform.OS === 'web' ? 'copy-outline' : 'share-social-outline'} size={19} color="#0F4731" /><Label bold size={15} color="#0F4731">{Platform.OS === 'web' ? 'Copy invite link' : 'Share invite link'}</Label></>}
     </Pressable>
     {!!message && <View accessibilityRole="alert"><Label size={11} color={c.ink} style={{ textAlign: 'center' }}>{message}</Label></View>}
   </View>;

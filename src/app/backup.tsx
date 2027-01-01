@@ -75,7 +75,7 @@ export default function BackupScreen() {
     <Label color={c.ink}>{t('Could not load or save your local progress. Keep PipWise open and retry before syncing or restoring.', 'በመሣሪያዎ ላይ ያለውን ሂደት መጫን ወይም ማስቀመጥ አልተቻለም። PipWiseን ሳይዘጉ ከማመሳሰልዎ ወይም ከመመለስዎ በፊት እንደገና ይሞክሩ።')}</Label>
     <AppButton label={t('Retry local progress', 'የሂደት መረጃውን እንደገና ይሞክሩ')} disabled={busy || course.saving || practice.saving} variant="secondary" onPress={retryLocal} />
   </View> : !ready ? <Label muted>{t('Waiting for your local progress to finish saving or loading.', 'መረጃዎ እስኪቀመጥ ወይም እስኪጫን ይጠብቁ።')}</Label> : null;
-  const showStatus = (code: string) => <View accessibilityLiveRegion="polite" style={{ backgroundColor: ['SYNCED','DELETED','RESTORED'].includes(code) ? '#EAF1FF' : '#FFF0E1', padding: 14, borderRadius: 18 }}>
+  const showStatus = (code: string) => <View accessibilityLiveRegion="polite" style={{ backgroundColor: ['SYNCED','DELETED','RESTORED'].includes(code) ? '#E2F3E3' : '#FFF0E1', padding: 14, borderRadius: 18 }}>
     <Label color={c.ink}>{(messages[code] ?? messages.UNAVAILABLE)[am ? 1 : 0]}</Label></View>;
   const incoming = guest ? imported : remote?.data;
   const showCounts = (data: Pick<ProgressSnapshot, 'completed'|'wallet'>) => {
@@ -93,14 +93,14 @@ export default function BackupScreen() {
       <IconButton name="arrow-back" label={t('Back', 'ተመለስ')} onPress={() => router.canGoBack() ? router.back() : router.replace('/settings')} />
       <View accessibilityRole="header" style={{ flex: 1 }}><Label size={24} bold>{t('Backup & restore', 'ምትኬና መልሶ ማግኛ')}</Label></View>
     </View>
-    <View style={{ backgroundColor: '#102039', padding: 22, gap: 10, borderRadius: 24 }}>
-      <Icon name={guest ? 'phone-portrait-outline' : 'cloud-outline'} size={30} color="#A9C9FF" />
+    <View style={{ backgroundColor: '#19211C', padding: 22, gap: 10, borderRadius: 24 }}>
+      <Icon name={guest ? 'phone-portrait-outline' : 'cloud-outline'} size={30} color="#C8F169" />
       <Label bold size={21} color="white">{guest ? t('Demo on this phone', 'በዚህ ስልክ ላይ ያለ ልምምድ') : t('Your signed-in practice', 'የመለያዎ ልምምድ')}</Label>
-      <Label color="#A9C9FF">{showCounts(work)}</Label>
-      <Label color="#D4DDEC">{t('Includes lesson answers, legacy season credits, puzzles, saved markets, trades and private journal notes. Excludes sign-in details and imported files.', 'የትምህርት መልሶች፣ የቀድሞ የዙር ክሬዲቶች፣ ልምምዶች፣ የተቀመጡ ገበያዎች፣ ግብይቶችና የግል ማስታወሻዎች ይካተታሉ። የመግቢያ መረጃና ያስገቧቸው ፋይሎች አይካተቱም።')}</Label>
+      <Label color="#C8F169">{showCounts(work)}</Label>
+      <Label color="#E1E6DF">{t('Includes lesson answers, legacy season credits, puzzles, saved markets, trades and private journal notes. Excludes sign-in details and imported files.', 'የትምህርት መልሶች፣ የቀድሞ የዙር ክሬዲቶች፣ ልምምዶች፣ የተቀመጡ ገበያዎች፣ ግብይቶችና የግል ማስታወሻዎች ይካተታሉ። የመግቢያ መረጃና ያስገቧቸው ፋይሎች አይካተቱም።')}</Label>
     </View>
     {!sheet && (warning || actions.notice) ? showStatus(warning || actions.notice) : null}
-    {!!file && <View accessibilityLiveRegion="polite"><Label bold color="#415C81">{t('Saved and verified', 'ተቀምጧል እና ተረጋግጧል')} · {file}</Label></View>}
+    {!!file && <View accessibilityLiveRegion="polite"><Label bold color="#175337">{t('Saved and verified', 'ተቀምጧል እና ተረጋግጧል')} · {file}</Label></View>}
     {!sheet && localStatus}
     {guest && Platform.OS === 'android' ? <>
       <ReferenceCard>
@@ -126,7 +126,7 @@ export default function BackupScreen() {
       {sheet !== 'delete' && localStatus}
       {sheet === 'key' ? <>
         <Label>{t('Press and hold to copy this key. Save it privately before continuing. PipWise cannot recover it.', 'ቁልፉን ለመቅዳት ተጭነው ይቆዩ። ሳይቀጥሉ በሚስጥር ያስቀምጡት። PipWise ሊመልሰው አይችልም።')}</Label>
-        <Text selectable style={{ fontFamily: 'monospace', color: '#102039', backgroundColor: '#EAF1FF', padding: 16, fontSize: 16, borderRadius: 12 }}>{secret}</Text>
+        <Text selectable style={{ fontFamily: 'monospace', color: '#19211C', backgroundColor: '#EDF2E8', padding: 16, fontSize: 16, borderRadius: 12 }}>{secret}</Text>
         <AppButton label={t('Key saved · Choose folder', 'ቁልፉ ተቀምጧል · አቃፊ ይምረጡ')} disabled={!ready} busy={busy} onPress={() => run(async () => {
           const data = snapshotOf(work, course.value, practice.value, demoMarket.stringify());
           const name = await exportDemo(data, secret);

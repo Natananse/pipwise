@@ -24,9 +24,9 @@ type Layout = { width: number; height: number; plotW: number; precision: number;
 export type ChartPlotLevel = { label: string; price: number; color: string };
 
 /** A bounded number of SVG nodes; gesture updates only their native animated props. */
-export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, latestPrice, frame, mode, average, terminal, area, paint, levels, tradeStyle = false, priceOffset, verticalPan = false, showLevels = true, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
+export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepared, viewport, crosshair, gesture, width, height, plotW, precision, latestPrice, frame, mode, average, terminal, area, paint, levels, tradeStyle = false, replay = false, priceOffset, verticalPan = false, showLevels = true, axisFontSize = 9, averageColor = '#EFAD43' }: Values & Layout & {
   gesture: ReturnType<typeof useChartGestures>['gesture'];
-  tradeStyle?: boolean; priceOffset?: SharedValue<number>; verticalPan?: boolean; showLevels?: boolean;
+  tradeStyle?: boolean; replay?: boolean; priceOffset?: SharedValue<number>; verticalPan?: boolean; showLevels?: boolean;
   frame: string; mode: string; average: boolean; terminal: boolean; area: boolean; paint: Paint; levels: ChartPlotLevel[]; axisFontSize?: number; averageColor?: string;
 }) {
   const id = useId().replace(/:/g, '');
@@ -34,7 +34,7 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
   const bottom = height - 32;
   const geometry = useDerivedValue(() => buildChartGeometry(
     prepared.value, viewport.value,
-    { left: 8, top, width: Math.max(1, plotW - 16), height: bottom - top, precision },
+    { left: 8, top, width: Math.max(1, plotW - 16), height: bottom - top, precision, replay },
     average, Math.max(16, Math.min(180, Math.floor(plotW / 1.5))), priceOffset?.value ?? 0,
     mode === 'Line' ? 'Line' : 'Candles',
   ));
@@ -84,8 +84,8 @@ export const InteractiveChartPlot = memo(function InteractiveChartPlot({ prepare
             </> : <>
               <AnimatedPath animatedProps={upWickProps} stroke={paint.up} strokeWidth={1} fill="none" />
               <AnimatedPath animatedProps={downWickProps} stroke={paint.down} strokeWidth={1} fill="none" />
-              <AnimatedPath animatedProps={upProps} stroke={paint.up} strokeWidth={0.8} fill="none" />
-              <AnimatedPath animatedProps={downProps} stroke={paint.down} strokeWidth={0.8} fill={paint.down} />
+              <AnimatedPath animatedProps={upProps} stroke={replay ? 'none' : paint.up} strokeWidth={0.8} fill={replay ? paint.up : 'none'} />
+              <AnimatedPath animatedProps={downProps} stroke={replay ? 'none' : paint.down} strokeWidth={0.8} fill={paint.down} />
             </>}
             {average && <AnimatedPath animatedProps={averageProps} stroke={averageColor} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />}
             <AnimatedLine animatedProps={priceLineProps} x1={0} x2={plotW} stroke={tradeStyle ? paint.text : paint.price} strokeDasharray="4 4" strokeWidth={1} />

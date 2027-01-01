@@ -16,7 +16,7 @@ import { assets, type Candle } from '../lib/market';
 import { marketTimeframes, timeframeMilliseconds, type MarketTimeframe } from '../lib/marketTypes';
 import { useSession } from '../lib/session';
 import { useWorkspace } from '../lib/workspace';
-import { useTheme } from '../lib/theme';
+import { ThemeSurface } from '../lib/theme';
 import { fitChartHeight, responsiveLayout } from '../lib/responsiveLayout';
 
 const format = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 8 });
@@ -28,7 +28,7 @@ type Study = {
 
 export default function ChartCoach() {
   const { session } = useSession();
-  return <CoachScreen key={session ? 'user:' + session.user.id : 'demo'} />;
+  return <ThemeSurface tone="light"><CoachScreen key={session ? 'user:' + session.user.id : 'demo'} /></ThemeSurface>;
 }
 
 function CoachScreen() {
@@ -53,7 +53,6 @@ function CoachScreen() {
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  const { colors } = useTheme();
   const pickerLock = useRef(false);
   const request = useRef<AbortController | null>(null);
   const [consent, setConsent] = useState<object | null>(null);
@@ -193,8 +192,8 @@ function CoachScreen() {
     }
   };
 
-  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'left', 'right', 'bottom']}>
-    <ScreenSystemBars style={colors.bg === colors.darkBg ? 'light' : 'dark'} backgroundColor={colors.bg} />
+  return <SafeAreaView style={{ flex: 1, backgroundColor: '#F5F7FA' }} edges={['top', 'left', 'right', 'bottom']}>
+    <ScreenSystemBars style="dark" backgroundColor="#F5F7FA" />
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
     <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={false} contentContainerStyle={{ padding: layout.compactHeight ? 12 : 20, paddingBottom: 50, gap: layout.compactHeight ? 12 : 18, maxWidth: 760, width: '100%', alignSelf: 'center' }}>
       <Row style={{ flexWrap: 'wrap' }}><AppButton compact variant="ghost" label={am ? 'ተመለስ' : 'Back'} icon="arrow-back" onPress={() => router.back()} /><Badge>{am ? 'የገበታ አሰልጣኝ · ነጻ ልምምድ' : 'CHART COACH · FREE LOCAL STUDIES'}</Badge></Row>

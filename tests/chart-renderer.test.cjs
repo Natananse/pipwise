@@ -37,7 +37,7 @@ function candles(length) {
 
 // Runs the actual renderer/readout functions with deterministic hook lifetimes,
 // UI reactions and delayed completions. It does not model native SVG or touch delivery.
-function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false, inspectionOnly = false, latestPrice, plotW = 280 } = {}) {
+function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = '1h', reducedMotion = false, inspectionOnly = false, latestPrice, plotW = 280, replay = false } = {}) {
   const math = load('src/lib/chartViewport.ts');
   const records = [], rnJobs = [], timers = new Map(), delayCalls = [];
   let current, now = 1000, revision = 0, publications = 0, cancelled = 0;
@@ -161,7 +161,7 @@ function fixture({ length = 40, viewport = { start: 2.3, count: 12.4 }, frame = 
     }
     dueTimers(); flushRN();
   }
-  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, latestPrice, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
+  const plot = mount(renderer.InteractiveChartPlot, { ...values, ...layout, latestPrice, replay, gesture: {}, mode: 'Candles', average: true, terminal: false, area: true, paint, levels: [] });
   const axesNode = walk(plot.tree, node => node.type?.name === 'ChartAxes')[0];
   assert.ok(axesNode, 'Actual plot must include its private axes component');
   const axes = mount(axesNode.type, axesNode.props);
@@ -199,6 +199,26 @@ test('large histories keep a bounded path tree with clipped geometry and hollow/
   assert.ok(renderedBars <= 180, `Unexpected ${renderedBars} candle bodies for the plot's bounded budget`);
   const priceLabels = walk(large.axes.tree, (node, parents) => node.type === 'Text' && node.props.x > 280 && !parents.some(parent => parent.props.clipPath));
   assert.equal(priceLabels.length, 6, 'Five axis ticks and the price badge remain outside the clip');
+});
+
+test('only replay uses narrow filled bodies at maximum zoom while preserving inspection and color', () => {
+  const viewport = { start: 0, count: 12 };
+  const normal = fixture({ viewport, plotW: 600 });
+  const replay = fixture({ viewport, plotW: 600, replay: true });
+  const bodies = h => walk(h.plot.tree, n => n.type === 'Animated.Path' && n.props.animatedProps.d.includes('Z'));
+  const bodyWidth = n => {
+    const [left, right] = [...n.props.animatedProps.d.matchAll(/[ML](-?[\d.]+),/g)].map(m => Number(m[1]));
+    return right - left;
+  };
+  for (const path of bodies(normal)) assert.ok(Math.abs(bodyWidth(path) - 16) < 0.001);
+  const bars = bodies(replay);
+  assert.equal(bars.length, 2);
+  assert.deepEqual(bars.map(n => n.props.fill), [replay.paint.up, replay.paint.down]);
+  for (const path of bars) {
+    assert.ok(Math.abs(bodyWidth(path) - 10) < 0.001);
+    assert.equal(path.props.stroke, 'none');
+  }
+  assert.equal(text(replay.readout.tree), text(normal.readout.tree));
 });
 
 test('fractional windows use the same final visible candle for the price marker and OHLC', () => {

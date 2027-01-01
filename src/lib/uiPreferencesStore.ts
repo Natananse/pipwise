@@ -2,7 +2,7 @@ import { createPersistenceQueue } from './persistence';
 import { withStartupTimeout } from './startupTasks';
 
 export type RotationPreference = 'auto' | 'portrait';
-export type UiPreferences = { rotation: RotationPreference; immersive: boolean; alwaysShowNavigation?: boolean; navigationHintSeen?: boolean };
+export type UiPreferences = { rotation: RotationPreference; immersive: boolean };
 export type UiPreferencesSnapshot = UiPreferences & { loaded: boolean; error: string; saving: boolean };
 type Storage = { getItem: (key: string) => Promise<string | null>; setItem: (key: string, value: string) => Promise<void> };
 export const UI_PREFERENCES_KEY = 'pipwise.ui-preferences.v1';
@@ -17,11 +17,9 @@ export function parseUiPreferences(raw: string | null): UiPreferences {
   const data = value as Record<string, unknown>;
   if ((data.version !== undefined && data.version !== 1)
     || (data.rotation !== undefined && data.rotation !== 'auto' && data.rotation !== 'portrait')
-    || (data.alwaysShowNavigation !== undefined && typeof data.alwaysShowNavigation !== 'boolean')
-    || (data.navigationHintSeen !== undefined && typeof data.navigationHintSeen !== 'boolean')
     || (data.immersive !== undefined && typeof data.immersive !== 'boolean')) throw new Error(readError);
-  return { rotation: data.rotation === 'portrait' ? 'portrait' : 'auto', immersive: data.immersive === true,
-    ...(data.alwaysShowNavigation ? { alwaysShowNavigation: true } : {}), ...(data.navigationHintSeen ? { navigationHintSeen: true } : {}) };
+  // Legacy menu preferences have no effect on the permanently visible tabs.
+  return { rotation: data.rotation === 'portrait' ? 'portrait' : 'auto', immersive: data.immersive === true };
 }
 
 /** Independent display settings use the same deletion-aware physical write queue as the workspace. */
@@ -61,8 +59,6 @@ export function createUiPreferencesStore(storage: Storage) {
   };
   const save = async (patch: Partial<UiPreferences>) => {
     if ((patch.rotation !== undefined && patch.rotation !== 'auto' && patch.rotation !== 'portrait')
-      || (patch.alwaysShowNavigation !== undefined && typeof patch.alwaysShowNavigation !== 'boolean')
-      || (patch.navigationHintSeen !== undefined && typeof patch.navigationHintSeen !== 'boolean')
       || (patch.immersive !== undefined && typeof patch.immersive !== 'boolean')) throw new Error(writeError);
     const currentGeneration = generation;
     if (!snapshot.loaded) await load();
@@ -74,8 +70,7 @@ export function createUiPreferencesStore(storage: Storage) {
     publish({ saving: true, error: '' });
     const operation = enqueue(async () => {
       if (expired || generation !== currentGeneration) return;
-      const next = { rotation: snapshot.rotation, immersive: snapshot.immersive, ...(snapshot.alwaysShowNavigation && { alwaysShowNavigation: true }),
-        ...(snapshot.navigationHintSeen && { navigationHintSeen: true }), ...requested };
+      const next = { rotation: requested.rotation ?? snapshot.rotation, immersive: requested.immersive ?? snapshot.immersive };
       await storage.setItem(UI_PREFERENCES_KEY, JSON.stringify({ version: 1, ...next }));
       if (expired || generation !== currentGeneration) return;
       committed = true;

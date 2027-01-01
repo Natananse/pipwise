@@ -168,7 +168,12 @@ const bank: Row[] = [
     'Review the decision using the information available at entry, separately from the outcome.'],
 ];
 export const dailyBank: Puzzle[] = bank.map(([id, topic, lesson, facts, question, [start, values, end], labels, answer, reasons, explanation]) => ({
-  id, version: 1, topic, lesson, facts, question, chart: { start, values, end, range: id === 'AM11', hypotheticalAfter: id === 'VF11' ? 2 : undefined },
+  id, version: 1, topic, lesson, facts, question,
+  chart: {
+    start, values, end, range: id === 'AM11', hypotheticalAfter: id === 'VF11' ? 2 : undefined,
+    // Only these prompts specify all four prices for one candle.
+    movesPerCandle: id === 'OH11' || id === 'WK11' ? 3 : undefined,
+  },
   choices: labels.map((label, i) => ({ id: 'o' + i, label, feedback: reasons[i] })),
   correct: 'o' + answer, source: 'Simulated exercise', explanation,
 }));

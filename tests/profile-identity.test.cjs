@@ -80,7 +80,9 @@ test('workspace accepts legacy profiles and validates account ownership without 
   }
 });
 
-function profileHarness(language = 'en') {
+function profileHarness(language = 'en', dark = false) {
+  const referenceColors = { bg: '#F4F8F5', white: '#FFFFFF', ink: '#202622', muted: '#62695F', line: '#E1E6DE', green: '#006B50', red: '#B33F48', selection: '#E2F5EB' };
+  const colors = dark ? { bg: '#0D1011', white: '#161A1B', ink: '#F4F3EF', muted: '#A3AAA7', line: '#2A3032', green: '#72E8B5', red: '#FF9DA5', selection: '#1C3026' } : referenceColors;
   const slots = [];
   let cursor = 0;
   const writes = [];
@@ -128,14 +130,14 @@ function profileHarness(language = 'en') {
     'expo-router': { router: { push: route => routes.push(route) } },
     'react-native': { Image: 'Image', Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text', View: 'View', StyleSheet: { create: value => value, absoluteFill: {} }, useWindowDimensions: () => ({ width: 390, height: 844 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) },
-    'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop' },
+    'react-native-svg': { __esModule: true, default: 'Svg', Defs: 'Defs', LinearGradient: 'LinearGradient', Rect: 'Rect', Stop: 'Stop', Path: 'Path', Circle: 'Circle' },
     '../../components/PracticeReminder': { PracticeReminder: 'PracticeReminder' },
     '../../lib/useReducedMotion': { useReducedMotion: () => true },
     '../../components/AvatarPortrait': { AvatarPortrait: 'AvatarPortrait' },
     '../../components/RegistrationFields': { RegistrationFields: 'RegistrationFields' },
     '../../components/ScreenSystemBars': { ScreenSystemBars: 'ScreenSystemBars' },
     '../../components/design': { AppButton: 'AppButton', AppInput: 'AppInput', Icon: 'Icon', Label: 'Label', Sheet: 'Sheet' },
-    '../../components/reference': { useReferenceColors: () => ({ bg: '#F6F8FC', ink: '#102039', charcoal: '#102039', mint: '#92B9FF', muted: '#51637C', line: '#D4DDEC', blue: '#2459D3' }) },
+    '../../components/reference': { referenceColors, useReferenceColors: () => colors },
     '../../lib/chartUploads': { pickChartUpload: options => { picks.push({ ...options }); return pickPhoto(options); } },
     '../../lib/learnerStorage': {
       learnerScope,
@@ -145,7 +147,6 @@ function profileHarness(language = 'en') {
         photos.set(owner + ':' + key, uri);
       },
     },
-    '../../lib/useNavigationVisibility': { useCollapsedNavigation: () => false },
     '../../lib/tradeLabels': { positionSize: item => String(item.quantity) },
     '../../lib/lessons': { lessons: [] },
     '../../lib/accountProfile': names,
@@ -184,6 +185,48 @@ function texts(tree) {
   return tree && typeof tree === 'object' ? texts(tree.props?.children) : '';
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
+
+test('scrolling Profile changes status icon contrast while preserving the full floating dock clearance', () => {
+  const { tabBarClearance } = load('src/lib/navigation.ts');
+  for (const language of ['en', 'am']) {
+    const h = profileHarness(language);
+    const content = () => find(h.render(), node => node.type === 'ScrollView' && node.props.onScroll).props;
+    const status = () => find(h.render(), node => node.type === 'ScreenSystemBars').props;
+    const dock = tabBarClearance(0);
+    assert.equal(content().style.marginBottom, dock);
+    assert.equal(status().style, 'light');
+    content().onScroll({ nativeEvent: { contentOffset: { y: 260 } } });
+    assert.equal(status().style, 'dark');
+    assert.equal(content().style.marginBottom, dock);
+    const label = language === 'am' ? 'ወደ መገለጫው መጀመሪያ ይመለሱ' : 'Scroll profile to top';
+    const up = () => find(h.render(), node => node.props.accessibilityLabel === label);
+    assert.ok(up().props.style({ pressed: false }).bottom > dock);
+    content().onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+    assert.equal(status().style, 'light');
+    assert.equal(content().style.marginBottom, dock);
+    assert.equal(up(), null);
+  }
+});
+
+test('Profile keeps light icons on dark surfaces and preserves contrast in the statistics selector', () => {
+  const h = profileHarness('en', true);
+  const tree = h.render();
+  const card = find(tree, n => n.type === 'View' && n.props.onLayout && n.props.style?.overflow === 'hidden');
+  assert.equal(card.props.style.backgroundColor, '#161A1B');
+  assert.equal(find(tree, n => n.type === 'LinearGradient').props.id, 'profileForest');
+  const page = number => find(h.render(), n => n.props.accessibilityLabel === 'Profile statistics page ' + number);
+  const labelColor = number => find(page(number), n => n.type === 'Label').props.color;
+  assert.equal(labelColor(1), 'white');
+  assert.equal(labelColor(2), '#F4F3EF');
+  page(2).props.onPress();
+  assert.equal(page(2).props.accessibilityState.selected, true);
+  assert.equal(labelColor(1), '#F4F3EF');
+  assert.equal(page(2).props.style({ pressed: false }).backgroundColor, '#006B50');
+  find(tree, n => n.type === 'ScrollView' && n.props.onScroll).props.onScroll({ nativeEvent: { contentOffset: { y: 300 } } });
+  const bars = find(h.render(), n => n.type === 'ScreenSystemBars').props;
+  assert.equal(bars.style, 'light');
+  assert.equal(bars.navigationStyle, 'light');
+});
 
 test('Photos and Files preview locally, then save, replace and remove only the current learner’s photo', async () => {
   const h = profileHarness();

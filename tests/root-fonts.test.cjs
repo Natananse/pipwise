@@ -22,6 +22,7 @@ function root({ authError = '', workspaceError = '', priceError = '', top = '(ta
     'react-native': { View: passthrough, ScrollView: passthrough, StyleSheet: { absoluteFill: {} } },
     'react-native-safe-area-context': { SafeAreaProvider: passthrough, SafeAreaView: passthrough },
     '../components/LaunchSplash': { LaunchSplash: () => null },
+    '../components/ScreenSystemBars': { AndroidNavigationBar: () => React.createElement('span', { 'data-navigation-owner': true }) },
     '../components/WelcomeArtwork': { WelcomeArtwork: () => null },
     '../components/OrientationCoordinator': { OrientationCoordinator: () => null, OrientationScope: () => null, PortraitRouteGuard: passthrough, PortraitStartupGate: passthrough },
     '../components/design': { AppButton: ({ label }) => React.createElement('button', null, label), Label: passthrough },
@@ -53,6 +54,12 @@ test('root registers the icon font before the first font-dependent SSR markup', 
   assert.equal(registered.get('NotoSansEthiopic_500Medium'), 'ethiopic');
   assert.equal(registered.size, 6, 'all four Manrope faces remain loaded with Ionicons');
   assert.ok(html.includes('\uf100'), 'a late icon CSS load must not change empty SSR text into a glyph during hydration');
+});
+
+test('one native navigation owner persists outside account, startup and public content', () => {
+  for (const options of [{}, { authError: 'Retry' }, { top: 'privacy-policy' }, { top: 'delete-account' }]) {
+    assert.equal(root(options).html.match(/data-navigation-owner/g)?.length, 1);
+  }
 });
 
 test('offline practice is only available with intact local data and never blocks a recovery link', () => {

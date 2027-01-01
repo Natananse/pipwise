@@ -5,7 +5,7 @@ import { useLearnerRecord } from '../lib/learnerRecords';
 import { beginDaily, dailyStatus, emptyPractice, validPractice } from '../lib/practiceLog';
 import { earnedProgress, learningReport } from '../lib/learningEvents';
 import { learningLabel } from '../lib/learningLabels';
-import { dayXP, learningAction, learningGoals, lessonXP, targetDays, weeklyGoal } from '../lib/learningPlan';
+import { learningAction, learningGoals, targetDays } from '../lib/learningPlan';
 import { courseTotals } from '../lib/progressSummary';
 import { usePracticeDay } from '../lib/usePracticeDay';
 import { useWorkspace } from '../lib/workspace';
@@ -14,10 +14,12 @@ import { lessonSeasons } from '../lib/lessonAttempts';
 import { exercises } from '../lib/lessonExercises';
 import { lessons } from '../lib/lessons';
 import { CourseCertificate } from './CourseCertificate';
+import { ActivityWeek, ChallengeAction, ChallengeCard, useProgressColors } from './LearningChallenge';
 import { AppButton, ErrorState, Icon, Label, LoadingState, Row, Sheet } from './design';
 import { ReferenceCard } from './reference';
 
 export function PracticeProgress() {
+  const { colors, accent } = useProgressColors();
   const { wallet, completed, language, completedReplay, preferences, storageError } = useWorkspace();
   const am = language === 'am';
   const practice = useLearnerRecord('practice.v1', emptyPractice, validPractice);
@@ -37,7 +39,6 @@ export function PracticeProgress() {
   const complete = totals.lessons === lessons.length;
   const challenge = plan.done === targetDays;
   const title = am ? 'የ30 ቀናት ፈተና' : '30-day challenge';
-  const goalMet = plan.active >= weeklyGoal;
   const first = Object.values(course.value.first);
   const milestones = [
     [totals.lessons > 0, am ? 'የመጀመሪያ ትምህርት' : 'First lesson completed'],
@@ -67,7 +68,7 @@ export function PracticeProgress() {
     router.push({ pathname: '/(tabs)/analyse', params: { open: suggestion.id } });
   };
   const lesson = 'number' in action ? lessons[action.number - 1] : null;
-  const dailyButton = <AppButton label={dailyLabel + (am ? ' · በእንግሊዝኛ' : '')} variant="secondary" icon="calendar-outline" onPress={daily} />;
+  const dailyTitle = dailyLabel + (am ? ' · በእንግሊዝኛ' : '');
   const share = async () => {
     if (!report) return;
     try {
@@ -76,56 +77,17 @@ export function PracticeProgress() {
     } catch { setShareError(true); }
   };
   return <>
-    <ReferenceCard style={{ backgroundColor: '#102039', borderColor: '#102039', gap: 16 }}>
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Label color="white" bold size={19}>{title}</Label>
-        <View style={{ borderRadius: 16, backgroundColor: '#A9C9FF', paddingHorizontal: 12, paddingVertical: 4 }}>
-          <Label color="#102039" bold size={14}>{plan.xp} XP</Label>
-        </View>
-      </Row>
-      <View style={{ gap: 8 }}>
-        <Row style={{ flexWrap: 'wrap' }}>
-          <Label color="#A9C9FF" bold size={15}>{plan.done}/{targetDays} {am ? 'የትምህርት ቀናት' : 'learning days'}</Label>
-          <Label color="white" size={13}>{challenge ? (am ? 'አጠናቀዋል!' : 'Challenge complete!') : plan.today
-            ? (am ? 'ዛሬን አጠናቀዋል' : 'Done for today') : (am ? 'ቀን ' : 'Day ') + (plan.done + 1)}</Label>
-        </Row>
-        <View accessible accessibilityRole="progressbar" accessibilityLabel={title} accessibilityValue={{ min: 0, max: targetDays, now: plan.done }}
-          style={{ flexDirection: 'row', gap: 2 }}>
-          {Array.from({ length: targetDays }, (_, index) => <View key={index} style={{
-            flex: 1, height: 9, borderRadius: 2, marginLeft: index && index % 5 === 0 ? 3 : 0,
-            backgroundColor: index < plan.done ? '#A9C9FF' : '#415C81',
-          }} />)}
-        </View>
-      </View>
-      <Label color="#D4DDEC" size={13}>{am
-        ? 'የትምህርት ጥያቄ ይመልሱ፣ አዲስ እንቆቅልሽ ይሞክሩ ወይም ግብይትዎን ይገምግሙ። እያንዳንዱ የUTC ቀን አንዴ ይቆጠራል። ቢያቋርጡም እንደገና አይጀምሩም።'
-        : 'Check a lesson answer, answer a new puzzle or reflect on a trade. Each UTC day counts once. Missed days never reset your progress.'}</Label>
-      {lesson && <Label color="white" bold>{am ? exercises[lesson.id].titleAm : lesson.title}</Label>}
-      {action.kind === 'lesson' && <AppButton label={(am ? 'ወደ ትምህርት ' : 'Continue to lesson ') + action.number} variant="secondary" icon="book-outline"
+    <ChallengeCard am={am} title={title} plan={plan} lessonTitle={lesson ? (am ? exercises[lesson.id].titleAm : lesson.title) : undefined}>
+      {action.kind === 'lesson' && <ChallengeAction label={(am ? 'ወደ ትምህርት ' : 'Continue to lesson ') + action.number} icon="book-outline"
         onPress={() => router.push({ pathname: '/(tabs)/learn', params: { resumeLesson: String(action.number) } })} />}
-      {action.kind === 'review' && <AppButton label={am ? 'ትምህርት ' + action.number + ' ይለማመዱ' : 'Practice lesson ' + action.number} variant="secondary" icon="school-outline" onPress={() => review(action.number)} />}
-      {action.kind === 'journal' && <AppButton label={am ? 'የተዘጋ ግብይት ይገምግሙ' : 'Reflect on a closed trade'} variant="secondary" icon="journal-outline" onPress={journal} />}
-      {action.kind === 'puzzle' && <AppButton label={(am ? 'ጥያቄ · ' : 'Try a puzzle · ') + learningLabel(action.topic, am)} variant="secondary" onPress={() => puzzle(action.code)} />}
-      {action.kind === 'daily' && dailyButton}
-      <View style={{ height: 1, backgroundColor: '#415C81' }} />
-      <Row style={{ flexWrap: 'wrap' }}>
-        <Label color="white" bold size={17}>{am ? 'ያለፉት 7 ቀናት' : 'Last 7 days'} · {plan.active}/7</Label>
-        <Label color="#A9C9FF" bold size={14}>{goalMet ? (am ? 'የሳምንቱን ግብ ደርሰዋል' : 'Weekly goal met') : (am ? 'የሳምንቱ ግብ · ' + weeklyGoal + ' ቀናት' : 'Weekly goal · ' + weeklyGoal + ' days')}</Label>
-      </Row>
-      <Row style={{ gap: 4, flexWrap: 'wrap' }}>
-        {plan.week.map(({ day, active }, index) => <View key={day} accessible accessibilityLabel={day + ', ' + (active ? (am ? 'ተምረዋል' : 'Activity recorded') : (am ? 'ምንም አልተመዘገበም' : 'No activity recorded'))}
-          style={{ flexGrow: 1, flexBasis: 28, alignItems: 'center', gap: 6 }}>
-          <View style={{ width: 28, height: 28, justifyContent: 'center', alignItems: 'center', borderRadius: 14, backgroundColor: active ? '#A9C9FF' : '#233F69', borderWidth: 1, borderColor: index === 6 ? '#A9C9FF' : 'transparent' }}>
-            <Icon name={active ? 'checkmark' : 'remove'} color={active ? '#102039' : '#D4DDEC'} size={16} />
-          </View>
-          <Label color={index === 6 ? '#A9C9FF' : 'white'} size={12}>{day.slice(-2)}</Label>
-        </View>)}
-      </Row>
-      <Label color="#D4DDEC" size={13}>{am
-        ? 'ለእያንዳንዱ የትምህርት ቀን ' + dayXP + ' XP፣ ለተጠናቀቀ ትምህርት ' + lessonXP + ' XP። ነጥቦቹ በገንዘብ አይለወጡም።'
-        : '+' + dayXP + ' XP per learning day and +' + lessonXP + ' XP per completed lesson. Points have no cash value.'}</Label>
-      {action.kind !== 'daily' && dailyButton}
-    </ReferenceCard>
+      {action.kind === 'review' && <ChallengeAction label={am ? 'ትምህርት ' + action.number + ' ይለማመዱ' : 'Practice lesson ' + action.number} icon="school-outline" onPress={() => review(action.number)} />}
+      {action.kind === 'journal' && <ChallengeAction label={am ? 'የተዘጋ ግብይት ይገምግሙ' : 'Reflect on a closed trade'} icon="journal-outline" onPress={journal} />}
+      {action.kind === 'puzzle' && <ChallengeAction label={(am ? 'ጥያቄ · ' : 'Try a puzzle · ') + learningLabel(action.topic, am)} icon="extension-puzzle-outline" onPress={() => puzzle(action.code)} />}
+      {action.kind === 'daily' && <ChallengeAction label={dailyTitle} icon="calendar-outline" onPress={daily} />}
+    </ChallengeCard>
+    <ActivityWeek am={am} plan={plan} records={[practice.value, course.value.days, wallet.history, now]}>
+      {action.kind !== 'daily' && <AppButton label={dailyTitle} variant="secondary" compact icon="calendar-outline" onPress={daily} />}
+    </ActivityWeek>
     <ReferenceCard style={{ gap: 12 }}>
       <Label bold size={18}>{am ? 'የትምህርት መዝገብ' : 'Learning record'}</Label>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
@@ -137,7 +99,7 @@ export function PracticeProgress() {
           [plan.days, am ? 'የትምህርት ቀናት' : 'Learning days'],
           [plan.best, am ? 'ረጅሙ ተከታታይ ቀን' : 'Best streak in days'],
         ].map(([count, title]) => <View accessible key={title} style={{ flexBasis: '43%', flexGrow: 1 }}>
-          <Label size={22} bold>{count}</Label><Label muted size={13}>{title}</Label>
+          <Label size={22} bold color={accent}>{count}</Label><Label muted size={13}>{title}</Label>
         </View>)}
       </View>
       {complete && !course.saving && !storageError && <CourseCertificate completed={completed} am={am} />}
@@ -146,13 +108,13 @@ export function PracticeProgress() {
         <Label muted size={12}>{am ? 'ለእያንዳንዱ ግብይት የመጨረሻው የተቀመጠ ግምገማ ብቻ ይቆጠራል። ካስተካከሉት ወይም ካጠፉት የትምህርት ቀናትና XP ሊለወጡ ይችላሉ።'
           : 'Each trade counts only its latest saved reflection. Edits and deletions can change your learning days and XP.'}</Label>
       </>}
-      <View style={{ height: 1, backgroundColor: '#D4DDEC' }} />
+      <View style={{ height: 1, backgroundColor: colors.border }} />
       <Row style={{ flexWrap: 'wrap' }}>
         <Label bold size={17}>{am ? 'ስኬቶች' : 'Milestones'}</Label>
-        <Label muted>{milestones.filter(([earned]) => earned).length}/{milestones.length}</Label>
+        <Label bold color={accent}>{milestones.filter(([earned]) => earned).length}/{milestones.length}</Label>
       </Row>
       {milestones.map(([earned, title]) => <Row key={title}>
-        <Icon name={earned ? 'checkmark-circle' : 'ellipse-outline'} color={earned ? '#137249' : '#5477AC'} />
+        <Icon name={earned ? 'checkmark-circle' : 'ellipse-outline'} color={earned ? accent : colors.sub} />
         <Label bold={earned} muted={!earned} size={13} style={{ flex: 1 }}>{earned ? (am ? 'ተጠናቋል · ' : 'Done · ') : ''}{title}</Label>
       </Row>)}
       {!!stats.earned.length && <Label bold>{am ? 'ተጨማሪ ስኬቶች' : 'Also earned'} · {stats.earned.map(text => learningLabel(text, am)).join(' · ')}</Label>}

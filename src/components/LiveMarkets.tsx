@@ -11,7 +11,7 @@ import { MarketBadge } from './MarketBadge';
 import { ProviderChart } from './ProviderChart';
 import { Icon, Label, Row, ScreenSystemBars } from './design';
 
-const c = { bg: '#091427', card: '#11213A', border: '#304563', text: '#F2F6FF', muted: '#B2C2D9', mint: '#A9C9FF' };
+const c = { bg: '#0C100F', card: '#151B18', border: '#29332D', text: '#F4F6EF', muted: '#A0AAA2', mint: '#6EE7BE' };
 const subscribeToHydration = () => () => {};
 const clientHydrated = () => true;
 const serverHydrated = () => false;
@@ -102,7 +102,7 @@ export function LiveMarkets({ embedded = false, initialSymbol = 'EUR/USD', onPra
 }
 
 function MarketChoice({ asset, selected, saved, onPress, onStar }: { asset: Asset; selected: boolean; saved: boolean; onPress: () => void; onStar: () => void }) {
-  return <View style={[s.market, { backgroundColor: selected ? '#192F4E' : c.card, borderColor: selected ? '#5477AC' : c.border }]}>
+  return <View style={[s.market, { backgroundColor: selected ? '#1C3026' : c.card, borderColor: selected ? '#538B70' : c.border }]}>
     <Row><MarketBadge asset={asset} size={28} /><IconButton label={`${saved ? 'Remove' : 'Add'} ${asset.symbol} ${saved ? 'from' : 'to'} watchlist`} name={saved ? 'star' : 'star-outline'} selected={saved} onPress={onStar} /></Row>
     <Pressable accessibilityRole="button" accessibilityLabel={`Show ${asset.symbol} provider chart`} accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => ({ minHeight: 58, gap: 5, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}><Label bold size={14} color={c.text}>{asset.symbol}</Label><Label size={10} color={c.muted}>{asset.category}</Label></Pressable>
   </View>;
@@ -111,12 +111,12 @@ function IconButton({ label, name, selected = false, onPress }: { label: string;
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [s.icon, { opacity: pressed ? 0.6 : 1 }]}><Icon name={name} size={20} color={selected ? c.mint : c.text} /></Pressable>;
 }
 function Pill({ label, selected = false, onPress, icon }: { label: string; selected?: boolean; onPress: () => void; icon?: React.ComponentProps<typeof Icon>['name'] }) {
-  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [s.pill, { backgroundColor: selected ? '#233F69' : c.card, borderColor: selected ? '#5477AC' : c.border, opacity: pressed ? 0.65 : 1 }]}><Label bold size={12} color={selected ? c.mint : c.text}>{label}</Label>{icon && <Icon name={icon} size={16} color={c.mint} />}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [s.pill, { backgroundColor: selected ? '#21382D' : c.card, borderColor: selected ? '#538B70' : c.border, opacity: pressed ? 0.65 : 1 }]}><Label bold size={12} color={selected ? c.mint : c.text}>{label}</Label>{icon && <Icon name={icon} size={16} color={c.mint} />}</Pressable>;
 }
 const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.bg }, header: { maxWidth: 1140, width: '100%', alignSelf: 'center', gap: 10 },
   card: { padding: 17, borderRadius: 20, borderWidth: 1, borderColor: c.border, backgroundColor: c.card, gap: 12 },
   market: { width: 148, padding: 12, borderRadius: 20, borderWidth: 1, gap: 4 },
-  icon: { width: 44, minHeight: 44, borderRadius: 14, backgroundColor: '#1A3050', justifyContent: 'center', alignItems: 'center' },
+  icon: { width: 44, minHeight: 44, borderRadius: 14, backgroundColor: '#202923', justifyContent: 'center', alignItems: 'center' },
   pill: { minHeight: 44, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, alignSelf: 'flex-start', flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' },
 });

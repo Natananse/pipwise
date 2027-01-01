@@ -4,6 +4,11 @@ const { local } = require('./support/local.cjs');
 const load = local();
 const { lessons } = load('src/lib/lessons');
 const { courseTotals, recentPractice } = load('src/lib/progressSummary');
+const progressUI = {
+  'react-native': { View: 'view', Text: 'text', Pressable: 'press', useWindowDimensions: () => ({ fontScale: 1, width: 390 }) },
+  'react-native-svg': { Circle: 'circle' },
+  '../lib/theme': { useTheme: () => ({ colors: { bg: '#fff', darkBg: '#111' } }), fonts: {} },
+};
 
 test('milestones count unique real lessons and include open trades, but do not grant a first season by count', () => {
   const ids = lessons.map(item => item.id);
@@ -36,7 +41,7 @@ test('Progress waits for course and practice, offers retry and resumes the saved
   const react = { useState: initial => [initial, () => {}], createElement: (type, props, ...children) => ({ type, ...props, children }) };
   react.default = react;
   const { PracticeProgress } = local({
-    'expo-router': { router: { push: value => routes.push(value) } }, react, 'react-native': { View: 'View' },
+    ...progressUI, 'expo-router': { router: { push: value => routes.push(value) } }, react,
     '../lib/learnerRecords': { useLearnerRecord: () => practice },
     '../lib/usePracticeDay': { usePracticeDay: () => new Date('2026-02-01') },
     '../lib/workspace': { useWorkspace: () => ({ completed: [], wallet: { positions: [], history: [] } }) },
@@ -93,23 +98,31 @@ function renderProgress() {
   const course = { ready: true, value: initialProgress };
   const state = { language: 'en', completed: [], preferences: { goal: 'Practice trading' }, wallet: { positions: [], history: [] } };
   const routes = [];
-  const react = { useState: value => [value, () => {}], createElement: (type, props, ...children) => ({ type, ...props, children }) };
+  const hooks = [];
+  let cursor = 0;
+  const react = { useState(value) {
+    const i = cursor++;
+    return [hooks[i] ?? value, next => { hooks[i] = next; }];
+  }, createElement: (type, props, ...children) => ({ type, ...props, children }) };
   react.default = react;
   const { PracticeProgress } = local({
-    react, 'react-native': { View: 'view' }, 'expo-router': { router: { push: value => routes.push(value) } },
+    ...progressUI, react, 'expo-router': { router: { push: value => routes.push(value) } },
     '../lib/learnerRecords': { useLearnerRecord: () => practice },
     '../lib/usePracticeDay': { usePracticeDay: () => new Date('2027-01-01') },
     '../lib/workspace': { useWorkspace: () => state },
     '../lib/lessonProgress': { useLessonProgress: () => course },
     './CourseCertificate': { CourseCertificate: 'certificate' },
-    './design': { AppButton: 'button' }, './reference': {},
+    './design': { AppButton: 'button', Sheet: 'sheet' }, './reference': {},
   })('src/components/PracticeProgress');
   function nodes(node) {
     if (Array.isArray(node)) return node.flatMap(nodes);
     if (!node || typeof node !== 'object' || node.visible === false) return [];
-    return [node, ...nodes(node.children)];
+    return [node, ...nodes(typeof node.type === 'function' ? node.type(node) : node.children)];
   }
-  const find = predicate => nodes(PracticeProgress()).find(predicate);
+  const find = predicate => {
+    cursor = 0;
+    return nodes(PracticeProgress()).find(predicate);
+  };
   const button = label => find(node => node.label === label);
   return { state, course, practice, routes, find, button };
 }
@@ -121,6 +134,65 @@ test('Progress presents the same next lesson number it sends to Learn', () => {
   button('Continue to lesson 2').onPress();
   assert.equal(routes[0].pathname, '/(tabs)/learn');
   assert.equal(routes[0].params.resumeLesson, '2');
+});
+
+test('Progress explains XP on request, caps the 30-day ring and keeps the real seven-day total', () => {
+  const { course, find, button, routes } = renderProgress();
+  const progress = max => find(n => n.accessibilityRole === 'progressbar' && n.accessibilityValue.max === max);
+  assert.equal(progress(30).accessibilityValue.now, 0);
+  assert.equal(progress(3).accessibilityValue.now, 0);
+  assert.ok(find(n => n.children.includes('Day 1')));
+  const days = Array.from({ length: 31 }, (_, i) => new Date(Date.UTC(2027, 0, 1 - i)).toISOString().slice(0, 10));
+  course.value = { ...course.value, days };
+  assert.equal(progress(30).accessibilityValue.now, 30);
+  assert.equal(progress(3).accessibilityValue.now, 3);
+  assert.ok(find(n => n.children.includes('Challenge complete!')));
+  assert.ok(find(n => n.accessibilityLabel === 'Last 7 days, 7/7 active'));
+  const explanation = () => find(n => n.children.includes('Points have no cash value.'));
+  assert.equal(explanation(), undefined);
+  find(n => n.accessibilityLabel === '155 XP. How days and XP work').onPress();
+  assert.ok(explanation());
+  find(n => n.type === 'sheet').onClose();
+  assert.equal(explanation(), undefined);
+  assert.equal(routes.length, 0);
+  button('Try daily challenge').onPress();
+  assert.equal(routes[0].params.open, 'daily');
+});
+
+test('challenge marker follows the count and disappears at the empty and complete states', () => {
+  const { course, find } = renderProgress();
+  const marker = () => find(n => n.type === 'circle' && n.fill === 'white');
+  const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2027, 0, 1 - i)).toISOString().slice(0, 10));
+  assert.equal(marker(), undefined);
+  course.value = { ...course.value, days: days.slice(0, 15) };
+  const halfway = marker();
+  assert.ok(Math.abs(halfway.cx - 50) < 1e-6);
+  assert.equal(halfway.cy, 94);
+  course.value = { ...course.value, days };
+  assert.equal(marker(), undefined);
+});
+
+test('the weekly breakdown groups saved activities by UTC day, excludes skipped reflections and reveals no notes', () => {
+  const { course, practice, state, find, routes } = renderProgress();
+  const { advance, beginDaily, emptyPractice } = load('src/lib/practiceLog');
+  const when = '2027-01-01T02:30:00+03:00';
+  const daily = beginDaily(emptyPractice, new Date(when));
+  practice.value = advance(daily, daily.active, 'answer', daily.attempts[daily.active].order[0], new Date(when));
+  course.value = { ...course.value, days: ['2026-12-31', '2026-12-29'] };
+  state.wallet.history = [
+    { journal: { answer: 'yes', reviewedAt: when, note: 'Secret journal text' } },
+    { journal: { answer: 'skip', reviewedAt: '2027-01-01T00:00:00Z' } },
+  ];
+  const breakdown = () => find(n => n.children.includes('Lesson practice · 1 puzzle · 1 trade reflection'));
+  assert.equal(breakdown(), undefined);
+  find(n => n.accessibilityLabel === 'Last 7 days, 2/7 active').onPress();
+  assert.ok(breakdown());
+  assert.ok(find(n => n.children.includes('Lesson practice')));
+  assert.ok(find(n => n.children.includes('No activity recorded')));
+  assert.equal(find(n => n.children.some(child => typeof child === 'string' && child.includes('Secret journal text'))), undefined);
+  find(n => n.type === 'sheet').onClose();
+  assert.equal(breakdown(), undefined);
+  assert.equal(routes.length, 0);
 });
 
 test('reviewing a missed daily with a locked lesson preserves the daily and standalone answers separately', () => {

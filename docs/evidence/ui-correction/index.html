@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PipWise · UI corrections</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f5ef;color:#202622;margin:0;font:16px/1.5 system-ui,sans-serif}
+header{background:#10543f;color:white;padding:30px 16px}
+main,header div{max-width:850px;margin:auto}main{padding:0 16px 54px}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(22px,4vw,32px)}p{margin-top:6px}
+h2{margin-top:34px;line-height:1.25}h2+p{color:#47544b}figcaption{font-weight:650;margin-bottom:8px}
+nav{display:flex;flex-wrap:wrap;gap:8px 20px;padding-top:14px}a{color:#10543f;text-underline-offset:3px}
+section{border-top:1px solid #ccd3ca;margin:28px 0 0}section div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px}
+img{width:100%;height:auto;border:1px solid #d5dbd4;border-radius:10px;display:block}
+figure.wide{grid-column:1/-1}figure a:focus-visible{outline:3px solid #10543f;outline-offset:3px;display:block}
+@media(max-width:540px){section div{display:block}figure{padding-bottom:14px}}
+</style>
+<header><div><h1>PipWise · Interface corrections</h1><p>Before and after in the same local demo profile. Select a screenshot for the full image.</p></div></header>
+<main>
+<nav><a href="#trade">Trade and floating tabs</a><a href="#progress">Progress</a><a href="#lesson">Lesson 17</a><a href="#exercise">Five-candle exercise</a><a href="#puzzle">Fee puzzle PW21</a><a href="#layouts">Other layouts</a></nav>
+<p>Touch-enabled Edge at 390 × 844 unless labeled otherwise. The earlier screenshots use the pre-correction export. Prices change as the simulator runs. These captures show the app interface. Android system controls require a native device check.</p>
+<section id="trade"><h2>Trade and floating tabs</h2><p>The original equity stack, quote, chart colors, market selector and charcoal dock return.</p><div><figure><figcaption>Before · Trade and floating tabs</figcaption><a href="before-trade.png"><img src="before-trade.png" alt="PipWise Before · Trade and floating tabs" loading="lazy"></a></figure><figure><figcaption>After · Trade and floating tabs</figcaption><a href="after-trade.png"><img src="after-trade.png" alt="PipWise After · Trade and floating tabs" loading="lazy"></a></figure></div></section>
+<section id="progress"><h2>Progress</h2><p>The five tabs remain available below the learning record.</p><div><figure><figcaption>Before · Progress</figcaption><a href="before-progress.png"><img src="before-progress.png" alt="PipWise Before · Progress" loading="lazy"></a></figure><figure><figcaption>After · Progress</figcaption><a href="after-progress.png"><img src="after-progress.png" alt="PipWise After · Progress" loading="lazy"></a></figure></div></section>
+<section id="lesson"><h2>Lesson 17</h2><p>Five OHLC candles. Body width fell from 26.88 to 7.6 CSS pixels. Each wick is now one pixel wide.</p><div><figure><figcaption>Before · Lesson 17</figcaption><a href="before-lesson.png"><img src="before-lesson.png" alt="PipWise Before · Lesson 17" loading="lazy"></a></figure><figure><figcaption>After · Lesson 17</figcaption><a href="after-lesson.png"><img src="after-lesson.png" alt="PipWise After · Lesson 17" loading="lazy"></a></figure></div></section>
+<section id="exercise"><h2>Five-candle exercise</h2><p>The chart leaves room for the answer buttons and the navigation bar. The next five results stay hidden until the learner answers.</p><div><figure><figcaption>Before · Five-candle exercise</figcaption><a href="before-exercise.png"><img src="before-exercise.png" alt="PipWise Before · Five-candle exercise" loading="lazy"></a></figure><figure><figcaption>After · Five-candle exercise</figcaption><a href="after-exercise.png"><img src="after-exercise.png" alt="PipWise After · Five-candle exercise" loading="lazy"></a></figure></div></section>
+<section id="puzzle"><h2>Fee puzzle PW21</h2><p>The puzzle supplies only closes, so it now shows the price path without inventing wicks or opening prices.</p><div><figure><figcaption>Before · Fee puzzle PW21</figcaption><a href="before-puzzle.png"><img src="before-puzzle.png" alt="PipWise Before · Fee puzzle PW21" loading="lazy"></a></figure><figure><figcaption>After · Fee puzzle PW21</figcaption><a href="after-puzzle.png"><img src="after-puzzle.png" alt="PipWise After · Fee puzzle PW21" loading="lazy"></a></figure></div></section>
+<section id="layouts"><h2>Other layouts and exercise states</h2><div><figure><figcaption>Small phone after scrolling · 320 × 640</figcaption><a href="compact-scroll.png"><img src="compact-scroll.png" alt="PipWise Small phone after scrolling · 320 × 640" loading="lazy"></a></figure>
+<figure><figcaption>Lot and leverage ticket · 320 × 640</figcaption><a href="order.png"><img src="order.png" alt="PipWise Lot and leverage ticket · 320 × 640" loading="lazy"></a></figure>
+<figure><figcaption>Trade in Amharic · 390 × 844</figcaption><a href="amharic.png"><img src="amharic.png" alt="PipWise Trade in Amharic · 390 × 844" loading="lazy"></a></figure>
+<figure><figcaption>Practice after an answer</figcaption><a href="after-reveal.png"><img src="after-reveal.png" alt="PipWise Practice after an answer" loading="lazy"></a></figure>
+<figure><figcaption>Decision replay</figcaption><a href="after-replay.png"><img src="after-replay.png" alt="PipWise Decision replay" loading="lazy"></a></figure>
+<figure class="wide"><figcaption>Landscape · 844 × 390</figcaption><a href="landscape.png"><img src="landscape.png" alt="PipWise Landscape · 844 × 390" loading="lazy"></a></figure>
+<figure class="wide"><figcaption>Intentional full-screen chart · 844 × 390</figcaption><a href="fullscreen.png"><img src="fullscreen.png" alt="PipWise Intentional full-screen chart · 844 × 390" loading="lazy"></a></figure>
+<figure class="wide"><figcaption>Wide rail · 1240 × 800</figcaption><a href="wide.png"><img src="wide.png" alt="PipWise Wide rail · 1240 × 800" loading="lazy"></a></figure></div></section>
+</main></html>

@@ -186,9 +186,9 @@ export default function Auth() {
   const providerHint = t("These options open a secure browser tab. Use email to stay in PipWise.");
   const notice = !!message && (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite"
-      style={[styles.message, { backgroundColor: messageTone === "error" ? "#FFF1EE" : "#EAF1FF", flexDirection: rowDirection }]}>
-      <Icon name={messageTone === "error" ? "alert-circle-outline" : "information-circle-outline"} size={17} color={messageTone === "error" ? "#A33F32" : "#415C81"} />
-      <Label size={13} color={messageTone === "error" ? "#A33F32" : "#415C81"} style={{ ...textDirection, flex: 1 }}>{message}</Label>
+      style={[styles.message, { backgroundColor: messageTone === "error" ? "#FFF1EE" : "#F0F5E8", flexDirection: rowDirection }]}>
+      <Icon name={messageTone === "error" ? "alert-circle-outline" : "information-circle-outline"} size={17} color={messageTone === "error" ? "#A33F32" : "#4B6334"} />
+      <Label size={13} color={messageTone === "error" ? "#A33F32" : "#40552B"} style={{ ...textDirection, flex: 1 }}>{message}</Label>
     </View>
   );
   return <ThemeSurface tone="light">
@@ -204,10 +204,10 @@ export default function Auth() {
         showsVerticalScrollIndicator={false}
       >
         <View style={[styles.brandRow, { flexDirection: rowDirection }]}>
-          <View style={[styles.brand, { flexDirection: rowDirection }]}><AppLogo size={38} decorative /><Label bold size={22} color={ink} style={{ fontFamily: fonts.extraBold, letterSpacing: -0.8 }}>pipwise<Label size={22} color="#2459D3">.</Label></Label></View>
+          <View style={[styles.brand, { flexDirection: rowDirection }]}><AppLogo size={38} decorative /><Label bold size={22} color={ink} style={{ fontFamily: fonts.extraBold, letterSpacing: -0.8 }}>pipwise<Label size={22} color="#63852D">.</Label></Label></View>
           <Pressable accessibilityRole="button" accessibilityLabel={t("Privacy policy")} disabled={busy}
             onPress={() => setPrivacyOpen(true)} style={styles.privacy}>
-            <Label size={13} bold color="#1B427B" style={{ ...textDirection, textDecorationLine: "underline" }}>{t("Privacy policy")}</Label>
+            <Label size={13} bold color="#175C3E" style={{ ...textDirection, textDecorationLine: "underline" }}>{t("Privacy policy")}</Label>
           </Pressable>
         </View>
 
@@ -228,7 +228,7 @@ export default function Auth() {
           <View style={{ flex: 1, gap: 5 }}>
             <Label bold size={14} color={lime} style={textDirection}>{demoTitle}</Label>
             {!newWallet && <Label size={12} color="#FFFFFF" style={textDirection}>{t('Available cash')} {money(demo.available)} · {t('Reserved')} {money(demo.reserved)}</Label>}
-            <Label size={12} color="#F6F8FC" style={textDirection}>{t("No account needed · No withdrawals")}</Label>
+            <Label size={12} color="#F4F3EF" style={textDirection}>{t("No account needed · No withdrawals")}</Label>
           </View>
           {activeAction === 'demo' ? <ActivityIndicator size="small" color={lime} />
             : <Icon name={rtl ? "arrow-back" : "arrow-forward"} size={18} color={lime} />}
@@ -265,25 +265,25 @@ export default function Auth() {
           </Pressable>
         </View> : <View style={styles.formCard}>
           {reset ? <Pressable accessibilityRole="button" accessibilityLabel={t("Back")} disabled={busy} onPress={() => { setReset(false); setMessage(""); }} style={({ pressed }) => [styles.back, { alignSelf: rtl ? "flex-end" : "flex-start", flexDirection: rowDirection, opacity: pressed ? 0.6 : 1 }]}><Icon name={rtl ? "arrow-forward" : "arrow-back"} size={17} color={ink} /><Label size={12} bold color={ink}>{t("Back")}</Label></Pressable> : <View accessibilityRole="tablist" style={[styles.tabs, { flexDirection: rowDirection }]}>
-            {[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="tab" accessibilityLabel={t(mode ? "Create account" : "Sign in")} accessibilityState={{ selected: signUp === mode, disabled: busy }} disabled={busy} onPress={() => { if (signUp !== mode) switchMode(mode); }} style={({ pressed }) => [styles.tab, signUp === mode && styles.tabSelected, { opacity: pressed ? 0.7 : 1 }]}><Label bold size={12} color={signUp === mode ? "#F6F8FC" : muted} style={{ textAlign: "center" }}>{t(mode ? "Create account" : "Sign in")}</Label></Pressable>)}
+            {[false, true].map(mode => <Pressable key={String(mode)} accessibilityRole="tab" accessibilityLabel={t(mode ? "Create account" : "Sign in")} accessibilityState={{ selected: signUp === mode, disabled: busy }} disabled={busy} onPress={() => { if (signUp !== mode) switchMode(mode); }} style={({ pressed }) => [styles.tab, signUp === mode && styles.tabSelected, { opacity: pressed ? 0.7 : 1 }]}><Label bold size={12} color={signUp === mode ? "#F4F3EF" : muted} style={{ textAlign: "center" }}>{t(mode ? "Create account" : "Sign in")}</Label></Pressable>)}
           </View>}
 
           {signUp && !reset && <Label size={13} color={ink} style={textDirection}>{t("We use your name and email for account access. Your country and optional phone number are saved privately in your profile.")}</Label>}
 
           {signUp && !reset && <View style={styles.field}>
             <Label size={13} bold color={ink} style={textDirection}>{t("Full name")}</Label>
-            <View style={[styles.inputShell, { borderColor: focused === "name" ? "#527FC5" : border, flexDirection: rowDirection }]}>
+            <View style={[styles.inputShell, { borderColor: focused === "name" ? "#8DA645" : border, flexDirection: rowDirection }]}>
               <Icon name="person-outline" size={18} color={muted} />
               <TextInput
                 style={[styles.input, textDirection]}
                 accessibilityLabel={t("Full name")}
                 placeholder={t("Your name")}
-                placeholderTextColor="#415C81"
+                placeholderTextColor="#70776D"
                 autoCapitalize="words"
                 autoCorrect={false}
                 autoComplete="name"
                 maxLength={profileNameMaxLength}
-                selectionColor="#527FC5"
+                selectionColor="#8DA645"
                 editable={!busy}
                 value={name}
                 onChangeText={setName}
@@ -297,18 +297,18 @@ export default function Auth() {
           {signUp && !reset && <RegistrationFields countryCode={countryCode} phoneNumber={phoneNumber} onCountryChange={setCountryCode} onPhoneChange={setPhoneNumber} disabled={busy} />}
           <View style={styles.field}>
             <Label size={13} bold color={ink} style={textDirection}>{t("Email address")}</Label>
-            <View style={[styles.inputShell, { borderColor: focused === "email" ? "#527FC5" : border, flexDirection: rowDirection }]}>
+            <View style={[styles.inputShell, { borderColor: focused === "email" ? "#8DA645" : border, flexDirection: rowDirection }]}>
               <Icon name="mail-outline" size={18} color={muted} />
               <TextInput
                 style={styles.input}
                 accessibilityLabel={t("Email address")}
                 placeholder="you@example.com"
-                placeholderTextColor="#415C81"
+                placeholderTextColor="#70776D"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete="email"
                 keyboardType="email-address"
-                selectionColor="#527FC5"
+                selectionColor="#8DA645"
                 editable={!busy}
                 value={email}
                 onChangeText={setEmail}
@@ -322,20 +322,20 @@ export default function Auth() {
           {!reset && <View style={styles.field}>
             <View style={[styles.fieldHeading, { flexDirection: rowDirection }]}>
               <Label size={13} bold color={ink} style={textDirection}>{t("Password")}</Label>
-              {!signUp && <Pressable accessibilityRole="button" accessibilityLabel={t("Forgot password?")} disabled={busy} onPress={() => { switchMode(false); setReset(true); }} style={({ pressed }) => [styles.forgot, { opacity: pressed ? 0.6 : 1 }]}><Label size={12} bold color="#1B427B">{t("Forgot password?")}</Label></Pressable>}
+              {!signUp && <Pressable accessibilityRole="button" accessibilityLabel={t("Forgot password?")} disabled={busy} onPress={() => { switchMode(false); setReset(true); }} style={({ pressed }) => [styles.forgot, { opacity: pressed ? 0.6 : 1 }]}><Label size={12} bold color="#175C3E">{t("Forgot password?")}</Label></Pressable>}
             </View>
-            <View style={[styles.inputShell, { borderColor: focused === "password" ? "#527FC5" : border, flexDirection: rowDirection }]}>
+            <View style={[styles.inputShell, { borderColor: focused === "password" ? "#8DA645" : border, flexDirection: rowDirection }]}>
               <Icon name="lock-closed-outline" size={18} color={muted} />
               <TextInput
                 accessibilityLabel={t("Password")}
                 style={styles.input}
                 placeholder={t("Password")}
-                placeholderTextColor="#415C81"
+                placeholderTextColor="#70776D"
                 autoCapitalize="none"
                 autoCorrect={false}
                 autoComplete={signUp ? "new-password" : "current-password"}
                 secureTextEntry={!show}
-                selectionColor="#527FC5"
+                selectionColor="#8DA645"
                 editable={!busy}
                 value={password}
                 onChangeText={setPassword}
@@ -393,11 +393,11 @@ export default function Auth() {
   </ThemeSurface>;
 }
 
-const ink = "#091427";
-const lime = "#A9C9FF";
-const ivory = "#F6F8FC";
-const muted = "#415C81";
-const border = "#D4DDEC";
+const ink = "#0D1011";
+const lime = "#C8F169";
+const ivory = "#F4F3EF";
+const muted = "#575E54";
+const border = "#E2E4DC";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: ivory },
   keyboard: { flex: 1 },

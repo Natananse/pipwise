@@ -106,7 +106,7 @@ function Meter({ title, fraction, detail, amount }: { title: string; fraction: n
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={title + '. ' + detail} accessibilityValue={{ min: 0, max: 100, now: percent, text: amount }} style={{ gap: 6 }}>
     <Label bold>{title} · {amount}</Label>
     <View style={{ height: 9, borderRadius: 8, overflow: 'hidden', backgroundColor: c.line }}>
-      <View style={{ height: 9, width: (percent + '%') as `${number}%`, backgroundColor: fraction > 0 ? '#415C81' : '#B83A33' }} />
+      <View style={{ height: 9, width: (percent + '%') as `${number}%`, backgroundColor: fraction > 0 ? '#147452' : '#B83A33' }} />
     </View>
     <Label size={12} muted>{detail}</Label>
   </View>;
@@ -129,11 +129,11 @@ function RunSummary({ run, archived = false }: { run: ChallengeRun; archived?: b
     <ReferenceCard style={{ backgroundColor: c.charcoal }}>
       <Label color={breach ? '#FFAAA6' : '#85E6BC'} bold>{result} · {money(rules.start)} start</Label>
       <Label color="white" size={25} bold>{run.suspended ? 'Price unavailable' : money(latest.equity) + ' equity'}</Label>
-      {!!run.suspended && <Label color="#D4DDEC" size={12}>Last verified equity {money(latest.equity)} · {utc(latest.at)}</Label>}
+      {!!run.suspended && <Label color="#CED9D3" size={12}>Last verified equity {money(latest.equity)} · {utc(latest.at)}</Label>}
       <Label color="white">Balance {money(balance)} · Available {money(wallet.cash)}</Label>
       <Label color="white">Open P&amp;L {money(run.suspended ? null : unrealized)} · Fees paid {money(challengeFees(wallet))}</Label>
-      <Label color="#D4DDEC" size={12}>Started {utc(run.created)} · {wallet.history.length} closed · {wallet.positions.length} open</Label>
-      {report && <Label color="#D4DDEC" size={12}>Last evaluation {utc(latest.at)} · Net equity change {money(latest.equity - rules.start)}</Label>}
+      <Label color="#CED9D3" size={12}>Started {utc(run.created)} · {wallet.history.length} closed · {wallet.positions.length} open</Label>
+      {report && <Label color="#CED9D3" size={12}>Last evaluation {utc(latest.at)} · Net equity change {money(latest.equity - rules.start)}</Label>}
     </ReferenceCard>
     {!!run.suspended && <ErrorState message={run.suspended + ' Checks and orders are suspended.'} />}
     {breach && <ReferenceCard>

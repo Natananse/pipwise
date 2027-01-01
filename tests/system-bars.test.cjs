@@ -47,7 +47,7 @@ test('a kept-alive blurred route releases both bars and does not change the wind
   assert.equal(status.props.style, 'light', 'dark header retains light status icons');
   assert.equal(navigation.props.style, 'dark', 'light bottom surface gets dark navigation icons');
   assert.equal(status.props.hidden, false);
-  assert.equal(navigation.props.hidden, false);
+  assert.equal(navigation.props.hidden, undefined, 'the root retains control of visibility');
   h.effects.splice(0).forEach(effect => effect());
   assert.deepEqual(h.backgrounds, ['#F4F6F1']);
 });
@@ -61,6 +61,8 @@ test('startup cover retains ownership when a route mounts late, and releases it 
   const [status, navigation] = startup.type(startup.props).props.children;
   assert.equal(status.props.style, 'light');
   assert.equal(navigation.props.style, 'light');
+  assert.equal(status.props.hidden, false);
+  assert.equal(navigation.props.hidden, undefined);
   release();
   assert.ok(h.ScreenSystemBars(underlying), 'focused route takes ownership after splash/retry exits');
 });
@@ -98,19 +100,21 @@ test('modal dims the top and selects bottom icon contrast for bottom versus cent
   assert.equal(status.props.style, 'light', 'light-route dark icons must not remain under the dark modal dimmer');
   assert.equal(navigation.type, 'NavigationBar');
   assert.equal(navigation.props.style, 'dark');
-  assert.equal(navigation.props.hidden, false);
+  assert.equal(navigation.props.hidden, undefined);
+  assert.equal(status.props.hidden, false);
+  assert.equal(h.ModalSystemBars({ centered: true }).props.children[1].props.hidden, undefined);
   assert.equal(h.ModalSystemBars({ centered: true }).props.children[1].props.style, 'light', 'centered sheet leaves dark dimmer at bottom');
   assert.equal(h.effects.length, 0, 'modal must not change the underlying root background');
 });
 
-test('native configuration keeps visible bars, transparent three-button mode, resize and the original splash', () => {
+test('native startup hides Android navigation only and keeps keyboard resize and the original splash', () => {
   const config = JSON.parse(fs.readFileSync('app.json', 'utf8')).expo;
   const plugins = new Map(config.plugins.filter(Array.isArray));
   assert.equal(config.android.softwareKeyboardLayoutMode, 'resize');
   assert.equal(config.orientation, 'default');
-  assert.equal(config.backgroundColor, '#091427');
-  assert.deepEqual(plugins.get('expo-navigation-bar'), { style: 'light', hidden: false, enforceContrast: false });
+  assert.equal(config.backgroundColor, '#0D1011');
+  assert.deepEqual(plugins.get('expo-navigation-bar'), { style: 'light', hidden: true, enforceContrast: false });
   assert.deepEqual(plugins.get('expo-status-bar'), { style: 'light', hidden: false });
-  assert.deepEqual(plugins.get('expo-splash-screen'), { backgroundColor: '#091427', image: './assets/android-icon-backgrounds.png', imageWidth: 96, resizeMode: 'contain' });
+  assert.deepEqual(plugins.get('expo-splash-screen'), { backgroundColor: '#0D1011', image: './assets/android-icon-backgrounds.png', imageWidth: 96, resizeMode: 'contain' });
   assert.ok(!('edgeToEdgeEnabled' in config.android), 'SDK58 must not reintroduce the obsolete flag');
 });

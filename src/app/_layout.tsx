@@ -13,6 +13,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { LaunchSplash } from '../components/LaunchSplash';
+import { AndroidNavigationBar } from '../components/ScreenSystemBars';
 import { WelcomeArtwork } from '../components/WelcomeArtwork';
 import { AppButton, Label } from '../components/design';
 import { hasCompleteOnboardingAnswers } from '../lib/onboarding';
@@ -65,11 +66,11 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
   }, [laidOut]);
 
   const covered = !resourcesReady || !splashFinished || !!redirect;
-  return <View style={{ flex: 1, backgroundColor: '#091427' }} onLayout={() => setLaidOut(true)}>
+  return <View style={{ flex: 1, backgroundColor: '#0C100F' }} onLayout={() => setLaidOut(true)}>
     <OrientationScope startupCovered={covered} setupComplete={onboarded && hasCurrentSetup && hasCompleteOnboardingAnswers(preferences)} onboardingPreviewActive={onboardingPreviewActive} />
     <View style={{ flex: 1 }} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}><PortraitRouteGuard required={top === 'onboarding'}><Slot /></PortraitRouteGuard></View>
     {covered && <View style={StyleSheet.absoluteFill}><ThemeSurface tone="dark" systemBars><PortraitStartupGate>
-      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#091427' }}>
+      {fontsReady && error ? <SafeAreaView style={{ flex: 1, backgroundColor: '#0C100F' }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, padding: 24, justifyContent: 'center', gap: 20 }}>
           <WelcomeArtwork compact reducedMotion />
           <Label bold size={24} style={{ textAlign: 'center' }}>Let’s get you back in.</Label>
@@ -80,7 +81,7 @@ function Guard({ fontsReady, restoreError, retryRestore }: { fontsReady: boolean
             <Label muted size={12} style={{ textAlign: 'center' }}>Use this device’s demo trades and lessons. We’ll retry sign-in the next time you open the app.</Label>
           </>}
         </ScrollView>
-      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#091427' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
+      </SafeAreaView> : splashFinished ? <View style={{ flex: 1, backgroundColor: '#0C100F' }} /> : <LaunchSplash fontsReady={fontsReady} resourcesReady={resourcesReady && !redirect} language={language} onComplete={finishSplash} />}
     </PortraitStartupGate></ThemeSurface></View>}
   </View>;
 }
@@ -97,6 +98,7 @@ export default function Root() {
     return () => clearTimeout(fallback);
   }, [fontError, fontsLoaded]);
   return <SafeAreaProvider><ThemeProvider><SessionProvider>
+    <AndroidNavigationBar />
     <OrientationCoordinator publicPage={publicPage} />
     <AccountWorkspace fontsReady={fontsLoaded || !!fontError || fontFallback} publicPage={publicPage} />
   </SessionProvider></ThemeProvider></SafeAreaProvider>;

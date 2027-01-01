@@ -22,7 +22,7 @@ export function PracticeReminder() {
     update(old => beginDaily(old, new Date()));
     router.push({ pathname: '/(tabs)/analyse', params: { open: 'daily' } });
   }}
-    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: '#EAF1FF', borderRadius: 16, opacity: pressed ? 0.7 : 1 })}>
+    style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, backgroundColor: '#EDF8D7', borderRadius: 16, opacity: pressed ? 0.7 : 1 })}>
     <Icon name="calendar-outline" />
     <View style={{ flex: 1 }}>
       <Label bold>{title}</Label>

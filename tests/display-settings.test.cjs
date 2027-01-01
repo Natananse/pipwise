@@ -12,7 +12,7 @@ const load = local();
 const languages = load('src/lib/languages');
 const onboarding = load('src/lib/onboarding');
 
-function fixture({ language = 'en', signedIn = false, needsAuth = false, canGoBack = true, privacy = 'shown', failCleanup = false } = {}) {
+function fixture({ platform = 'android', language = 'en', signedIn = false, needsAuth = false, canGoBack = true, privacy = 'shown', failCleanup = false } = {}) {
   const calls = [];
   const display = { loaded: true, rotation: 'auto', immersive: true, saving: false, error: '',
     async setRotation(value) { calls.push(['rotation', value]); display.rotation = value; },
@@ -50,7 +50,7 @@ function fixture({ language = 'en', signedIn = false, needsAuth = false, canGoBa
       push(path) { calls.push(['push', path]); }, replace(path) { calls.push(['replace', path]); },
       canGoBack: () => canGoBack, back: () => calls.push(['back']),
     } },
-    'react-native': { Platform: { OS: 'android' }, Pressable: 'Pressable', View: 'View' },
+    'react-native': { Platform: { OS: platform }, Pressable: 'Pressable', View: 'View' },
     '../components/design': Object.fromEntries(['AppButton', 'AppInput', 'Icon', 'Label', 'Sheet'].map(name => [name, name])),
     '../ads/learningAds': { supportsLearningAds: true, showAdPrivacyOptions: async () => { calls.push(['adPrivacy']); return privacy; } },
     '../components/BuildIdentity': { BuildIdentity: 'BuildIdentity' },
@@ -108,8 +108,14 @@ test('Settings opens the public deletion instructions within the app even in dem
   assert.equal(h.button('Delete account'), undefined);
 });
 
-test('Settings presents accessible rotation choices and the durable immersive preference', async () => {
-  const h = fixture();
+test('Settings keeps the immersive status preference on iOS only', async () => {
+  for (const platform of ['android', 'web', 'ios']) {
+    const screen = fixture({ platform });
+    assert.equal(screen.control('Always show navigation'), undefined);
+    assert.equal(!!screen.control('Immersive mode'), platform === 'ios');
+    assert.equal(screen.control('Auto-rotate').props.accessibilityRole, 'radio');
+  }
+  const h = fixture({ platform: 'ios' });
   assert.equal(h.control('Auto-rotate').props.accessibilityRole, 'radio');
   assert.equal(h.control('Auto-rotate').props.accessibilityState.checked, true);
   assert.equal(h.control('Portrait only').props.accessibilityState.checked, false);
@@ -124,7 +130,7 @@ test('Settings presents accessible rotation choices and the durable immersive pr
 });
 
 test('loading/saving disables changes and native retries do not rerun storage or onboarding', () => {
-  const h = fixture();
+  const h = fixture({ platform: 'ios' });
   for (const patch of [{ loaded: false }, { loaded: true, saving: true }]) {
     Object.assign(h.display, patch); h.render();
     for (const label of ['Auto-rotate', 'Portrait only', 'Immersive mode']) {

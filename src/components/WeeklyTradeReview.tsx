@@ -62,9 +62,9 @@ export function WeeklyTradeReview({ history, am, now, onFocus }: {
       </Row>
       {!!week.unknownFees && <Label muted>{am ? `${week.unknownFees} ግብይቶች ሙሉ የክፍያ መረጃ የላቸውም።` : `Fee total unavailable for ${week.unknownFees} incomplete records.`}</Label>}
       <Label>{am ? 'ትርፍ' : 'Wins'} {week.wins} ({percent(week.winRate)}) · {am ? 'ኪሳራ' : 'Losses'} {week.losses} ({percent(week.lossRate)}) · {am ? 'እኩል' : 'Flat'} {week.flat}</Label>
-      <View style={{ backgroundColor: '#EAF1FF', borderRadius: 16, padding: 16, gap: 8 }}>
-        <Label bold color="#1B427B">{am ? 'በዚህ ሳምንት የሚለማመዱት' : 'What to review'}</Label>
-        <Label color="#102039">{learningFocus(report, am)}</Label>
+      <View style={{ backgroundColor: '#EDF5E7', borderRadius: 16, padding: 16, gap: 8 }}>
+        <Label bold color="#225138">{am ? 'በዚህ ሳምንት የሚለማመዱት' : 'What to review'}</Label>
+        <Label color="#202622">{learningFocus(report, am)}</Label>
         <AppButton compact variant="secondary" label={am ? 'ተዛማጅ ግብይቶችን አሳይ' : 'Review matching trades'} onPress={() => onFocus(focus)} />
       </View>
       <AppButton label={expanded ? (am ? 'ዝርዝሩን ደብቅ' : 'Hide weekly details') : (am ? 'ሳምንቶችንና ገበያዎችን አነጻጽር' : 'Compare weeks and markets')}
